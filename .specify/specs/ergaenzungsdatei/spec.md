@@ -3,7 +3,11 @@
 - **Spec-ID:** ergaenzungsdatei
 - **Kontext-Kürzel:** ERG
 - **Tier:** T3 (vorläufig, siehe Abschnitt „Tier“)
-- **Status:** Fassung 2 (2026-12-20), nicht abgenommen.
+- **Status:** Fassung 3 (2026-12-20), nicht abgenommen.
+  - Fassung 3 trägt Tobias' Entscheidungen E1 bis E3 vom 2026-12-20 ein (Abschnitt „Entscheidungen
+    des Menschen“). Bedeutungsänderung gibt es nur in REQ-ERG-2 Fall 5: Die `id` muss nur noch
+    innerhalb der Ergänzung eindeutig sein. Dazu kommen Präzisierungen aus Runde 2 des Kritikers
+    (K18 in REQ-ERG-6, Lesart der Vektorgleichheit in REQ-ERG-4, `LLM_MODEL` im Smoke, Grenze G10).
   - Fassung 2 arbeitet die zwei Blocker des Spec-Kritikers aus Runde 1 ein: die Häppchenzahl im
     Smoke ist an die Konfiguration gebunden (400/150 ergibt 48, nicht 32), und `ask` bricht bei
     kaputter Ergänzung ab, statt aus dem alten Stand zu antworten. Dazu kommen Präzisierungen aus
@@ -67,17 +71,19 @@ Anwendungsfall steckt nur in den Daten, nie im Code oder in Tests.**
   2. `spiel_id` fehlt oder weicht vom Verzeichnis ab;
   3. `seite` fehlt, ist keine ganze Zahl oder ist < 1 (ein Wahrheitswert zählt nicht als Zahl);
   4. `text` fehlt, ist keine Zeichenkette oder besteht nur aus Leerraum;
-  5. `id` fehlt, ist keine ganze Zahl, kommt in der Ergänzung doppelt vor oder kommt als `id`
-     eines Eintrags der Wissensbasis vor;
+  5. `id` fehlt, ist keine ganze Zahl oder kommt in der Ergänzung doppelt vor. Eine `id`, die
+     auch in der Wissensbasis vorkommt, ist kein Fehler (Entscheidung E3);
   6. `typ` ist gesetzt, aber nicht aus `rag.CHUNK_TYPEN`;
   7. die Datei enthält keinen einzigen Eintrag (leer oder nur Leerzeilen).
 
   Wie heute bei einem kaputten Spiel bleibt der alte Index-Stand des Bestands stehen; ein Lauf
   über `--alle` indexiert die übrigen Bestände weiter und endet mit `KonfigFehler` (Exit-Code 2).
   *Detektor:* je Fehlerfall eine synthetische Ergänzung → `KonfigFehler`, Meldung enthält Pfad
-  und Zeilennummer (bei Fall 5 beide kollidierenden Herkünfte); die Zeilen des Bestands in der
+  und Zeilennummer (bei Fall 5 beide Zeilen mit der doppelten `id`); die Zeilen des Bestands in der
   Index-Tabelle `chunks` sind vor und nach dem Lauf gleich (Hash über `text`, `seite`, `pos`,
   `emb`); ein zweiter, gültiger Bestand im selben `--alle`-Lauf steht danach auf „neu“.
+  Gegenprobe zu Fall 5: Eine Ergänzung, deren `id` auch in der Wissensbasis vorkommt, wird ohne
+  Fehler indexiert.
   *Mutationsprobe:* jede der sieben Prüfungen einzeln entfernen → mindestens ihr Fehlerfall-Test
   wird rot.
 
@@ -97,8 +103,12 @@ Anwendungsfall steckt nur in den Daten, nie im Code oder in Tests.**
   Weg über `aktualisiere_index`: `ask --spiel`, `eval`, `vergleiche`, `messung`), dann gilt:
   - Die Ergänzungs-Häppchen stehen im Index **hinter** allen Häppchen der Wissensbasis, in der
     Reihenfolge der Datei, geschnitten mit `zerteile` und derselben `CHUNK_SIZE`/`CHUNK_OVERLAP`
-    wie die Wissensbasis. Positionen, Texte, Seiten und Vektoren der Wissensbasis-Häppchen
-    bleiben, wie sie ohne Ergänzung wären.
+    wie die Wissensbasis. Positionen, Texte und Seiten der Wissensbasis-Häppchen bleiben, wie
+    sie ohne Ergänzung wären. Für die Vektoren gilt als Maßstab das Anhänge-Gegenstück (gleiche
+    Einbettungsfolge, so wie in der Lösungsprobe), nicht ein Bau ohne Ergänzung: Teilen sich
+    Ergänzungs- und Wissensbasis-Häppchen einen Batch (`EMBED_BATCH`), sind die Vektoren nur dann
+    bitgleich zu einem Bau ohne Ergänzung, wenn Ollama batch-unabhängig einbettet. Diese Frage
+    ist im README als offene Messgröße geführt.
   - Jede Index-Zeile trägt ihre Herkunft. `lade_spiel` liefert für ein Ergänzungs-Häppchen
     zusätzlich das Feld `herkunft` mit dem Wert `"ergaenzung"`; der Wert stammt aus der Zeile
     des Index, nicht aus der Datei zur Abfragezeit. Wissensbasis-Häppchen haben kein neues
@@ -147,8 +157,9 @@ Anwendungsfall steckt nur in den Daten, nie im Code oder in Tests.**
   nur, Fundstellen nachzuziehen, die diese Spec im Quelltext verschiebt, ohne dass sich die
   Erwartung ändert: der Suchtext `"SCHNITTSTELLE = 8"` in `test_pipe_index.py`
   (`test_zu_alte_schnittstelle`, `clone_mit`) wird zur neuen Nummer (REQ-ERG-11), und die
-  Mutationen P31 („veralteter Index wird still benutzt“) und P34 („Spiel-Cache ohne spiel_id im
-  Schlüssel“) in `test_mutationen.py` zielen auf die Zeilen, die REQ-ERG-10 in
+  Mutationen P31 („veralteter Index wird still benutzt“), K18 („fehlender Stand wird als
+  ‚veraltet‘ diagnostiziert“, sucht dieselbe Zeile wie P31) und P34 („Spiel-Cache ohne spiel_id
+  im Schlüssel“) in `test_mutationen.py` zielen auf die Zeilen, die REQ-ERG-10 in
   `openwebui_pipe.py` ändert. Jede dieser Mutationen muss danach weiter gefangen werden. Braucht der
   Index für die Herkunft eine Erweiterung des Schemas, dann per neuer Spalte nach dem Muster von
   REQ-MB-3: Ein vorhandener Index-Stand bleibt gültig, wird nicht neu eingebettet und ist auch
@@ -257,10 +268,10 @@ Anwendungsfall steckt nur in den Daten, nie im Code oder in Tests.**
 ## Annahmen
 
 Markierung **[Produktentscheidung]**: Hier habe ich die engste Lesart genommen; für Nutzer
-käme bei einer anderen Lesart etwas anderes heraus. Der Spec-Kritiker legt diese Stellen
-gegebenenfalls dem Menschen vor.
+käme bei einer anderen Lesart etwas anderes heraus. A1 und A3 hat Tobias inzwischen entschieden
+(E1, E2), A2 hat der Kritiker in Runde 2 nicht vorgelegt.
 
-- **A1 [Produktentscheidung] Frage 202 und Retrieval:** Dieser Schritt liefert nur den
+- **A1 Frage 202 und Retrieval (entschieden, E1):** Dieser Schritt liefert nur den
   Mechanismus. Retrieval, Ranking, `TOP_K` und Prompt bleiben unverändert (REQ-ERG-8). Frage 202
   (sinngemäß: ob der Trainer weiter geschult werden kann) bleibt daher voraussichtlich verfehlt, weil das
   Trainer-Häppchen nicht unter die Top 4 kommt. Grund: Jede Abhilfe (anderer Text der Einträge,
@@ -272,7 +283,7 @@ gegebenenfalls dem Menschen vor.
   `inhaltsart` und gedruckte Seite, und die Fassungsregeln wirken über die Buchzuordnung. Ob die
   Ergänzung je Spiel (mit `buch_id` je Eintrag) oder je Buch (`buecher/<buch_id>/ergaenzung.jsonl`)
   liegt, ist eine eigene Entscheidung. Heute gibt es dafür keinen Anwendungsfall. Folge-Issue F2.
-- **A3 [Produktentscheidung] Kennzeichnung nur außerhalb des Prompts:** Das Modell sieht
+- **A3 Kennzeichnung nur außerhalb des Prompts (entschieden, E2):** Das Modell sieht
   Ergänzungs-Häppchen mit demselben Quellenkopf wie Heft-Häppchen (`[knowledge, Seite 6]`),
   so wie in der Lösungsprobe gemessen. Erkennbar ist die Ergänzung in Pipe-Fußzeile,
   `ask`-Ausgabe und Messprotokoll. Ein eigener Kopf (etwa `[Ergänzung, Seite 6]`) könnte die
@@ -284,12 +295,15 @@ gegebenenfalls dem Menschen vor.
   physische PDF-Seite, wie im Golden Set). Es gibt keinen Abgleich gegen die Seitenzahl des PDF
   oder gegen die Seiten der Wissensbasis, weil eine Diagrammseite auch ohne Wissensbasis-Häppchen
   vorkommen kann. Siehe Bekannte Grenze G2.
-- **A6 IDs:** `id` ist Pflicht, eine ganze Zahl und über Wissensbasis und Ergänzung eindeutig.
-  Die IDs der Wissensbasis selbst prüft diese Spec nicht (heutiger Stand). Grund für die
-  Pflicht: Eine Kollision zeigt, dass die Wissensbasis neu eingelesen wurde und die Ergänzung
-  geprüft werden muss.
-- **A7 Felder `spiel` und `route`:** Pflicht ist nur `spiel_id`, weil der Indexer heute nur sie
-  prüft (`lies_spiel_chunks`). `spiel` und `route` sind optional und ohne Wirkung. Die Herkunft
+- **A6 IDs:** `id` ist Pflicht, eine ganze Zahl und **innerhalb der Ergänzung** eindeutig
+  (Entscheidung E3). Über die Wissensbasis hinweg wird nicht geprüft; auf den Index wirkt die
+  `id` nicht. Sie dient nur dazu, einen Eintrag in Fehlermeldungen und bei der Pflege eindeutig
+  zu benennen. Die IDs der Wissensbasis selbst prüft diese Spec nicht (heutiger Stand).
+- **A7 Felder `spiel` und `route`:** Pflicht ist nur `spiel_id`. Der Auftrag nennt „falsches
+  Spiel“ ausdrücklich als Fehler, der nicht still durchrutschen darf, und erkennen lässt er sich
+  nur an einer Angabe im Eintrag. Eine optionale `spiel_id` würde eine Datei, die ohne sie in das
+  falsche Spielverzeichnis kopiert wird, ungeprüft durchlassen. Der Indexer verlangt dasselbe
+  heute von der Wissensbasis (`lies_spiel_chunks`). `spiel` und `route` sind optional und ohne Wirkung. Die Herkunft
   kommt aus der Datei, nicht aus `route`. Die Einträge der Lösungsprobe haben weder `spiel` noch
   `spiel_id` und werden deshalb abgelehnt, bis `spiel_id` ergänzt ist (Gegenfall im Smoke).
 - **A8 `typ`:** optional. Ist er gesetzt, muss er aus `CHUNK_TYPEN` stammen, denn ein Tippfehler
@@ -320,6 +334,24 @@ gegebenenfalls dem Menschen vor.
   bleiben im privaten Daten-Repo. Sie in `data/` auf Drachenhort abzulegen ist ein Schritt beim
   Ausrollen, nicht Teil dieser Spec.
 
+## Entscheidungen des Menschen
+
+Tobias, 2026-12-20, im Chat. Die Frage des Koordinators lautete: „Nimmst du bei 1 und 2 jeweils
+A, und soll ich die id-Prüfung auf die Ergänzungsdatei beschränken lassen?“ Die Antwort war
+„ja“.
+
+- **E1 Frage 202 (Spec-Kritiker Runde 2, offene Entscheidung zu A1):** Wird Frage 202
+  (Retrieval) in diesem Schritt angegangen? → **Option A:** Nur der Mechanismus. Retrieval,
+  `TOP_K` und Prompt bleiben unverändert, 202 geht als Folge-Issue F1 weiter (A1, REQ-ERG-8).
+- **E2 Kennzeichnung (Spec-Kritiker Runde 2, offene Entscheidung zu A3):** Wo wird eine Ergänzung
+  als solche erkennbar? → **Option A:** Nur außerhalb des Prompts, also in Pipe-Fußzeile,
+  `ask`-Ausgabe und Messprotokoll. Prompt und Sprachausgabe bleiben unverändert; die Grenze
+  steht in G5 (A3, REQ-ERG-8, REQ-ERG-9, REQ-ERG-12).
+- **E3 id-Eindeutigkeit (Spec-Kritiker Runde 2, Hinweis `nicht_verlangt` zu REQ-ERG-2 Fall 5):**
+  Gilt die Eindeutigkeit über Wissensbasis und Ergänzung hinweg? → **Nein**, nur innerhalb der
+  Ergänzungsdatei. Die Prüfung gegen die Wissensbasis entfällt (REQ-ERG-2 Fall 5, A6, G6). Die
+  REQ-ID bleibt stabil.
+
 ## Abgrenzung (nicht in dieser Spec)
 
 - Erzeugen der Ergänzung, also die Kanten-Erkennung aus Vektorpfeilen
@@ -348,10 +380,10 @@ gegebenenfalls dem Menschen vor.
   Seitenangaben des Entscheidungsschritts ist eine Ergänzung nicht als solche erkennbar; dort
   hört oder liest der Nutzer nur „Seite 6“.
 - **G6** Strenge der Pflichtfelder (A6, A7): Eine Ergänzung ohne `spiel_id` oder `id` wird
-  abgelehnt, auch wenn ihr Inhalt richtig ist. Wird die Wissensbasis neu eingelesen und
-  vergibt dabei eine `id`, die die Ergänzung schon nutzt, bricht der nächste `index`-Lauf für
-  dieses Spiel ab (`ask`/`eval` ebenso), bis die IDs der Ergänzung umnummeriert sind. Das ist
-  gewollt: Nach einem Neueinlesen soll die Ergänzung geprüft werden.
+  abgelehnt, auch wenn ihr Inhalt richtig ist; das gilt auch für die unveränderte Datei der
+  Lösungsprobe. Wird die Wissensbasis neu eingelesen, merkt der Mechanismus das nicht
+  (Entscheidung E3). Verschiebt sich dabei etwa die Seitenzählung, zitiert die Ergänzung
+  weiter ihre alte Seite. Nach einem Neueinlesen ist die Ergänzung von Hand zu prüfen.
 - **G7** `DROP_TYPES`-Wächter (`pruefe_typ_feld`): Er prüft, ob irgendein Häppchen ein `typ` hat.
   Hat die Wissensbasis keine Typen, die Ergänzung aber schon, greift der Abbruch nicht mehr, und
   `DROP_TYPES` filtert nur Ergänzungs-Häppchen. Konstruierter Fall; alle echten Bestände sind
@@ -362,6 +394,10 @@ gegebenenfalls dem Menschen vor.
 - **G9** `messung/retrieval.py` ordnet Seiten nach der `route` der Wissensbasis zu
   (`vision_seiten`); ein Ergänzungs-Treffer auf einer Vision-Seite (FCM S. 6) zählt dort als
   Vision-Treffer.
+- **G10** Ergänzung als Symlink (REQ-ERG-7): Das Ziel muss im Pipe-Mount (`data/`) liegen. Zeigt der
+  Symlink nach außen, etwa ins private Daten-Repo, liest `rag.py index` auf dem Host die Datei,
+  im Container der Pipe ist der Symlink aber kaputt. Die Pipe meldet dann für das Spiel dauerhaft
+  „veraltet“ (REQ-ERG-10). Beim Ausrollen wird deshalb eine echte Datei abgelegt.
 
 ## Folge-Issues
 
@@ -409,7 +445,8 @@ Kein Pfad trifft die Sicherheits-Globs (`**/auth/**`, `**/security/**`, `**/paym
 **Abnahme lokal** (in einem Test-Clone mit **kopierten** Daten, nie im Live-Clone und nie in
 einem Clone mit Symlinks auf Live-Daten):
 Alle Aufrufe mit der Live-Konfiguration `CHUNK_SIZE=400 CHUNK_OVERLAP=150
-DROP_TYPES=flavor,meta`, mit der auch die Lösungsprobe lief (der Code-Default ist 800/150).
+DROP_TYPES=flavor,meta LLM_MODEL=gemma3:12b-it-qat`, mit der auch die Lösungsprobe lief (Code-Default
+ist 800/150 und `qwen3:14b`; die Antwort in Schritt 3 ist nur mit gemma3 gemessen).
 
 1. Der Betreiber legt die Kanten-Einträge der Lösungsprobe (`laeufe-kanten/kanten-chunks.jsonl`,
    32 Einträge, IDs ab 1001) unverändert als `data/food-chain-magnate/ergaenzung.jsonl` ab und
@@ -427,11 +464,12 @@ DROP_TYPES=flavor,meta`, mit der auch die Lösungsprobe lief (der Code-Default i
 3. `rag.py ask --spiel food-chain-magnate` mit der Frage 201 aus dem Golden Set: In der Zeile
    „Abgerufen:“ steht mindestens ein Eintrag zu Seite 6 mit „Ergänzung“, und die Antwort nennt die
    Herkunftskarte aus dem Golden-Eintrag mit Seite 6.
-4. **Gegenfälle, die geschlossen bleiben müssen:** ein Eintrag mit einer `id`, die in der Wissensbasis vorkommt, ein Eintrag mit leerem `text`, einer ohne `seite`, eine leere Datei: jeweils
+4. **Gegenfälle, die geschlossen bleiben müssen:** zwei Einträge mit derselben `id` in der Ergänzung, ein Eintrag mit leerem `text`, einer ohne `seite`, eine leere Datei: jeweils
    `KonfigFehler` mit Datei und Zeile, Exit-Code 2 bei `index` und `ask`, Index-Zeilen
    unverändert. Dieselbe Datei in einem
    Mehr-Bücher-Bestand ergibt `KonfigFehler` mit dem Hinweis „nur Altbestände“, und
-   `index --alle` indexiert die übrigen Bestände trotzdem.
+   `index --alle` indexiert die übrigen Bestände trotzdem. Offen bleiben muss dagegen eine
+   Ergänzungs-`id`, die auch in der Wissensbasis vorkommt: Sie wird angenommen (E3).
 5. Alle anderen Bestände ohne Ergänzung: `rag.py index --alle` meldet für sie „aktuell“ und bettet
    nichts ein.
 6. Die Ergänzung wird wieder entfernt, `index` meldet „neu“, und `ask` zeigt kein „Ergänzung“ mehr.

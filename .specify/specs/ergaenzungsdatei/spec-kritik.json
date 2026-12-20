@@ -1,6 +1,6 @@
 {
  "slug": "ergaenzungsdatei",
- "stopp": "keiner",
+ "stopp": "decision",
  "runden": [
   {
    "runde": 1,
@@ -113,6 +113,99 @@
      "schwere": "hinweis",
      "beleg": "diagramm-v1/README.md:60-63 — „basis-a | 8 | 1 | 4“, „basis-b | 8 | 1 | 4“, „kanten-a | 9 | 2 | 2 | 201 r, 203 r; 6 f (Laufrauschen …)“, „kanten-b | 10 | 1 | 2 | 201 r, 203 r“",
      "begruendung": "Die Spec verlangt: „Urteile der alten Fragen in der Spanne der Basisläufe (8 bis 10 richtig von 13 je Lauf in der Lösungsprobe …)“. Die Basisläufe hatten je 8 von 13, das sind 8 von 10 alten Fragen. „8 bis 10 von 13“ ist dagegen die Spanne der Gesamtzahl über alle vier Läufe, 201/203 eingerechnet. kanten-a hatte nur 7 von 10 alten Fragen richtig und läge damit selbst außerhalb der „Spanne der Basisläufe“. Die Schwelle vermischt Gesamt- und Teilzählung und kann einen Fehlalarm auslösen oder eine echte Abweichung verdecken. Besser: alte Fragen 7 bis 8 von 10 (Spanne aller vier Probeläufe) oder ausdrücklich die Gesamtzahl. Die Prüfung liegt außerhalb der Spec (Ausrollen), deshalb nur Hinweis."
+    }
+   ]
+  },
+  {
+   "runde": 2,
+   "blocker": 0,
+   "offeneEntscheidungen": 2,
+   "befunde": [
+    {
+     "req": "A1 / Abgrenzung „Änderungen am Retrieval für Frage 202“ / REQ-ERG-8",
+     "kategorie": "offene_entscheidung",
+     "schwere": "hinweis",
+     "beleg": "Auftrag des Menschen (Orchestrator-Eingabe) — „Offener Punkt für die Spec: ob/wie 202 (Retrieval) in diesem Schritt adressiert wird, ohne an diesen 3 Fragen zu überanpassen.“; /private/tmp/claude-502/s/701932865662/scratchpad/issue1-komplett.md:40 — „202 Trainer weiter? | keine Angaben | keine Angaben (Trainer-Chunk nicht unter top 4)“; :46 — „Offen: 202 (Retrieval), …“",
+     "begruendung": "Der Auftrag übergibt diesen Punkt ausdrücklich an die Spec. Die Spec beantwortet ihn in A1 mit einer Annahme des Agenten, die sie selbst als [Produktentscheidung] markiert (spec.md:263–268), aber ohne Entscheidung des Menschen. Die Wahl ist für Nutzer sichtbar: Je nach Option bekommen Fragen wie „Kann Karte X weiter geschult werden?“ weiter „keine Angaben“ oder eine Antwort. Aus der Grundlage lässt sich das nicht beantworten, weil der Auftrag nur die Leitplanke „ohne Überanpassung“ setzt.",
+     "optionen": [
+      {
+       "option": "Nur der Mechanismus (Fassung der Spec): Retrieval, TOP_K und Prompt bleiben unverändert, 202 geht an F1.",
+       "folge": "Fragen nach Endkarten (z. B. Trainer) bekommen weiter ehrlich „Dazu enthält das Dokument keine Angaben“. Es gibt keine falsche Aussage, und alle anderen Spiele bleiben exakt wie heute. 201 und 203 werden richtig beantwortet."
+      },
+      {
+       "option": "Nur über die Daten: Die Texte der Ergänzung im privaten Daten-Repo umformulieren (z. B. ein Sammel-Eintrag „Karten ohne Aufstieg: …“ oder Endkarten-Sätze in Frageform). Code und Spec bleiben wie Option 1.",
+       "folge": "202 wird wahrscheinlich beantwortet, gemessen aber nur an genau dieser einen Frage (Risiko Überanpassung). Andere Spiele sind nicht betroffen. Die Pflege liegt beim Daten-Repo, nicht bei dieser Spec."
+      },
+      {
+       "option": "Eine Stellschraube des Retrievals schon in diesem Schritt ändern (TOP_K 4→6 oder HYBRID=1 live), gemessen über die Golden Sets aller Spiele.",
+       "folge": "Der Kontext und damit die Antworten ändern sich für alle Spiele, und die Live-Konfiguration verliert ihre Vergleichbarkeit mit den bisherigen Messungen. 202 ist möglicherweise gelöst. Der Messaufwand ist deutlich größer."
+      }
+     ],
+     "empfehlung": "Option 1: 202 scheitert heute sicher (Verweigerung statt Falschaussage), und jede Abhilfe wäre an drei Fragen gemessen, also genau die Überanpassung, vor der der Auftrag warnt. Option 2 kann später als reiner Datenschritt ohne neue Spec folgen."
+    },
+    {
+     "req": "A3 / REQ-ERG-8 (Quellenkopf) / REQ-ERG-9 / G5",
+     "kategorie": "offene_entscheidung",
+     "schwere": "hinweis",
+     "beleg": "Auftrag des Menschen (Orchestrator-Eingabe) — „ihre Chunks sind in Antworten und Fußzeile wie normale Fundstellen zitierbar und als Ergänzung erkennbar (Route/Herkunft)“",
+     "begruendung": "Der Satz trägt zwei Lesarten: „in Antworten und Fußzeile“ bezieht sich nur auf „zitierbar“, oder auch auf „als Ergänzung erkennbar“. Die Spec wählt die erste: Der Quellenkopf bleibt `[knowledge, Seite N]`, erkennbar ist die Ergänzung nur in Fußzeile, `ask` und Messprotokoll. Das steht in A3, als [Produktentscheidung] des Agenten, ohne Entscheidung des Menschen. Für Nutzer ist der Unterschied sichtbar: Im Antworttext, im Sprachmodus (Home Assistant) und in den Seitenangaben des Entscheidungsschritts hört oder liest man nur „Seite 6“ (G5), obwohl es kein Heftbeleg ist.",
+     "optionen": [
+      {
+       "option": "Kennzeichnung nur außerhalb des Prompts (Fassung der Spec): Fußzeile `S. 6 Ergänzung (…)`, `ask`-Ausgabe, `herkunft` im Messprotokoll.",
+       "folge": "Chat-Nutzer sehen die Herkunft in der Fußzeile. Der Antworttext und Sprachnutzer nennen nur „Seite 6“ wie bei einem Heftbeleg. Die Antworten bleiben identisch zur gemessenen Lösungsprobe."
+      },
+      {
+       "option": "Eigener Quellenkopf im Prompt, z. B. `[Ergänzung, Seite 6]`.",
+       "folge": "Das Modell kann die Herkunft im Antworttext und damit auch im Sprachmodus nennen. Die Antworten ändern sich aber ungemessen (anderes Zitier- und Gewichtungsverhalten), der Golden-Lauf mit 13 Fragen muss neu bewertet werden."
+      },
+      {
+       "option": "Wie Option 1, dazu eine feste Kennzeichnung in den Seitenangaben des Entscheidungsschritts und im Sprachmodus (z. B. „Seite 6, Ergänzung“), ohne den Prompt zu ändern.",
+       "folge": "Auch Sprachnutzer erfahren die Herkunft, der Prompt bleibt wie gemessen. Das betrifft mehr Pfade (Entscheidungstexte, Sprachweg), und bei Beständen mit Ergänzung weichen diese Texte vom heutigen Stand ab."
+      }
+     ],
+     "empfehlung": "Option 1, weil sie die gemessene Lösungsprobe unverändert lässt und der Klammerzusatz „(Route/Herkunft)“ eher auf eine Kennzeichnung über Metadaten als auf Modelltext deutet. Hält der Mensch die Erkennbarkeit für Sprachnutzer für nötig, ist Option 3 der billigere Weg als Option 2."
+    },
+    {
+     "req": "REQ-ERG-6 (abschließende Liste nachzuziehender Fundstellen) gegen REQ-ERG-10",
+     "kategorie": "widerspruch",
+     "schwere": "hinweis",
+     "beleg": "/Users/tmogdans/Code/boardgame-rules-rag/.claude/worktrees/spec-ergaenzung/test_mutationen.py:548–549 — („K18 fehlender Stand wird als 'veraltet' diagnostiziert“, „openwebui_pipe.py“, „            if stand and stand[0] != rag.fingerprint(wissen, konfig):“ …); test_mutationen.py:1512–1514 — „if alt not in orig: print(f\"[FEHLT] {name}: Muster nicht mehr in {datei} -- Mutation nachziehen\") / unerwartet_gruen.append(name)“; spec.md:147–152 — „Erlaubt ist nur, Fundstellen nachzuziehen … die Mutationen P31 … und P34 … zielen auf die Zeilen, die REQ-ERG-10 in openwebui_pipe.py ändert.“",
+     "begruendung": "Die Spec geht davon aus, dass REQ-ERG-10 die Zeile openwebui_pipe.py:391 ändert, und erlaubt deshalb, P31 (test_mutationen.py:356–357) nachzuziehen. Die Mutation K18 sucht aber exakt dieselbe Zeichenkette und fehlt in der abschließenden Liste („Erlaubt ist nur“). Ändert die Implementierung Zeile 391 so, wie die Spec es selbst unterstellt, meldet test_mutationen.py K18 als [FEHLT] und endet mit Exit 1. Das verletzt die Forderung von REQ-ERG-6 „alle bestehenden Tests einschließlich test_mutationen.py … grün“, oder die Implementierung zieht K18 entgegen dem Wortlaut nach. Erfüllbar ist es nur, wenn Zeile 391 wörtlich erhalten bleibt (eigener Zweig für Bestände mit Ergänzung). Der Nutzerpfad ist nicht betroffen, deshalb nur ein Hinweis. Vorschlag: K18 in die Liste aufnehmen, die Korrektur kostet eine Zeile."
+    },
+    {
+     "req": "REQ-ERG-1 / REQ-ERG-2 Fall 2 (`spiel_id` Pflicht), A7",
+     "kategorie": "nicht_verlangt",
+     "schwere": "hinweis",
+     "beleg": "Auftrag des Menschen (Orchestrator-Eingabe) — „Erster Anwendungsfall: FCM-Karrierebaum PDF-Seite 6, 32 Karten-Chunks im privaten Daten-Repo“; /Users/tmogdans/Code/boardgame-rules-rag-daten/diagramm-v1/laeufe-kanten/kanten-chunks.jsonl:1 — {\"id\": 1001, \"seite\": 6, \"route\": \"diagramm-kanten\", \"typ\": \"regel\", \"text\": …} (ohne `spiel_id`)",
+     "begruendung": "Der Auftrag nennt die 32 Chunks als ersten Anwendungsfall. Durch die Pflicht zu `spiel_id` lehnt die Spec genau diese Datei unverändert ab (Smoke Schritt 1 als Gegenfall). Begründet wird das mit der Konsistenz zu `lies_spiel_chunks` (rag.py:425), was nachvollziehbar ist, aber als Annahme des Agenten und nicht als Entscheidung des Menschen. Die Folge ist laut: KonfigFehler mit Datei, Zeile und id, und Smoke Schritt 2 deckt das Nachtragen ab. Deshalb kein Blocker. Vorschlag: entweder als bewusste Entscheidung ausweisen oder `spiel_id` optional machen, aber bei Angabe gleich dem Verzeichnis verlangen."
+    },
+    {
+     "req": "REQ-ERG-2 Fall 5 (`id` Pflicht und eindeutig über Wissensbasis und Ergänzung), A6, G6",
+     "kategorie": "nicht_verlangt",
+     "schwere": "hinweis",
+     "beleg": "Auftrag des Menschen (Orchestrator-Eingabe) — „eine von Hand oder per Agent einmalig gepflegte Datei … (Chunks mit Seitenangabe …)“; /Users/tmogdans/Code/boardgame-rules-rag/.claude/worktrees/spec-ergaenzung/rag.py:1170–1173 — „for c in rohchunks: seite = chunk_seite(c) / for stueck in zerteile(c[\"text\"], size, overlap): out.append((seite, c.get(\"typ\"), stueck))“ (die id wirkt nirgends auf den Index)",
+     "begruendung": "Die Grundlage verlangt weder eine `id` noch deren Eindeutigkeit über beide Dateien. Auf einem realen Pfad hat die Regel Gewicht: Nach einem Neueinlesen der Wissensbasis mit kollidierender id brechen `index`, `ask` und `eval` für das Spiel ab, und die Pipe zeigt dauerhaft „veraltet“, bis jemand umnummeriert (G6). Der angegebene Zweck („nach Neueinlesen die Ergänzung prüfen“, A6) wird dabei nur zufällig erreicht. Ein Neueinlesen ohne Kollision (FCM-Wissensbasis heute weit unter 1001 Einträgen, Ergänzung ab 1001) bleibt unbemerkt, auch wenn sich die Seitenzählung verschiebt. Der Fehler ist laut, deshalb kein Blocker. Vorschlag: die Prüfung über beide Dateien streichen (Eindeutigkeit nur innerhalb der Ergänzung) oder sie ausdrücklich als Entscheidung ausweisen."
+    },
+    {
+     "req": "REQ-ERG-10 / REQ-ERG-7 (Ergänzung als Symlink) / A13",
+     "kategorie": "luecke",
+     "schwere": "hinweis",
+     "beleg": "/Users/tmogdans/Code/boardgame-rules-rag/.claude/worktrees/spec-ergaenzung/openwebui_pipe.py:369 — „stand_wissen = datei_stand(wissen) if os.path.exists(wissen) else None“; README.md:578 — „Volume=/var/home/USER/rag-lab/data:/rag/data:ro,z“",
+     "begruendung": "REQ-ERG-7 erlaubt die Ergänzung als Symlink. Zeigt er auf ein Ziel außerhalb von data/ (etwa in das private Daten-Repo auf dem Host), liest `rag.py index` auf dem Host die Datei, im Container der Pipe ist der Symlink aber kaputt (`os.path.exists` → False). REQ-ERG-10 legt nicht fest, was dann gilt. Mit naheliegender Umsetzung gilt die Datei als „entfernt“, und die Pipe meldet für das Spiel dauerhaft „veraltet“. Das ist ein konstruierter Fall, solange beim Ausrollen eine echte Datei abgelegt wird (Smoke „Nach dem Deploy“). Vorschlag: als bekannte Grenze dokumentieren („Symlink-Ziel muss im Pipe-Mount liegen“)."
+    },
+    {
+     "req": "REQ-ERG-4 („Vektoren der Wissensbasis-Häppchen bleiben, wie sie ohne Ergänzung wären“)",
+     "kategorie": "offene_auslegung",
+     "schwere": "hinweis",
+     "beleg": "/Users/tmogdans/Code/boardgame-rules-rag/.claude/worktrees/spec-ergaenzung/README.md:231–232 — „ob Ollama batch-unabhaengig einbettet (der Index bettet in Stuecken von `EMBED_BATCH`, Default 64, …)“; rag.py:1214 — „embs = l2norm(embed_gebatcht([s for _, _, s in stuecke]))“",
+     "begruendung": "Werden die Ergänzungs-Häppchen hinten an dieselbe Einbettungsfolge gehängt, teilen sie sich den letzten Batch mit Häppchen der Wissensbasis. Bettet Ollama nicht batch-unabhängig ein (die README behandelt das als offene Messgröße), sind diese Vektoren auf dem echten Pfad nicht bitgleich zu einem Bau ohne Ergänzung. Der Detektor (a) vergleicht nur mit dem Anhänge-Gegenstück und einer deterministischen Attrappe und sieht das nicht. Der Satz lässt zwei Lesarten zu: „gleich dem Anhänge-Gegenstück“, was der Detektor prüft und was der Lösungsprobe entspricht, oder „gleich einem Bau ohne Ergänzung“, was nur mit eigenem Batch für die Ergänzung sicher gilt. Auswirkung höchstens im Bereich von Score-Rauschen. Vorschlag: die Lesart festschreiben."
+    },
+    {
+     "req": "Smoke „Abnahme lokal“ Schritt 3",
+     "kategorie": "widerspruch",
+     "schwere": "hinweis",
+     "beleg": "/Users/tmogdans/Code/boardgame-rules-rag/.claude/worktrees/spec-ergaenzung/rag.py:41 — „LLM_MODEL     = os.environ.get(\"LLM_MODEL\", \"qwen3:14b\")“; /private/tmp/claude-502/s/701932865662/scratchpad/issue1-komplett.md:35 — „Ergebnis Ende-zu-Ende (gemma3, Live-Konfiguration, je 2 Läufe)“",
+     "begruendung": "Laut Smoke laufen alle Aufrufe „mit der Live-Konfiguration …, mit der auch die Lösungsprobe lief“. Genannt werden aber nur CHUNK_SIZE, CHUNK_OVERLAP und DROP_TYPES. Ohne LLM_MODEL antwortet in Schritt 3 der Code-Default qwen3:14b, während die Erwartung „die Antwort nennt die Herkunftskarte“ nur mit gemma3:12b-it-qat gemessen ist. Der Retrieval-Teil von Schritt 3 („Ergänzung“ in „Abgerufen:“) ist davon unabhängig. Vorschlag: `LLM_MODEL=gemma3:12b-it-qat` in die Smoke-Konfiguration aufnehmen."
     }
    ]
   }
