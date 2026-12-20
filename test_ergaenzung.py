@@ -345,7 +345,6 @@ T_802 = "Vom Hafen geht es zurueck zum Markt."
 
 
 class TestDateiformat(ErgBasis):
-    @unittest.skip("devloop: REQ-ERG-1 Ergaenzungsdatei wird gelesen")
     def test_req_erg_1_gueltige_ergaenzung_wird_indexiert(self):
         """[REQ-ERG-1] Zwei gueltige Eintraege (einer mit route/spiel und typ, einer ohne typ) -> "neu", beide im Index."""
         self.lege_an(SID_A, NAME_A, wissen(), [e(SID_A, 801, 21, T_801, spiel=NAME_A, route="vektor", typ="regel"),
@@ -361,7 +360,6 @@ class TestDateiformat(ErgBasis):
         typ = dict((t, ty) for _, _, ty, t, _ in zeilen(self.index, SID_A))
         self.assertEqual((typ[T_801], typ[T_802]), ("regel", None))
 
-    @unittest.skip("devloop: REQ-ERG-1 Zusatzfelder ohne Wirkung")
     def test_req_erg_1_weitere_felder_ohne_wirkung(self):
         """[REQ-ERG-1] Weitere Felder (spiel, route, beliebige) aendern weder Index-Zeilen noch lade_spiel-Dicts."""
         mit = [e(SID_A, 801, 21, T_801, spiel=NAME_A, route="vektor", quelle="hand", notiz={"x": [1, 2]}),
@@ -422,7 +420,6 @@ class TestPruefung(ErgBasis):
         d.update(felder)
         return {x: v for x, v in d.items() if v is not FEHLT}
 
-    @unittest.skip("devloop: REQ-ERG-2 Fall 1 kein JSON-Objekt")
     def test_req_erg_2_fall_1_zeile_kein_json_objekt(self):
         """[REQ-ERG-2] Fall 1: Zeile ist kein JSON-Objekt -> KonfigFehler mit Pfad und Zeile, alter Stand bleibt."""
         for kaputt in ('{"id": 4711, "spiel_id": "probespiel-alpha", "seite": 21, "text": "abgeschnitten"',
@@ -430,42 +427,36 @@ class TestPruefung(ErgBasis):
             with self.subTest(kaputt=kaputt):
                 self.bricht_ab(self.datei(kaputt), zeile=3)
 
-    @unittest.skip("devloop: REQ-ERG-2 Fall 2 spiel_id")
     def test_req_erg_2_fall_2_spiel_id_fehlt_oder_fremd(self):
         """[REQ-ERG-2] Fall 2: spiel_id fehlt oder weicht vom Verzeichnis ab -> KonfigFehler mit Pfad, Zeile, id."""
         for wert in (FEHLT, "anderes-spiel", SID_B, None, ""):
             with self.subTest(spiel_id=wert):
                 self.bricht_ab(self.datei(json.dumps(self.mit(spiel_id=wert))), zeile=3, eid=4711)
 
-    @unittest.skip("devloop: REQ-ERG-2 Fall 3 seite")
     def test_req_erg_2_fall_3_seite_ungueltig(self):
         """[REQ-ERG-2] Fall 3: seite fehlt, keine ganze Zahl, < 1 oder Wahrheitswert -> KonfigFehler."""
         for wert in (FEHLT, "21", 21.5, 0, -3, True, None, [21]):
             with self.subTest(seite=wert):
                 self.bricht_ab(self.datei(json.dumps(self.mit(seite=wert))), zeile=3, eid=4711)
 
-    @unittest.skip("devloop: REQ-ERG-2 Fall 4 text")
     def test_req_erg_2_fall_4_text_ungueltig(self):
         """[REQ-ERG-2] Fall 4: text fehlt, keine Zeichenkette oder nur Leerraum -> KonfigFehler."""
         for wert in (FEHLT, 17, ["Ein Pfeil"], None, "", "   \t\n  "):
             with self.subTest(text=wert):
                 self.bricht_ab(self.datei(json.dumps(self.mit(text=wert))), zeile=3, eid=4711)
 
-    @unittest.skip("devloop: REQ-ERG-2 Fall 5 id")
     def test_req_erg_2_fall_5_id_fehlt_oder_keine_ganze_zahl(self):
         """[REQ-ERG-2] Fall 5: id fehlt oder ist keine ganze Zahl -> KonfigFehler mit Pfad und Zeile."""
         for wert in (FEHLT, "4711", 47.5, None):
             with self.subTest(id=wert):
                 self.bricht_ab(self.datei(json.dumps(self.mit(id=wert))), zeile=3)
 
-    @unittest.skip("devloop: REQ-ERG-2 Fall 5 doppelte id")
     def test_req_erg_2_fall_5_doppelte_id_nennt_beide_zeilen(self):
         """[REQ-ERG-2] Fall 5: doppelte id in der Ergaenzung -> KonfigFehler nennt beide Zeilen (2 und 4) und die id."""
         inhalt = "\n".join([self.gueltig(501), self.gueltig(4711, 22, "Erster Pfeil."), self.gueltig(503),
                             self.gueltig(4711, 23, "Zweiter Pfeil.")]) + "\n"
         self.bricht_ab(inhalt, eid=4711, weitere=(2, 4))
 
-    @unittest.skip("devloop: REQ-ERG-2 Gegenprobe Fall 5 (E3)")
     def test_req_erg_2_gegenprobe_id_auch_in_der_wissensbasis(self):
         """[REQ-ERG-2] Gegenprobe Fall 5 (E3): eine id, die auch in der Wissensbasis vorkommt, wird ohne Fehler indexiert."""
         self.assertIn(1, [x["id"] for x in wissen()])
@@ -476,7 +467,6 @@ class TestPruefung(ErgBasis):
         self.assertEqual([(c["seite"], c["text"]) for c in chunks if c.get("herkunft") == "ergaenzung"],
                          [(21, "Gleiche id wie in der Wissensbasis.")])
 
-    @unittest.skip("devloop: REQ-ERG-2 Fall 6 typ")
     def test_req_erg_2_fall_6_typ_nicht_aus_chunk_typen(self):
         """[REQ-ERG-2] Fall 6: typ gesetzt, aber nicht aus rag.CHUNK_TYPEN -> KonfigFehler mit Pfad, Zeile, id."""
         for wert in ("Regel", "diagramm", "", 3):
@@ -484,14 +474,12 @@ class TestPruefung(ErgBasis):
             with self.subTest(typ=wert):
                 self.bricht_ab(self.datei(json.dumps(self.mit(typ=wert))), zeile=3, eid=4711)
 
-    @unittest.skip("devloop: REQ-ERG-2 Fall 7 leere Datei")
     def test_req_erg_2_fall_7_datei_ohne_eintrag(self):
         """[REQ-ERG-2] Fall 7: leere Datei oder nur Leerzeilen -> KonfigFehler mit Pfad, alter Stand bleibt."""
         for inhalt in ("", "\n", "\n\n   \n\t\n"):
             with self.subTest(inhalt=inhalt):
                 self.bricht_ab(inhalt)
 
-    @unittest.skip("devloop: REQ-ERG-2 --alle laeuft weiter")
     def test_req_erg_2_alle_indexiert_uebrige_weiter(self):
         """[REQ-ERG-2] index --alle: kaputte Ergaenzung -> alter Stand bleibt, der andere Bestand steht danach auf "neu", Ende mit KonfigFehler."""
         self.schreibe_erg_roh(SID_A, self.datei(json.dumps(self.mit(seite=0))))
@@ -506,7 +494,6 @@ class TestPruefung(ErgBasis):
         self.assertEqual((zeilen_hash(self.index, SID_A), stand(self.index, SID_A)), self.vorher)
         self.assertIn("Neue Regel zur Kette.", texte(self.lade(SID_B)[0]))
 
-    @unittest.skip("devloop: REQ-ERG-2 ask antwortet nicht aus altem Stand")
     def test_req_erg_2_ask_bricht_ab_statt_alt_zu_antworten(self):
         """[REQ-ERG-2] `ask --spiel` indexiert zuerst: kaputte Ergaenzung -> KonfigFehler, kein Antwortaufruf, keine Ausgabe."""
         self.schreibe_erg_roh(SID_A, self.datei(json.dumps(self.mit(text="   "))))
@@ -523,7 +510,6 @@ class TestPruefung(ErgBasis):
         self.assertEqual(bekam, [])
         self.assertNotIn("Abgerufen", puffer.getvalue())
 
-    @unittest.skip("devloop: REQ-ERG-2 CLI Exit-Code 2")
     def test_req_erg_2_cli_exit_code_2_bei_index_und_ask(self):
         """[REQ-ERG-2] `rag.py index <id>`, `index --alle`, `ask --spiel`: Exit-Code 2, Meldung mit Pfad/Zeile/id, Zeilen unveraendert."""
         self.schreibe_erg_roh(SID_A, self.datei(json.dumps(self.mit(spiel_id=FEHLT))))
@@ -572,7 +558,6 @@ class MehrbuchBasis(ErgBasis):
 
 
 class TestMehrbuch(MehrbuchBasis):
-    @unittest.skip("devloop: REQ-ERG-3 Mehr-Buecher-Bestand lehnt Ergaenzung ab")
     def test_req_erg_3_mehrbuch_mit_ergaenzung_bricht_ab(self):
         """[REQ-ERG-3] Zwei-Buecher-Bestand mit gueltiger Ergaenzung -> KonfigFehler "nur Altbestaende" mit Pfad; alter Stand und --alle wie REQ-ERG-2; ohne Datei wie heute."""
         self.lege_mehrbuch_an()
@@ -609,7 +594,6 @@ class TestMehrbuch(MehrbuchBasis):
 # B. Indexierung
 # ===================================================================================
 class TestAufnahme(ErgBasis):
-    @unittest.skip("devloop: REQ-ERG-4 Reihenfolge und Herkunft")
     def test_req_erg_4_hinter_der_wissensbasis_wie_anhaenge_gegenstueck(self):
         """[REQ-ERG-4] (a) K+E gegen Anhaenge-Gegenstueck: gleiche (seite, text), bitgleiche Vektoren, gleiche typ-Spalte; |K| ohne herkunft, Rest "ergaenzung"."""
         K, E = wissen(), ergaenzung()
@@ -641,7 +625,6 @@ class TestAufnahme(ErgBasis):
         self.assertEqual(zeilen(self.index, SID_A)[:nk], zeilen(index_z, SID_A))
         self.assertEqual([p for p, *_ in zeilen(self.index, SID_A)], list(range(nk + ne)))
 
-    @unittest.skip("devloop: REQ-ERG-4 Herkunft aus der Indexzeile")
     def test_req_erg_4_herkunft_kommt_aus_der_zeile(self):
         """[REQ-ERG-4] (b) Nach dem Indexbau Ergaenzung loeschen, lade_spiel direkt -> die Haeppchen tragen weiter herkunft."""
         K, E = wissen(), ergaenzung()
@@ -653,7 +636,6 @@ class TestAufnahme(ErgBasis):
         self.assertEqual([c.get("herkunft") for c in chunks],
                          [None] * nk + ["ergaenzung"] * len(rag.indexiere_stuecke(E)))
 
-    @unittest.skip("devloop: REQ-ERG-4 Teilung ab Schrittweite")
     def test_req_erg_4_teilung_ab_schrittweite(self):
         """[REQ-ERG-4] (c) 400/150: 250 Zeichen -> 1 Haeppchen, 251 -> 2, 520 -> 3, je mit seiner Seite; Zahl = len(zerteile(text))."""
         self.assertEqual((rag.CHUNK_SIZE, rag.CHUNK_OVERLAP), (400, 150))
@@ -669,7 +651,6 @@ class TestAufnahme(ErgBasis):
         self.assertEqual([s for s, _ in erg], [21, 22, 22, 23, 23, 23])
         self.assertIn("    ergaenzung: 6 Haeppchen", ausgabe)
 
-    @unittest.skip("devloop: REQ-ERG-4 Index-Ausgabe")
     def test_req_erg_4_indexausgabe_nennt_ergaenzungs_haeppchen(self):
         """[REQ-ERG-4] (d) Unter der Statuszeile eines Bestands mit Ergaenzung "    ergaenzung: <n> Haeppchen"; ohne Ergaenzung unveraendert."""
         K, E = wissen(), ergaenzung()
@@ -687,7 +668,6 @@ class TestAufnahme(ErgBasis):
 
 
 class TestFingerprint(ErgBasis):
-    @unittest.skip("devloop: REQ-ERG-5 ohne Ergaenzung bitgleich")
     def test_req_erg_5_ohne_ergaenzung_wie_bisher(self):
         """[REQ-ERG-5] Ohne Ergaenzung: bestand_fingerprint == fingerprint(knowledge.jsonl, konfig) == staende.fingerprint; zweiter Lauf bettet nichts ein."""
         self.lege_an(SID_A, NAME_A, wissen())
@@ -699,7 +679,6 @@ class TestFingerprint(ErgBasis):
         erg, _, eingebettet = self.baue()
         self.assertEqual((erg[SID_A][0], eingebettet), ("aktuell", []))
 
-    @unittest.skip("devloop: REQ-ERG-5 Fingerprint mit Ergaenzung")
     def test_req_erg_5_mit_ergaenzung_zweiter_lauf_aktuell(self):
         """[REQ-ERG-5] Mit Ergaenzung: Fingerprint haengt von ihr ab, steht in staende; zweiter Lauf "aktuell", 0 Texte eingebettet."""
         self.lege_an(SID_A, NAME_A, wissen(), ergaenzung())
@@ -712,7 +691,6 @@ class TestFingerprint(ErgBasis):
         erg, _, eingebettet = self.baue()
         self.assertEqual((erg[SID_A][0], eingebettet), ("aktuell", []))
 
-    @unittest.skip("devloop: REQ-ERG-5 Byte-Aenderung")
     def test_req_erg_5_byte_aenderung_hinter_dem_ersten_kib(self):
         """[REQ-ERG-5] Ein Byte in der Ergaenzung hinter dem ersten KiB, gleiche Groesse, alte mtime -> "neu", neuer Text im Index."""
         lang = [e(SID_A, 100 + i, 30 + i, f"Pfeil Nummer {i} fuehrt vom Turm zum Hafen und weiter. " * 3)
@@ -738,7 +716,6 @@ class TestFingerprint(ErgBasis):
         self.assertIn("Der letzte Pfeil zeigt nach ZIEL-B.", texte(self.lade()[0]))
         self.assertNotIn("Der letzte Pfeil zeigt nach ZIEL-A.", texte(self.lade()[0]))
 
-    @unittest.skip("devloop: REQ-ERG-5 Aenderung der Wissensbasis")
     def test_req_erg_5_aenderung_der_wissensbasis_mit_ergaenzung(self):
         """[REQ-ERG-5] Mit Ergaenzung aendert auch eine Byte-Aenderung der Wissensbasis den Stand -> "neu"."""
         self.lege_an(SID_A, NAME_A, wissen(), ergaenzung())
@@ -753,7 +730,6 @@ class TestFingerprint(ErgBasis):
         self.assertGreater(len(eingebettet), 0)
         self.assertIn("Geld Geld am Pfeil.", texte(self.lade()[0]))      # Ergaenzung bleibt dabei
 
-    @unittest.skip("devloop: REQ-ERG-5 Hinzufuegen")
     def test_req_erg_5_ergaenzung_hinzufuegen(self):
         """[REQ-ERG-5] Ergaenzung hinzufuegen -> "neu", ihre Haeppchen sind im Index."""
         self.lege_an(SID_A, NAME_A, wissen())
@@ -765,7 +741,6 @@ class TestFingerprint(ErgBasis):
         self.assertEqual(erg[SID_A][0], "neu")
         self.assertIn("Geld Geld am Pfeil.", texte(self.lade()[0]))
 
-    @unittest.skip("devloop: REQ-ERG-5 Entfernen")
     def test_req_erg_5_entfernen_gleich_frischbau_ohne_ergaenzung(self):
         """[REQ-ERG-5] Ergaenzung entfernen -> "neu"; danach Zeilen und Stand gleich einem frisch gebauten Bestand ohne Ergaenzung."""
         self.lege_an(SID_A, NAME_A, wissen(), ergaenzung())
@@ -784,7 +759,6 @@ class TestFingerprint(ErgBasis):
                          [{x: v for x, v in c.items() if x != "chunk_id"} for c in c2])
         self.assertTrue(all("herkunft" not in c for c in c1))
 
-    @unittest.skip("devloop: REQ-ERG-5 Dateigrenze im Fingerprint")
     def test_req_erg_5_verschieben_ueber_die_dateigrenze(self):
         """[REQ-ERG-5] Letzte Zeile der Wissensbasis an den Anfang der Ergaenzung -> anderer Fingerprint, "neu", Haeppchen wechselt die Herkunft."""
         zk = [json.dumps(x, ensure_ascii=False) + "\n" for x in wissen()]
@@ -836,7 +810,6 @@ class TestRueckwaerts(MehrbuchBasis):
                      {"id": 2, "frage": "Wann die Kette?", "typ": "fakt", "erwartet": "zuerst", "keywords": ["zuerst"],
                       "seiten": [12]}])
 
-    @unittest.skip("devloop: REQ-ERG-6 ohne Ergaenzung wie vor der Spec")
     def test_req_erg_6_ohne_ergaenzung_gleich_dem_code_vor_der_spec(self):
         """[REQ-ERG-6] Ohne Ergaenzung (Alt- und Mehr-Buecher-Bestand): Index-Inhalt, Fingerprint, Retrieval, Prompt, Entscheid-Texte, Pipe-Fusszeile, ask- und eval-Ausgabe gleich BASIS_COMMIT."""
         self.bestaende()
@@ -897,7 +870,6 @@ class TestRueckwaerts(MehrbuchBasis):
             s_alt = alt.cmd_eval_spiel(SID_A)
         self.assertEqual((p_neu.getvalue(), s_neu), (p_alt.getvalue(), s_alt))
 
-    @unittest.skip("devloop: REQ-ERG-6 Migration eines alten Index")
     def test_req_erg_6_migration_index_vom_stand_vor_der_spec(self):
         """[REQ-ERG-6] Index von BASIS_COMMIT: read-only lesbar ohne herkunft; danach `index --alle` "aktuell", 0 Einbettungen, gleiche Abfrageergebnisse."""
         self.bestaende()
@@ -932,7 +904,6 @@ class TestRueckwaerts(MehrbuchBasis):
             with self.subTest(sid=sid, frage=f):
                 self.assertEqual([(h["seite"], h["text"], s) for h, s in self.suche(f, 3, sid)], erwartet)
 
-    @unittest.skip("devloop: REQ-ERG-6 Referenzdateien unveraendert")
     def test_req_erg_6_referenzdateien_unveraendert(self):
         """[REQ-ERG-6] regression_referenz.json, pipe_referenz.json, pipe_verlauf_referenz.json byte-gleich zu BASIS_COMMIT."""
         for datei in ("regression_referenz.json", "pipe_referenz.json", "pipe_verlauf_referenz.json"):
@@ -942,7 +913,6 @@ class TestRueckwaerts(MehrbuchBasis):
 
 
 class TestNurLesen(ErgBasis):
-    @unittest.skip("devloop: REQ-ERG-7 nur lesen")
     def test_req_erg_7_symlink_wird_nur_gelesen(self):
         """[REQ-ERG-7] Ergaenzung als Symlink: nach index, ask, eval Ziel unveraendert (Hash, mtime), keine neue Datei; gelesen wird durch ihn."""
         self.lege_an(SID_A, NAME_A, wissen())
@@ -982,7 +952,6 @@ class TestNurLesen(ErgBasis):
 # C. Retrieval, Antwort und Fundstelle
 # ===================================================================================
 class TestGleichbehandlung(ErgBasis):
-    @unittest.skip("devloop: REQ-ERG-8 Retrieval und Prompt wie Anhaenge-Gegenstueck")
     def test_req_erg_8_retrieval_und_prompt_wie_anhaenge_gegenstueck(self):
         """[REQ-ERG-8] Vektor, HYBRID=1, HYBRID=1 RERANK=1: Top-k gleich in text, seite, Reihenfolge, Score; Nachrichten byte-gleich, ohne Kennzeichnung."""
         K, E = wissen(), ergaenzung()
@@ -1013,7 +982,6 @@ class TestGleichbehandlung(ErgBasis):
                             if h["text"] in e_texte:            # Quellenkopf wie bei der Wissensbasis
                                 self.assertIn(f"[knowledge, Seite {h['seite']}]\n{h['text']}", nx[-1]["content"])
 
-    @unittest.skip("devloop: REQ-ERG-8 DROP_TYPES ueber typ")
     def test_req_erg_8_drop_types_wirkt_ueber_typ(self):
         """[REQ-ERG-8] DROP_TYPES=flavor: Ergaenzungs-Eintrag mit typ "flavor" fehlt in den Kandidaten (auch beim Reranker), "regel" und ohne typ nicht."""
         self.lege_an(SID_A, NAME_A, wissen(), ergaenzung())
@@ -1046,7 +1014,6 @@ class TestKennzeichnungCli(ErgBasis):
             raise AssertionError(f"keine eindeutige Zeile 'Abgerufen:' in {ausgabe!r}")
         return ast.literal_eval(z[0][len("Abgerufen:"):].strip())
 
-    @unittest.skip("devloop: REQ-ERG-9 ask kennzeichnet die Ergaenzung")
     def test_req_erg_9_ask_kennzeichnet_nur_das_ergaenzungs_haeppchen(self):
         """[REQ-ERG-9] `ask --spiel`: Eintrag des Ergaenzungs-Haeppchens enthaelt "Ergänzung" und seine Seite, alle anderen gleich dem Anhaenge-Gegenstueck; Entscheid-Texte unveraendert."""
         K, E = wissen(), ergaenzung()
@@ -1117,7 +1084,6 @@ class PipeBasis(ErgBasis):
 
 
 class TestPipeFusszeile(PipeBasis):
-    @unittest.skip("devloop: REQ-ERG-9 Pipe-Fusszeile kennzeichnet die Ergaenzung")
     def test_req_erg_9_fusszeile_kennzeichnet_ergaenzung(self):
         """[REQ-ERG-9] Top-k mit Wissensbasis- und Ergaenzungs-Haeppchen derselben Seite: genau einmal "S. 3 Ergänzung (" und "S. 3 (", "Seite 3" einmal; einzeilig, nicht im Verlauf."""
         self.schreibe_erg(SID_A, ergaenzung())
@@ -1148,7 +1114,6 @@ class TestPipeVeraltet(PipeBasis):
         self.assertIn(f"rag.py index {SID_A}", text)
         self.assertEqual(len(self.llm_bekam), n_llm, "das LLM wurde trotz veraltetem Stand gerufen")
 
-    @unittest.skip("devloop: REQ-ERG-10 Ergaenzung hinzugekommen")
     def test_req_erg_10_ergaenzung_hinzugekommen(self):
         """[REQ-ERG-10] Ergaenzung nach dem Index-Lauf hinzugefuegt -> "veraltet" mit Index-Befehl, kein LLM; andere Spiele nutzbar; nach index Fusszeile mit Ergänzung."""
         self.baue()
@@ -1163,7 +1128,6 @@ class TestPipeVeraltet(PipeBasis):
         self.assertNotIn("veraltet", text)
         self.assertIn("S. 3 Ergänzung (", text)
 
-    @unittest.skip("devloop: REQ-ERG-10 Ergaenzung geaendert")
     def test_req_erg_10_ergaenzung_geaendert(self):
         """[REQ-ERG-10] Ergaenzung geaendert (Cache schon gefuellt) -> "veraltet", kein LLM; nach index ohne Neustart der neue Text."""
         self.schreibe_erg(SID_A, ergaenzung())
@@ -1178,7 +1142,6 @@ class TestPipeVeraltet(PipeBasis):
         self.assertIn("S. 3 Ergänzung (", text)
         self.assertIn("Doppelpfeil", self.quellen())
 
-    @unittest.skip("devloop: REQ-ERG-10 Ergaenzung entfernt")
     def test_req_erg_10_ergaenzung_entfernt(self):
         """[REQ-ERG-10] Ergaenzung entfernt -> "veraltet", kein LLM; nach index verschwindet Ergänzung aus der Fusszeile."""
         self.schreibe_erg(SID_A, ergaenzung())
@@ -1192,7 +1155,6 @@ class TestPipeVeraltet(PipeBasis):
         self.assertNotIn("Ergänzung", text)
         self.assertIn("S. 3 (", text)
 
-    @unittest.skip("devloop: REQ-ERG-10 unveraenderte Ergaenzung")
     def test_req_erg_10_unveraenderte_ergaenzung_normale_antwort(self):
         """[REQ-ERG-10] Bestand mit unveraenderter Ergaenzung -> normale Antwort aus dem Index, kein "veraltet"."""
         self.schreibe_erg(SID_A, ergaenzung())
@@ -1205,7 +1167,6 @@ class TestPipeVeraltet(PipeBasis):
 
 
 class TestPipeSchnittstelle(PipeBasis):
-    @unittest.skip("devloop: REQ-ERG-11 rag.py ohne Ergaenzungen wird abgelehnt")
     def test_req_erg_11_rag_vor_der_spec_wird_abgelehnt(self):
         """[REQ-ERG-11] Pipe mit rag.py aus BASIS_COMMIT und vorhandener Ergaenzung -> sichtbarer Schnittstellen-Fehler mit Version, kein LLM-Aufruf."""
         self.schreibe_erg(SID_A, ergaenzung())
@@ -1219,7 +1180,6 @@ class TestPipeSchnittstelle(PipeBasis):
         self.assertNotIn("Abgerufen", text)
         self.assertEqual(self.llm_bekam, [])
 
-    @unittest.skip("devloop: REQ-ERG-11 alte Schnittstellennummer")
     def test_req_erg_11_alte_schnittstellennummer_wird_abgelehnt(self):
         """[REQ-ERG-11] Aktuelles rag.py mit der Schnittstellennummer von BASIS_COMMIT -> Schnittstellen-Fehler, kein LLM-Aufruf."""
         alt_version = int(re.search(r"^SCHNITTSTELLE = (\d+)", lade_basis_quelle("rag.py"), re.M).group(1))
@@ -1236,7 +1196,6 @@ class TestPipeSchnittstelle(PipeBasis):
 
 
 class TestPipeRueckwaerts(PipeBasis):
-    @unittest.skip("devloop: REQ-ERG-6 Pipe ohne Ergaenzung wie vor der Spec")
     def test_req_erg_6_pipe_ohne_ergaenzung_wie_vor_der_spec(self):
         """[REQ-ERG-6] Ohne Ergaenzung: Pipe-Antwort (Fusszeile) und LLM-Nachrichten gleich Pipe + rag.py aus BASIS_COMMIT."""
         self.baue()
@@ -1276,7 +1235,6 @@ class TestMessprotokoll(ErgBasis):
         with open(os.path.join(aus, "antworten.jsonl"), encoding="utf-8") as f:
             return f.read().splitlines(), stdout.getvalue()
 
-    @unittest.skip("devloop: REQ-ERG-12 herkunft im Messprotokoll")
     def test_req_erg_12_herkunft_im_messprotokoll(self):
         """[REQ-ERG-12] Messlauf: Zeile mit Ergaenzungs-Treffer hat herkunft parallel zu abgerufen, Zeile ohne ist byte-gleich zum Anhaenge-Gegenstueck; eval zaehlt den Treffer."""
         K, E = wissen(), ergaenzung()
@@ -1307,7 +1265,6 @@ class TestMessprotokoll(ErgBasis):
 # E. Nicht-funktional
 # ===================================================================================
 class TestSynthetisch(ErgBasis):
-    @unittest.skip("devloop: REQ-ERG-13 kein Sonderfall je spiel_id")
     def test_req_erg_13_zweite_spiel_id_verhaelt_sich_gleich(self):
         """[REQ-ERG-13] Gleicher Inhalt unter einer zweiten beliebigen spiel_id: gleiche Haeppchen, Herkunft, Vektoren, Ausgabe und Treffer."""
         self.lege_an(SID_A, NAME_A, wissen(), ergaenzung())

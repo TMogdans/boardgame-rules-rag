@@ -148,9 +148,14 @@ def fuehre_aus(ausgabe, args=("--alle",), data_dir=None, ueberschreiben=False, e
         calls = akt["calls"]   # ein Eintrag je Antwort; der letzte gehoert der bewerteten Frage
         dt, (opt, probs) = calls[-1]
         zeile = {"spiel_id": akt["spiel"], "frage_id": f["id"], "frage": f["frage"], "antwort": erg["antwort"],
-                 "abgerufen": _abgerufen(erg["hits"]),
-                 "scores": [round(float(s), 4) for _, s in erg["hits"]],
-                 "entscheid": opt, "probs": probs, "t_antwort": dt}
+                 "abgerufen": _abgerufen(erg["hits"])}
+        # Ergaenzungs-Treffer (Spec ergaenzungsdatei, REQ-ERG-12): Herkunft je Treffer parallel zu "abgerufen";
+        # Zeilen ohne Ergaenzungs-Treffer bleiben byte-gleich
+        if any(h.get("herkunft") == "ergaenzung" for h, _ in erg["hits"]):
+            zeile["herkunft"] = ["ergaenzung" if h.get("herkunft") == "ergaenzung" else "knowledge"
+                                 for h, _ in erg["hits"]]
+        zeile.update({"scores": [round(float(s), 4) for _, s in erg["hits"]],
+                      "entscheid": opt, "probs": probs, "t_antwort": dt})
         if f.get("verlauf"):   # Kette: die live beantworteten Zwischenschritte
             zeile["verlauf"] = [{**{k: v for k, v in z.items() if k != "entscheid"},
                                  "entscheid": e[0], "probs": e[1], "t_antwort": t}

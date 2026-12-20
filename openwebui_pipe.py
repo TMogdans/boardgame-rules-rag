@@ -46,14 +46,15 @@ _FUSSZEILE_INDEX = re.compile(r"(?:\n\n)?---\n\*Quelle: [^\n]*\*\s*\Z")
 _HINWEIS_TEILWEISE = re.compile(r"(?:\n\n)?Hinweis: nur teilweise belegt[^\n]*\s*\Z")
 # Mindest-Schnittstelle des geladenen rag.py fuer den Index-Weg (rag.SCHNITTSTELLE).
 # Ein aelterer Clone im Mount ergaebe sonst AttributeError mitten in der Antwort.
-MIN_SCHNITTSTELLE = 8
+MIN_SCHNITTSTELLE = 9      # 9: Ergaenzungsdatei (REQ-ERG-11) -- ein aelteres rag.py ginge still an ihr vorbei
 _RAG_ALTER_WEG = ("lies_drop_types", "baue_knowledge_chunks", "l2norm", "embed", "retrieve", "baue_nachrichten",
                    "setze_verlauf_ein")
 # Nur mit Valve ENTSCHEIDUNG gebraucht -- ein aelterer Clone bleibt ohne es nutzbar.
 _RAG_ENTSCHEIDUNG = ("entscheide", "entscheid_text_nichts", "entscheid_hinweis")
 _RAG_INDEX_WEG = _RAG_ALTER_WEG + ("oeffne_index", "spiele_im_index", "katalog_aus_index", "ordne_spiel",
                                    "chat_woerterbuch", "spiel_im_chat", "RUECKFRAGE", "KEIN_REGELHEFT", "index_konfig",
-                                   "stand_im_index", "fingerprint", "lade_spiel", "knowledge_pfad", "KonfigFehler")
+                                   "stand_im_index", "altbestand_fingerprint", "lade_spiel", "knowledge_pfad",
+                                   "ergaenzung_pfad", "KonfigFehler")
 
 
 # ---------- reine Helfer (ohne Netz, testbar) ----------
@@ -112,7 +113,10 @@ def fundstellen_spiel(hits, spiel):
         teile = [f"{h['fundstelle']} ({s:.3f})" for h, s in hits]
         return f"\n\n---\n*Quelle: {spiel} -- Abgerufen: {'; '.join(teile)}*"
     seiten = list(dict.fromkeys(str(h["seite"]) for h, _ in hits))
-    teile = [f"S. {h['seite']} ({s:.3f})" for h, s in hits]
+    # Ergaenzungs-Haeppchen (Spec ergaenzungsdatei, REQ-ERG-9) als "S. n Ergänzung (score)"; die Seitenliste
+    # nennt jede Seite einmal, gleich welcher Herkunft
+    teile = [f"S. {h['seite']}{' Ergänzung' if h.get('herkunft') == 'ergaenzung' else ''} ({s:.3f})"
+             for h, s in hits]
     wort = "Seite" if len(seiten) == 1 else "Seiten"
     return f"\n\n---\n*Quelle: {spiel}, {wort} {', '.join(seiten)} -- Abgerufen: {', '.join(teile)}*"
 
@@ -362,11 +366,14 @@ class Pipe:
 
         Liegt die knowledge.jsonl des Spiels neben dem Index (data/ gemountet), wird
         ihr Fingerprint gegen den gespeicherten Stand geprueft: ein veralteter Index
-        ist ein sichtbarer Fehler, keine stille Antwort aus altem Material.
+        ist ein sichtbarer Fehler, keine stille Antwort aus altem Material. Eine
+        Ergaenzung daneben zaehlt mit, auch wenn sie hinzukommt oder verschwindet (REQ-ERG-10).
         """
         data_dir = os.path.dirname(os.path.abspath(v.INDEX_PATH))
         wissen = rag.knowledge_pfad(spiel_id, data_dir)
         stand_wissen = datei_stand(wissen) if os.path.exists(wissen) else None
+        erg = rag.ergaenzung_pfad(spiel_id, data_dir)
+        stand_erg = datei_stand(erg) if os.path.exists(erg) else None
         # Mehr-Buecher-Bestand (REQ-MB-26): alle Buchdateien und spiel.json zaehlen, nicht nur eine Datei
         buecher = self._buchdateien(rag, spiel_id, data_dir)
         stand_buecher = None if buecher is None else tuple(
@@ -374,6 +381,7 @@ class Pipe:
         key = (self._rag_key, v.INDEX_PATH, datei_stand(v.INDEX_PATH), spiel_id, stand_wissen,
                v.DROP_TYPES, v.EMBED_MODEL, v.CHUNK_SIZE, v.CHUNK_OVERLAP)
         key += (stand_buecher,)
+        key += (stand_erg,)
         if key in self._spiel_cache:
             self._spiel_cache[key] = self._spiel_cache.pop(key)   # zuletzt benutzt nach hinten
             return self._spiel_cache[key]
@@ -388,9 +396,10 @@ class Pipe:
                     f"python rag.py index {spiel_id}` laufen lassen.")
         if stand_wissen is not None:
             stand = rag.stand_im_index(con, spiel_id, konfig)
-            if stand and stand[0] != rag.fingerprint(wissen, konfig):
+            if stand and stand[0] != rag.altbestand_fingerprint(spiel_id, data_dir, konfig):
                 raise rag.KonfigFehler(
-                    f"Index fuer {spiel_id!r} ist veraltet: {wissen} hat sich seit dem letzten "
+                    f"Index fuer {spiel_id!r} ist veraltet: {wissen} oder die Ergaenzung {erg} (auch neu "
+                    f"hinzugekommen oder entfernt) hat sich seit dem letzten "
                     f"`rag.py index` geaendert. Auf dem Host `CHUNK_SIZE={v.CHUNK_SIZE} "
                     f"CHUNK_OVERLAP={v.CHUNK_OVERLAP} EMBED_MODEL={v.EMBED_MODEL} "
                     f"python rag.py index {spiel_id}` laufen lassen.")

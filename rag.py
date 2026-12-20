@@ -431,6 +431,79 @@ def lies_spiel_chunks(spiel_id, data_dir=None):
     return roh
 
 
+# ---------- Ergaenzung eines Altbestands (Spec ergaenzungsdatei) ----------
+# data/<spiel_id>/ergaenzung.jsonl traegt Wissen nach, das im Heft nur in Diagrammen steckt. Die Datei
+# wird nur gelesen (REQ-ERG-7); ihre Haeppchen stehen im Index hinter denen der Wissensbasis und
+# tragen dort die Herkunft (Spalte herkunft). Der Mechanismus kennt nur Dateiname, Felder und
+# Pruefregeln -- kein Spiel, keine Seite (REQ-ERG-13).
+ERGAENZUNG_DATEI = "ergaenzung.jsonl"
+HERKUNFT_ERGAENZUNG = "ergaenzung"   # Wert von chunks.herkunft und lade_spiel-Feld "herkunft"
+ERGAENZUNG_KENNZEICHEN = "Ergänzung"   # sichtbar in ask-Ausgabe und Pipe-Fusszeile (REQ-ERG-9)
+
+
+def ergaenzung_pfad(spiel_id, data_dir=None):
+    return os.path.join(spiel_verzeichnis(spiel_id, data_dir), ERGAENZUNG_DATEI)
+
+
+def ist_ergaenzung(chunk):
+    """Stammt das Haeppchen aus der Ergaenzung? (Feld herkunft aus der Index-Zeile, REQ-ERG-4)"""
+    return chunk.get("herkunft") == HERKUNFT_ERGAENZUNG
+
+
+def _ganze_zahl(wert):
+    """int, aber kein Wahrheitswert (True ist in Python ein int)."""
+    return isinstance(wert, int) and not isinstance(wert, bool)
+
+
+def lies_ergaenzung(spiel_id, data_dir=None):
+    """Eintraege der Ergaenzung eines Bestands in Dateifolge, None ohne Datei (REQ-ERG-1).
+
+    Jeder Verstoss bricht mit KonfigFehler ab -- Pfad, Zeilennummer und, soweit vorhanden, id in der
+    Meldung; kein Eintrag wird uebersprungen, ergaenzt oder umgedeutet (REQ-ERG-2). Gelesen wird auch
+    durch einen Symlink; ein Symlink ins Leere ist ein Fehler, keine fehlende Datei.
+    """
+    pfad = ergaenzung_pfad(spiel_id, data_dir)
+    if not os.path.exists(pfad):
+        if os.path.lexists(pfad):
+            raise KonfigFehler(f"{pfad} ist ein Symlink ins Leere ({os.path.realpath(pfad)}).")
+        return None
+    try:
+        with open(pfad, encoding="utf-8") as f:
+            zeilen = list(f)
+    except UnicodeDecodeError as e:
+        raise KonfigFehler(f"{pfad}: keine UTF-8-Datei ({e}).") from e
+    eintraege, zeile_der_id = [], {}
+    for nr, roh in enumerate(zeilen, 1):
+        if not roh.strip():
+            continue
+        try:
+            d = json.loads(roh)
+        except ValueError:
+            d = None
+        if not isinstance(d, dict):
+            raise KonfigFehler(f"{pfad}: Zeile {nr} ist kein JSON-Objekt.")
+        ort = f"{pfad}: Zeile {nr}" + (f" (id {d['id']!r})" if "id" in d else "")
+        if d.get("spiel_id") != spiel_id:
+            raise KonfigFehler(f"{ort}: spiel_id {d.get('spiel_id')!r} fehlt oder passt nicht zum Verzeichnis "
+                               f"{spiel_id!r}.")
+        if not (_ganze_zahl(d.get("seite")) and d["seite"] >= 1):
+            raise KonfigFehler(f"{ort}: seite {d.get('seite')!r} fehlt oder ist keine ganze Zahl >= 1.")
+        if not (isinstance(d.get("text"), str) and d["text"].strip()):
+            raise KonfigFehler(f"{ort}: text fehlt, ist keine Zeichenkette oder ist leer.")
+        if not _ganze_zahl(d.get("id")):
+            raise KonfigFehler(f"{ort}: id fehlt oder ist keine ganze Zahl.")
+        if d["id"] in zeile_der_id:
+            raise KonfigFehler(f"{pfad}: Zeilen {zeile_der_id[d['id']]} und {nr} haben dieselbe id {d['id']}.")
+        if "typ" in d and d["typ"] not in CHUNK_TYPEN:
+            raise KonfigFehler(f"{ort}: typ {d['typ']!r} unbekannt; erlaubt: {', '.join(CHUNK_TYPEN)}.")
+        zeile_der_id[d["id"]] = nr
+        eintraege.append(d)
+    if not eintraege:
+        raise KonfigFehler(f"{pfad} enthaelt keinen einzigen Eintrag (leer oder nur Leerzeilen). "
+                           "Ohne Inhalt die Datei entfernen.")
+    return eintraege
+
+
 # ---------- Mehr-Buecher-Bestand (Spec mehrbuch-bestand) ----------
 # Ein Bestand (data/<spiel_id>/) kann in spiel.json eine Liste "buecher" deklarieren; jedes Buch
 # liegt in data/<spiel_id>/buecher/<buch_id>/knowledge.jsonl mit eigenem Fingerprint. Ohne
@@ -578,14 +651,32 @@ def _deklaration_fp(meta):
                       sort_keys=True, ensure_ascii=False)
 
 
+def altbestand_fingerprint(spiel_id, data_dir=None, konfig=None):
+    """Fingerprint eines Altbestands (REQ-ERG-5). Ohne Ergaenzung bitgleich zum Stand davor: die eine
+    knowledge.jsonl. Mit Ergaenzung ein Hash ueber den Fingerprint JEDER der beiden Dateien -- die
+    Dateigrenze geht ein, ein Eintrag, der von einer Datei in die andere wandert, aendert den Stand.
+    Braucht kein spiel.json (die Pipe prueft damit nur, was neben dem Index liegt)."""
+    import hashlib
+    konfig = konfig or index_konfig()
+    wissen = knowledge_pfad(spiel_id, data_dir)
+    erg = ergaenzung_pfad(spiel_id, data_dir)
+    if not os.path.exists(erg):
+        return fingerprint(wissen, konfig)
+    h = hashlib.sha256(b"ergaenzung\0")
+    for pfad in (wissen, erg):
+        h.update(fingerprint(pfad, konfig).encode() + b"\0")
+    return h.hexdigest()
+
+
 def bestand_fingerprint(spiel_id, data_dir=None, konfig=None):
     """Fingerprint des ganzen Bestands, wie ihn staende speichert. Altbestand: wie bisher die eine
-    Datei; Mehr-Buecher-Bestand: Deklaration + Fingerprint jeder Buchdatei (REQ-MB-26)."""
+    Datei, mit Ergaenzung beide (altbestand_fingerprint); Mehr-Buecher-Bestand: Deklaration +
+    Fingerprint jeder Buchdatei (REQ-MB-26)."""
     import hashlib
     konfig = konfig or index_konfig()
     meta = lies_spiel(spiel_id, data_dir)
     if not ist_mehrbuch(meta):
-        return fingerprint(knowledge_pfad(spiel_id, data_dir), konfig)
+        return altbestand_fingerprint(spiel_id, data_dir, konfig)
     h = hashlib.sha256((konfig + "\0" + _deklaration_fp(meta)).encode())
     for b in pruefe_buecher(meta):
         pfad = buch_pfad(spiel_id, b["buch_id"], data_dir)
@@ -708,7 +799,7 @@ def ordne_spiel(anfrage, katalog, schwelle=0.8):
 # zur naechsten -- kein Fenster. Eine unbekannte Wahl ("Spiel: Azull") wird gemeldet,
 # nie still im alten Spiel beantwortet; das alte Spiel bleibt gewaehlt. Eine reine
 # Namensnachricht ohne Rueckfrage ist eine gewoehnliche Frage im aktuellen Spiel.
-SCHNITTSTELLE = 8            # Version der Funktionen, die openwebui_pipe.py braucht
+SCHNITTSTELLE = 9            # Version der Funktionen, die openwebui_pipe.py braucht (9: Ergaenzung, REQ-ERG-11)
 RUECKFRAGE = "Zu welchem Spiel ist die Frage?"
 KEIN_REGELHEFT = "Kein Regelheft zu „"   # Anfang unserer Meldung zu einer unbekannten Wahl
 _WAHL = re.compile(r"^\s*(?:spiel\s*:|wechsel\s+zu\s)\s*(?P<rest>.*)\Z", re.I | re.S)
@@ -1049,9 +1140,12 @@ _FTS_SQL = ("CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5("
 # Mehr-Buecher-Bestand (REQ-MB-2/-3): NEUE Spalten statt eines neuen Schemas. Ein Index vom Stand
 # davor bleibt gueltig (INDEX_SCHEMA und Konfig-String unveraendert, nichts wird neu eingebettet);
 # bei Altbestaenden bleiben die Spalten NULL. seite bleibt JSON (gedruckte Seite oder null).
+# herkunft (Spec ergaenzungsdatei, REQ-ERG-4/-6) nach demselben Muster: NULL = Wissensbasis (auch jede
+# Zeile eines Index vom Stand davor), HERKUNFT_ERGAENZUNG = Haeppchen aus der Ergaenzungsdatei.
 _NEUE_SPALTEN = {
     "chunks": (("buch_id", "TEXT"), ("fassung", "TEXT"), ("sprache", "TEXT"), ("abschnittspfad", "TEXT"),
-               ("inhaltsart", "TEXT"), ("seite_pdf", "INTEGER"), ("seiten", "TEXT"), ("buch_pos", "INTEGER")),
+               ("inhaltsart", "TEXT"), ("seite_pdf", "INTEGER"), ("seiten", "TEXT"), ("buch_pos", "INTEGER"),
+               ("herkunft", "TEXT")),
     "spiele": (("buecher", "TEXT"), ("fassungsregeln", "TEXT")),
 }
 # Ein Stand je Buch: Ersetzen/Hinzufuegen bettet nur das betroffene Buch ein (REQ-MB-8/-9).
@@ -1161,6 +1255,10 @@ def _hat_fts(con):
     return con.execute("SELECT 1 FROM sqlite_master WHERE name='chunks_fts'").fetchone() is not None
 
 
+def _hat_spalte(con, tabelle, spalte):
+    return any(r[1] == spalte for r in con.execute(f"PRAGMA table_info({tabelle})"))
+
+
 def indexiere_stuecke(rohchunks, size=None, overlap=None):
     """[(seite, typ, stueck)] in genau der Reihenfolge von baue_knowledge_chunks.
 
@@ -1191,14 +1289,25 @@ def aktualisiere_spiel(con, spiel_id, data_dir=None, meldungen=None):
     Metadaten aus spiel.json (Name, Aliase) werden immer uebernommen -- das
     kostet nichts und macht einen neuen Alias ohne Neu-Embedding wirksam.
     Rueckgabe: ("aktuell" | "neu", Anzahl Chunks). meldungen (Liste): je Buch
-    eines Mehr-Buecher-Bestands eine Zeile mit buch_id und Haeppchenzahl (REQ-MB-14).
+    eines Mehr-Buecher-Bestands eine Zeile mit buch_id und Haeppchenzahl (REQ-MB-14); bei einem
+    Altbestand mit Ergaenzung eine Zeile mit deren Haeppchenzahl (REQ-ERG-4).
     """
     meta = lies_spiel(spiel_id, data_dir)
     if ist_mehrbuch(meta):
+        erg_pfad = ergaenzung_pfad(spiel_id, data_dir)
+        if os.path.lexists(erg_pfad):
+            raise KonfigFehler(f"{erg_pfad}: Ergaenzungen gelten nur fuer Altbestaende (spiel.json ohne "
+                               "'buecher'); dieser Bestand deklariert Buecher. Datei entfernen oder den Bestand "
+                               "als Altbestand fuehren.")
         return _aktualisiere_buecher(con, meta, data_dir, meldungen)
     roh = lies_spiel_chunks(spiel_id, data_dir)
+    erg = lies_ergaenzung(spiel_id, data_dir)
+    # Ergaenzung mit zerteile() und derselben CHUNK_SIZE/CHUNK_OVERLAP wie die Wissensbasis (REQ-ERG-4)
+    erg_stuecke = indexiere_stuecke(erg) if erg else []
+    if erg and meldungen is not None:
+        meldungen.append(f"    ergaenzung: {len(erg_stuecke)} Haeppchen")
     konfig = index_konfig()
-    fp = fingerprint(knowledge_pfad(spiel_id, data_dir), konfig)
+    fp = altbestand_fingerprint(spiel_id, data_dir, konfig)
     con.execute(_SPIELE_EINFUEGEN,
                 (spiel_id, meta["name"], json.dumps(meta.get("aliase") or [], ensure_ascii=False),
                  meta.get("sprache"), meta.get("quelle_pdf"), None, None))
@@ -1210,6 +1319,8 @@ def aktualisiere_spiel(con, spiel_id, data_dir=None, meldungen=None):
     stuecke = indexiere_stuecke(roh)
     if not stuecke:
         raise KonfigFehler(f"{spiel_id}: knowledge.jsonl ergibt keinen einzigen Chunk.")
+    n_wissen = len(stuecke)
+    stuecke += erg_stuecke                     # hinter der Wissensbasis, in Dateifolge (REQ-ERG-4)
     # Erst einbetten, dann schreiben: bricht Ollama ab, bleibt der alte Stand stehen.
     embs = l2norm(embed_gebatcht([s for _, _, s in stuecke])).astype("<f4")
     if len(embs) != len(stuecke):
@@ -1228,6 +1339,9 @@ def aktualisiere_spiel(con, spiel_id, data_dir=None, meldungen=None):
             if fts:
                 con.execute("INSERT INTO chunks_fts (rowid, text, tag) VALUES (?,?,?)",
                             (cur.lastrowid, text, fts_tag(spiel_id, konfig)))
+        # Herkunft steht in der Zeile, nicht in der Datei zur Abfragezeit (REQ-ERG-4)
+        con.execute("UPDATE chunks SET herkunft=? WHERE spiel_id=? AND konfig=? AND pos>=?",
+                    (HERKUNFT_ERGAENZUNG, spiel_id, konfig, n_wissen))
         con.execute("INSERT OR REPLACE INTO staende VALUES (?,?,?,?,?)",
                     (spiel_id, konfig, fp, len(stuecke), int(embs.shape[1])))
     return "neu", len(stuecke)
@@ -1472,12 +1586,19 @@ def lade_spiel(con, spiel_id, drop=frozenset(), konfig=None):
         return _lade_buecher(con, spiel_id, drop, konfig, stand[0], *info)
     # spiel_id kommt aus der ZEILE, nicht aus dem Aufruf: sonst truege ein Chunk
     # eines fremden Spiels, der durch einen kaputten Filter rutscht, das richtige Etikett.
-    zeilen = con.execute("SELECT id, spiel_id, seite, typ, text, emb FROM chunks "
+    # herkunft fehlt in einem Index vom Stand vor der Ergaenzungsdatei, der read-only (Pipe-Mount) nicht
+    # migriert werden kann -- dann ist jede Zeile Wissensbasis (REQ-ERG-6)
+    herkunft = "herkunft" if _hat_spalte(con, "chunks", "herkunft") else "NULL"
+    zeilen = con.execute(f"SELECT id, spiel_id, seite, typ, text, emb, {herkunft} FROM chunks "
                          "WHERE spiel_id=? AND konfig=? ORDER BY pos", (spiel_id, konfig)).fetchall()
     pruefe_typ_feld([{"typ": z[3]} for z in zeilen if z[3] is not None], drop)
     zeilen = [z for z in zeilen if z[3] not in drop]
     chunks = [{"doc": "knowledge", "seite": json.loads(z[2]), "text": z[4],
                "spiel_id": z[1], "chunk_id": z[0]} for z in zeilen]
+    # Ergaenzungs-Haeppchen: dasselbe Dict plus "herkunft"; Wissensbasis-Haeppchen unveraendert (REQ-ERG-4)
+    for c, z in zip(chunks, zeilen):
+        if z[6] is not None:
+            c["herkunft"] = z[6]
     embs = np.frombuffer(b"".join(z[5] for z in zeilen), dtype="<f4").reshape(len(zeilen), stand[0])
     return chunks, embs.astype(np.float32, copy=False)
 
@@ -2284,7 +2405,9 @@ def cmd_ask(query, spiel=None):
     if ist_buecher_treffer(hits):
         print("\nAbgerufen: " + "; ".join(f"{fundstelle(h)} ({s:.3f})" for h, s in hits))
         return
-    print("\nAbgerufen:", [(h["doc"], f"S.{h['seite']}", round(s, 3)) for h, s in hits])
+    # Ergaenzungs-Haeppchen tragen "Ergänzung" an der Seite, alle anderen Eintraege wie bisher (REQ-ERG-9)
+    print("\nAbgerufen:", [(h["doc"], f"S.{h['seite']}" + (f" {ERGAENZUNG_KENNZEICHEN}" if ist_ergaenzung(h) else ""),
+                            round(s, 3)) for h, s in hits])
 
 
 def _konfig_zeile(quelle):
