@@ -3,8 +3,13 @@
 - **Spec-ID:** ergaenzungsdatei
 - **Kontext-Kürzel:** ERG
 - **Tier:** T3 (vorläufig, siehe Abschnitt „Tier“)
-- **Status:** Fassung 1, Entwurf der Station `specify` (2026-12-20). Noch nicht durch den
-  Spec-Kritiker geprüft, nicht abgenommen.
+- **Status:** Fassung 2 (2026-12-20), nicht abgenommen.
+  - Fassung 2 arbeitet die zwei Blocker des Spec-Kritikers aus Runde 1 ein: die Häppchenzahl im
+    Smoke ist an die Konfiguration gebunden (400/150 ergibt 48, nicht 32), und `ask` bricht bei
+    kaputter Ergänzung ab, statt aus dem alten Stand zu antworten. Dazu kommen Präzisierungen aus
+    den Hinweisen (Detektoren REQ-ERG-4 a/c, Nachziehen von Test-Fundstellen in REQ-ERG-6,
+    Schwelle der alten Fragen, Grenzen G5 bis G9). Kein REQ ist neu oder gestrichen.
+  - Fassung 1: Entwurf der Station `specify`.
 - **Grundlage:** Issue TMogdans/boardgame-rules-rag#1 („Golden Set: Diagramm-Falle Karrierebaum“)
   mit den Kommentaren „Probelauf 2026-12-19“ und „Lösungsprobe: Kanten aus den Vektorpfeilen“;
   privates Daten-Repo `boardgame-rules-rag-daten/diagramm-v1/` (README, Golden-Fragen 201–203,
@@ -102,12 +107,14 @@ Anwendungsfall steckt nur in den Daten, nie im Code oder in Tests.**
     Statuszeile eine weitere Zeile `    ergaenzung: <n> Haeppchen`; ohne Ergänzung ist die
     Ausgabe unverändert.
   *Detektor:* (a) Bestand mit Wissensbasis K und Ergänzung E gegen sein Anhänge-Gegenstück aus
-  K+E: `lade_spiel` liefert dieselbe Folge von (`seite`, `text`, `typ`) und bitgleiche Vektoren
-  (deterministische Embedding-Attrappe); die ersten |K| Häppchen haben kein Feld `herkunft`,
+  K+E: `lade_spiel` liefert dieselbe Folge von (`seite`, `text`) und bitgleiche Vektoren
+  (deterministische Embedding-Attrappe), die Index-Spalte `typ` ist zeilenweise gleich; die ersten |K| Häppchen haben kein Feld `herkunft`,
   alle weiteren `herkunft == "ergaenzung"`. (b) Herkunft aus der Zeile: nach dem Indexbau die
   Ergänzungsdatei löschen und `lade_spiel` direkt aufrufen → die Häppchen tragen weiter
-  `herkunft`. (c) Ein Ergänzungs-Eintrag länger als `CHUNK_SIZE` ergibt so viele Häppchen wie
-  `zerteile` liefert, alle mit seiner Seite. (d) Index-Ausgabe nennt die Zahl der
+  `herkunft`. (c) Geteilt wird wie bei der Wissensbasis, sobald ein Text länger ist als die
+  Schrittweite `CHUNK_SIZE − CHUNK_OVERLAP`, nicht erst ab `CHUNK_SIZE`: Bei 400/150 ergibt ein
+  Eintrag mit 250 Zeichen 1 Häppchen, einer mit 251 Zeichen 2, alle mit seiner Seite; die Zahl
+  ist je Eintrag gleich der Länge von `zerteile(text)`. (d) Index-Ausgabe nennt die Zahl der
   Ergänzungs-Häppchen.
 
 - **REQ-ERG-5** — *Contract, Fingerprint*
@@ -136,7 +143,13 @@ Anwendungsfall steckt nur in den Daten, nie im Code oder in Tests.**
   Quellenköpfe im Prompt, Pipe-Fußzeile, `ask`-Ausgabe, Entscheidungstexte und Eval-/Messausgaben
   **gleich zum Stand vor dieser Spec** (main `78f259b`). `regression_referenz.json`,
   `pipe_referenz.json`, `pipe_verlauf_referenz.json` und alle bestehenden Tests einschließlich
-  `test_mutationen.py` und `messung/` bleiben ohne Änderung ihrer Sollwerte grün. Braucht der
+  `test_mutationen.py` und `messung/` bleiben ohne Änderung ihrer Sollwerte grün. Erlaubt ist
+  nur, Fundstellen nachzuziehen, die diese Spec im Quelltext verschiebt, ohne dass sich die
+  Erwartung ändert: der Suchtext `"SCHNITTSTELLE = 8"` in `test_pipe_index.py`
+  (`test_zu_alte_schnittstelle`, `clone_mit`) wird zur neuen Nummer (REQ-ERG-11), und die
+  Mutationen P31 („veralteter Index wird still benutzt“) und P34 („Spiel-Cache ohne spiel_id im
+  Schlüssel“) in `test_mutationen.py` zielen auf die Zeilen, die REQ-ERG-10 in
+  `openwebui_pipe.py` ändert. Jede dieser Mutationen muss danach weiter gefangen werden. Braucht der
   Index für die Herkunft eine Erweiterung des Schemas, dann per neuer Spalte nach dem Muster von
   REQ-MB-3: Ein vorhandener Index-Stand bleibt gültig, wird nicht neu eingebettet und ist auch
   read-only (Pipe-Mount) mit dem neuen Code lesbar. Für Mehr-Bücher-Bestände ohne
@@ -331,7 +344,24 @@ gegebenenfalls dem Menschen vor.
   anderem Namen, ist keine Ergänzung und wird nicht gemeldet.
 - **G4** Zwischenschritte von Ketten in `antworten.jsonl` führen kein `herkunft`.
 - **G5** Das Modell kann Ergänzung und Heft nicht unterscheiden (A3). Das ist gewollt, solange es
-  nicht gemessen ist.
+  nicht gemessen ist. Auch im Sprachmodus (keine Fußzeile, z. B. Home Assistant) und in den
+  Seitenangaben des Entscheidungsschritts ist eine Ergänzung nicht als solche erkennbar; dort
+  hört oder liest der Nutzer nur „Seite 6“.
+- **G6** Strenge der Pflichtfelder (A6, A7): Eine Ergänzung ohne `spiel_id` oder `id` wird
+  abgelehnt, auch wenn ihr Inhalt richtig ist. Wird die Wissensbasis neu eingelesen und
+  vergibt dabei eine `id`, die die Ergänzung schon nutzt, bricht der nächste `index`-Lauf für
+  dieses Spiel ab (`ask`/`eval` ebenso), bis die IDs der Ergänzung umnummeriert sind. Das ist
+  gewollt: Nach einem Neueinlesen soll die Ergänzung geprüft werden.
+- **G7** `DROP_TYPES`-Wächter (`pruefe_typ_feld`): Er prüft, ob irgendein Häppchen ein `typ` hat.
+  Hat die Wissensbasis keine Typen, die Ergänzung aber schon, greift der Abbruch nicht mehr, und
+  `DROP_TYPES` filtert nur Ergänzungs-Häppchen. Konstruierter Fall; alle echten Bestände sind
+  klassifiziert.
+- **G8** `rag.py vergleiche` misst den Gleichstand zwischen altem Einzeldatei-Weg und Index. Bei
+  einem Bestand mit Ergänzung meldet es bei Fragen mit Ergänzungstreffer „ABWEICHEND“ (Exit 1).
+  Das ist erwartet, denn der alte Weg kennt keine Ergänzung.
+- **G9** `messung/retrieval.py` ordnet Seiten nach der `route` der Wissensbasis zu
+  (`vision_seiten`); ein Ergänzungs-Treffer auf einer Vision-Seite (FCM S. 6) zählt dort als
+  Vision-Treffer.
 
 ## Folge-Issues
 
@@ -378,19 +408,28 @@ Kein Pfad trifft die Sicherheits-Globs (`**/auth/**`, `**/security/**`, `**/paym
 
 **Abnahme lokal** (in einem Test-Clone mit **kopierten** Daten, nie im Live-Clone und nie in
 einem Clone mit Symlinks auf Live-Daten):
+Alle Aufrufe mit der Live-Konfiguration `CHUNK_SIZE=400 CHUNK_OVERLAP=150
+DROP_TYPES=flavor,meta`, mit der auch die Lösungsprobe lief (der Code-Default ist 800/150).
+
 1. Der Betreiber legt die Kanten-Einträge der Lösungsprobe (`laeufe-kanten/kanten-chunks.jsonl`,
    32 Einträge, IDs ab 1001) unverändert als `data/food-chain-magnate/ergaenzung.jsonl` ab und
    ruft `rag.py index food-chain-magnate` auf. **Gegenfall:** Der Lauf bricht mit `KonfigFehler`
-   ab; die Meldung nennt die Datei, Zeile 1 und id 1001 (fehlende `spiel_id`; die Datei beginnt mit id 1001). Der alte Stand
-   bleibt, `ask` antwortet wie vorher.
+   und Exit-Code 2 ab; die Meldung nennt die Datei, Zeile 1 und id 1001 (fehlende `spiel_id`;
+   die Datei beginnt mit id 1001). Die Index-Zeilen von FCM bleiben unverändert. Auch
+   `rag.py ask --spiel food-chain-magnate …` bricht mit derselben Meldung ab, weil es zuerst
+   dieses Spiel indexiert; es antwortet **nicht** still aus dem alten Stand. Die Pipe antwortet für
+   FCM nicht aus dem alten Stand, sondern mit der sichtbaren „veraltet“-Meldung (REQ-ERG-10).
 2. Nachdem er in jedem Eintrag `"spiel_id": "food-chain-magnate"` ergänzt hat, meldet derselbe
-   Aufruf „neu“ und `ergaenzung: 32 Haeppchen` (jeder Eintrag ist kürzer als 400 Zeichen). Ein
-   zweiter Aufruf meldet „aktuell“ und bettet nichts ein.
+   Aufruf „neu“ und `ergaenzung: 48 Haeppchen`: 16 der 32 Texte sind länger als die
+   Schrittweite 250 und werden in 2 Häppchen geteilt, wie in der Lösungsprobe. (Mit dem
+   Code-Default 800/150 wären es 32; das ist nicht die gemessene Konfiguration.) Ein zweiter
+   Aufruf meldet „aktuell“ und bettet nichts ein.
 3. `rag.py ask --spiel food-chain-magnate` mit der Frage 201 aus dem Golden Set: In der Zeile
    „Abgerufen:“ steht mindestens ein Eintrag zu Seite 6 mit „Ergänzung“, und die Antwort nennt die
    Herkunftskarte aus dem Golden-Eintrag mit Seite 6.
 4. **Gegenfälle, die geschlossen bleiben müssen:** ein Eintrag mit einer `id`, die in der Wissensbasis vorkommt, ein Eintrag mit leerem `text`, einer ohne `seite`, eine leere Datei: jeweils
-   `KonfigFehler` mit Datei und Zeile, alter Stand bleibt. Dieselbe Datei in einem
+   `KonfigFehler` mit Datei und Zeile, Exit-Code 2 bei `index` und `ask`, Index-Zeilen
+   unverändert. Dieselbe Datei in einem
    Mehr-Bücher-Bestand ergibt `KonfigFehler` mit dem Hinweis „nur Altbestände“, und
    `index --alle` indexiert die übrigen Bestände trotzdem.
 5. Alle anderen Bestände ohne Ergänzung: `rag.py index --alle` meldet für sie „aktuell“ und bettet
@@ -412,8 +451,9 @@ einem Clone mit Symlinks auf Live-Daten):
   gemma3:12b-it-qat, 2 Läufe, mit Haiku-Urteil. **Erwartung aus der Lösungsprobe:** 201 und 203
   je 2 von 2 richtig; 202 weiter „keine Angaben“ (A1, F1); bei den 10 alten Fragen kein
   Ergänzungs-Häppchen unter den Top 4, also keine Zeile mit `herkunft` in `antworten.jsonl`;
-  Urteile der alten Fragen in der Spanne der Basisläufe (8 bis 10 richtig von 13 je Lauf in der
-  Lösungsprobe, Frage 2 dort durchgehend falsch aus anderem Grund). Weicht die Zahl der richtigen
+  Haiku-Urteile der 10 alten Fragen in der Spanne der Lösungsprobe: 7 bis 8 von 10 richtig je
+  Lauf (basis-a/b je 8, kanten-a 7, kanten-b 8; Frage 2 dort durchgehend falsch, aus einem
+  anderen Grund). Gezählt wird getrennt nach alten Fragen und 201–203, nicht als Summe über 13. Weicht die Zahl der richtigen
   Antworten zu 201/203 ab oder taucht `herkunft` bei einer alten Frage auf, ist das ein Befund für
   das Review und nicht als Laufrauschen abzutun.
 

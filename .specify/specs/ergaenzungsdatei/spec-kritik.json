@@ -1,0 +1,121 @@
+{
+ "slug": "ergaenzungsdatei",
+ "stopp": "keiner",
+ "runden": [
+  {
+   "runde": 1,
+   "blocker": 2,
+   "offeneEntscheidungen": 2,
+   "befunde": [
+    {
+     "req": "Smoke, Abnahme lokal Schritt 2 (spec.md:386-388), dazu REQ-ERG-4 Detektor (c)",
+     "kategorie": "widerspruch",
+     "schwere": "blocker",
+     "beleg": "rag.py:157-158 — \"schritt = size - overlap\" / \"return [text[start:start + size] for start in range(0, len(text), schritt)]\"; rag.py:42 — \"CHUNK_SIZE    = int(os.environ.get(\\\"CHUNK_SIZE\\\", 800))\"; diagramm-v1/README.md:14 — \"Konfiguration wie die Live-Pipe: chunk 400/150, top_k 4, Vektor, `DROP_TYPES=flavor,meta`, Prompt v1.\"",
+     "begruendung": "Die Spec sagt: „meldet „neu“ und `ergaenzung: 32 Haeppchen` (jeder Eintrag ist kürzer als 400 Zeichen)“. Das stimmt nicht. `zerteile` teilt jeden Text, der länger ist als CHUNK_SIZE−CHUNK_OVERLAP, nicht erst ab CHUNK_SIZE. Gemessen an laeufe-kanten/kanten-chunks.jsonl (ripgrep, keine Escapes in der Datei): 16 der 32 Texte haben 251 bis 379 Zeichen, 16 haben höchstens 250, keiner hat 380 oder mehr. Bei der Live- und Probe-Konfiguration 400/150 (Schrittweite 250) ergibt das 16×1 + 16×2 = **48** Häppchen. Nur beim Code-Default 800/150 (Schrittweite 650) sind es 32, und das nur zufällig; die Begründung „kürzer als 400“ ist auch dort falsch. Schritt 2 nennt keine Konfiguration. Schritt 3 (`ask`, Frage 201 richtig) liefe mit dem Default 800 also in einer Konfiguration, die die Lösungsprobe nie gemessen hat. Folge auf dem realen Indexier-Pfad: Wer mit der Live-Konfiguration abnimmt, sieht 48 statt 32 und hält entweder korrekten Code für fehlerhaft oder „repariert“ ihn auf ein Häppchen je Eintrag. Damit wiche er von der Lösungsprobe ab, die genauso geschnitten hat. Korrektur: Konfiguration nennen (CHUNK_SIZE=400 CHUNK_OVERLAP=150 DROP_TYPES=flavor,meta, wie README.md:222 und Probe), 48 erwarten und die Begründung auf „länger als CHUNK_SIZE−CHUNK_OVERLAP wird geteilt“ ändern. Detektor (c) sollte genau diesen Grenzfall prüfen (Länge 251 bei 400/150 ergibt 2 Häppchen)."
+    },
+    {
+     "req": "Smoke, Abnahme lokal Schritt 1 (spec.md:383-385), gegen REQ-ERG-2",
+     "kategorie": "widerspruch",
+     "schwere": "blocker",
+     "beleg": "rag.py:1425-1426 — \"if len(spiel_ids) == 1 and not alle:\" / \"raise\"; rag.py:2277 — \"aktualisiere_index([spiel_id], ausgabe=lambda *_: None)   # nur Geaendertes wird eingebettet\"; rag.py:2520-2522 — \"except KonfigFehler as e: ... sys.exit(2)\"",
+     "begruendung": "Die Spec sagt: „Der alte Stand bleibt, `ask` antwortet wie vorher.“ `cmd_ask` indexiert aber zuerst genau ein Spiel. Bei einem einzelnen Spiel reicht `aktualisiere_index` den Fehler weiter, `ask` bricht also mit KonfigFehler und Exit 2 ab und antwortet nicht. Dasselbe gilt für `eval <spiel>` (rag.py:2432) und den Messlauf über `cmd_eval_spiel`. REQ-ERG-2 verlangt selbst „Wie heute bei einem kaputten Spiel“, und heute heißt das bei `ask` Abbruch. Der Smoke widerspricht also dem Code und dem eigenen REQ. Wer den Smoke erfüllen will, müsste in `ask` still aus dem veralteten Stand antworten. Das wäre ein stiller Rückfall, den das Repo sonst überall ausschließt („Abbruch statt stiller Übernahme“, rag.py:419). Korrektur: „`ask` bricht mit derselben KonfigFehler-Meldung ab (Datei, Zeile, id); der Index-Stand bleibt; die Pipe meldet ‚veraltet‘ (REQ-ERG-10)“."
+    },
+    {
+     "req": "Annahme A1 / Abgrenzung „Änderungen am Retrieval für Frage 202“ / F1",
+     "kategorie": "offene_entscheidung",
+     "schwere": "hinweis",
+     "beleg": "Auftrag des Menschen — „Offener Punkt für die Spec: ob/wie 202 (Retrieval) in diesem Schritt adressiert wird, ohne an diesen 3 Fragen zu überanpassen.“; diagramm-v1/README.md:52 — „keine Angaben ×2 (Trainer-Chunk nicht unter top 4, bei kürzerer Frage Platz 3)“",
+     "begruendung": "Der Mensch hat die Frage ausdrücklich offen übergeben. Die Spec beantwortet sie in A1 mit „nur Mechanismus“ und markiert das selbst als [Produktentscheidung] des Agenten, nicht des Menschen. Für Nutzer heißt das: Die Chat-Frage, ob der Trainer weiter geschult werden kann, bleibt nach dem Ausrollen unbeantwortet. Laut README hängt das Ergebnis schon an der Länge der Frage (Platz 3 bei kürzerer Frage). Das stützt die Vorsicht der Spec, ersetzt aber nicht die Entscheidung.",
+     "optionen": [
+      {
+       "option": "A: Nur der Mechanismus (Stand der Spec). Retrieval, TOP_K und Prompt bleiben unverändert, 202 geht als Folge-Issue F1 mit breiterer Messgrundlage weiter.",
+       "folge": "Fragen zu Endkarten wie 202 bleiben vorerst bei „keine Angaben“. Die alten Fragen und alle anderen Spiele bleiben nachweislich unverändert; 201/203 werden wie in der Probe richtig."
+      },
+      {
+       "option": "B: Nur Datenpflege: Die Einträge der Ergänzung im privaten Repo anders formulieren (etwa Endkarten ausdrücklich als „kann nicht weiter geschult werden“ voranstellen). Der Code bleibt wie in A.",
+       "folge": "202 kann richtig werden, ohne dass sich an anderen Spielen etwas ändert. Die Wirkung ist nur an einer einzigen Frage gemessen, also genau die Überanpassung, vor der der Auftrag warnt. Das liegt außerhalb dieser Spec und ist jederzeit nachholbar."
+      },
+      {
+       "option": "C: Retrieval in dieser Spec global ändern (z. B. TOP_K 5 oder HYBRID in der Pipe).",
+       "folge": "Das wirkt auf alle Spiele und alle Antworten. Es braucht einen Messlauf über alle Golden Sets, die Spec wird deutlich größer, und die Aussage „alte 10 Fragen unberührt“ gilt nicht mehr ohne neue Messung."
+      }
+     ],
+     "empfehlung": "A nehmen: Der Auftrag warnt selbst vor Überanpassung, drei Fragen sind keine Messgrundlage für eine globale Retrieval-Änderung, und B lässt sich jederzeit ohne Code nachholen."
+    },
+    {
+     "req": "Annahme A3 / REQ-ERG-8 (Quellenkopf) / REQ-ERG-9 (Sprachmodus und Entscheidungstexte unverändert)",
+     "kategorie": "offene_entscheidung",
+     "schwere": "hinweis",
+     "beleg": "Auftrag des Menschen — „ihre Chunks sind in Antworten und Fußzeile wie normale Fundstellen zitierbar und als Ergänzung erkennbar (Route/Herkunft)“; openwebui_pipe.py:562-563 — \"if not rf.get(\\\"sprache\\\"):\" / \"yield fundstellen_spiel(hits, name)\"",
+     "begruendung": "Den Auftrag kann man zweifach lesen. Entweder bezieht sich „als Ergänzung erkennbar“ nur auf Fußzeile und Herkunft, oder auch auf die Antwort selbst. Die Spec nimmt die engere Lesart: Das Modell sieht `[knowledge, Seite N]`, und erkennbar ist die Ergänzung nur in Fußzeile, `ask` und Protokoll. Im Sprachmodus (Home Assistant, `regelfrage.sprache`) gibt es keine Fußzeile. Wer zuhört, erfährt also nie, dass eine Aussage aus einer gepflegten Ergänzung stammt und nicht aus dem Heft. Dasselbe gilt für „Naechste Fundstellen: S. 6“ des Entscheidungsschritts. Zusammen mit G1 (falsche Ergänzung wirkt wie ein Heftbeleg) ist das ein für Nutzer sichtbarer Unterschied.",
+     "optionen": [
+      {
+       "option": "A: Stand der Spec. Die Kennzeichnung steht nur in Pipe-Fußzeile, `ask` und Messprotokoll; Prompt und Sprachausgabe bleiben unverändert.",
+       "folge": "Im Chat steht „S. 6 Ergänzung“ in der Fußzeile. Antworttext und Sprachausgabe nennen nur „Seite 6“, eine Ergänzung klingt dort wie ein Heftzitat. Die Antworten entsprechen der Messung zu 201/203."
+      },
+      {
+       "option": "B: Eigener Quellenkopf im Prompt (z. B. `[Ergänzung, Seite 6]`).",
+       "folge": "Das Modell kann die Herkunft im Antworttext nennen, auch hörbar im Sprachmodus. Die Antworten ändern sich aber ungemessen, und 201/203 sowie die alten Fragen müssen neu gemessen werden."
+      },
+      {
+       "option": "C: Wie A, dazu ein fester Zusatz ohne Prompt-Änderung im Sprachmodus und in den Entscheidungstexten (etwa „Seite 6, Ergänzung“).",
+       "folge": "Die Herkunft ist auch für Zuhörer erkennbar, und der Prompt bleibt gemessen. Für Bestände mit Ergänzung ändern sich dann aber mehr Ausgabetexte, und Sprach- und Entscheidungstexte brauchen eigene Tests."
+      }
+     ],
+     "empfehlung": "A nehmen und B als Folge-Issue mit Messung anlegen: Nur A ist gemessen, und die Kennzeichnung betrifft heute nur eine einzige Seite eines Bestands. G5 sollte den Sprachmodus aber ausdrücklich als Grenze nennen."
+    },
+    {
+     "req": "Begriffe „Herkunft“ / REQ-ERG-9 / A4",
+     "kategorie": "offene_auslegung",
+     "schwere": "hinweis",
+     "beleg": "Auftrag des Menschen — „als Ergänzung erkennbar (Route/Herkunft)“; laeufe-kanten/kanten-chunks.jsonl:1 — \"\\\"route\\\": \\\"diagramm-kanten\\\"\"",
+     "begruendung": "Der Auftrag nennt „Route“ als ein mögliches Merkmal der Erkennbarkeit. Die Spec legt fest, dass die Herkunft allein von der Datei abhängt („nicht durch ein Feld im Eintrag (etwa `route`)“), und zeigt immer das feste Wort „Ergänzung“. Ein `route`-Wert wie `diagramm-kanten` bleibt wirkungslos. Die Wahl ist vertretbar, aber nur als Annahme (A4/A7) ausgewiesen, nicht als Entscheidung."
+    },
+    {
+     "req": "REQ-ERG-1 / REQ-ERG-2 Fälle 2 und 5 / A6, A7",
+     "kategorie": "offene_auslegung",
+     "schwere": "hinweis",
+     "beleg": "Auftrag des Menschen — „(Chunks mit Seitenangabe, …)“ und „32 Karten-Chunks im privaten Daten-Repo“; laeufe-kanten/kanten-chunks.jsonl:1 — \"{\\\"id\\\": 1001, \\\"seite\\\": 6, \\\"route\\\": \\\"diagramm-kanten\\\", \\\"typ\\\": \\\"regel\\\", \\\"text\\\": …}\" (ohne spiel_id)",
+     "begruendung": "Der Auftrag verlangt nur Text mit Seitenangabe. Die Spec macht zusätzlich `spiel_id` und `id` zur Pflicht und verbietet ids, die auch in der Wissensbasis vorkommen. Deshalb lehnt sie die 32 vorhandenen Einträge des ersten Anwendungsfalls ab, bis jemand von Hand `spiel_id` ergänzt; der Smoke führt das bewusst als Gegenfall. Die Strenge folgt dem bestehenden Muster in rag.py:425 und hält Fehler laut. Sie bleibt aber eine Annahme des Agenten, und nur der Betreiber spürt sie. Nebenfolge: Liest man die Wissensbasis neu ein und vergibt sie dabei ids, die mit der Ergänzung kollidieren, wird der Bestand nicht mehr indexiert. Das ist sichtbar und laut A6 gewollt, gehört aber unter Bekannte Grenzen."
+    },
+    {
+     "req": "REQ-ERG-4 (nennt `vergleiche` und `messung` als Wege) / Smoke „Wer ruft“",
+     "kategorie": "luecke",
+     "schwere": "hinweis",
+     "beleg": "rag.py:2209-2210 — \"roh = lies_jsonl(quelle)\" / \"alt_chunks = baue_knowledge_chunks(roh, drop) if roh else []\"; rag.py:2226 — \"gleich = [(h[\\\"seite\\\"], h[\\\"text\\\"]) for h, _ in alt] == [(h[\\\"seite\\\"], h[\\\"text\\\"]) for h, _ in neu]\"; messung/retrieval.py:99-103 — \"roh = rag.lies_jsonl(rag.knowledge_pfad(sid, data_dir))\" … \"vision_seiten = {s for s, r in route.items() if r.get(\\\"vision\\\")}\"",
+     "begruendung": "`rag.py vergleiche` stellt den alten Weg (nur knowledge.jsonl) gegen den Index, und der enthält künftig auch die Ergänzung. Für jede Golden-Frage, bei der ein Ergänzungs-Häppchen unter den Top-k landet (bei FCM 201/203), meldet das Werkzeug ABWEICHEND und endet mit Exit 1, obwohl kein Regressionsfehler vorliegt. `messung/retrieval.py verzeichnis` zählt Ergänzungs-Treffer auf Seite 6 als „Vision“-Treffer, weil die Vision-Seiten nur aus den Routen der Wissensbasis stammen. Die Spec führt `vergleiche` als Weg auf, legt dessen Ergebnis aber nicht fest. Kein Hauptpfad; Vorschlag: unter Bekannte Grenzen dokumentieren oder den alten Weg in `vergleiche` aus K+E bauen."
+    },
+    {
+     "req": "REQ-ERG-6 („alle bestehenden Tests … ohne Änderung ihrer Sollwerte grün“) / Berührte Pfade (test_pipe_index „nur Ergänzungen“, test_mutationen nur neue Mutationen) gegen REQ-ERG-10/-11",
+     "kategorie": "widerspruch",
+     "schwere": "hinweis",
+     "beleg": "test_pipe_index.py:516 — \"self.assertEqual(quelle.count(alt), 1)\" mit test_pipe_index.py:522 — \"self.clone_mit(\\\"SCHNITTSTELLE = 8\\\", \\\"SCHNITTSTELLE = 7\\\")\"; test_mutationen.py:357 — \"\\\"            if stand and stand[0] != rag.fingerprint(wissen, konfig):\\\"\"; test_mutationen.py:363 — \"\\\"datei_stand(v.INDEX_PATH), spiel_id, stand_wissen,\\\"\"; test_mutationen.py:1512-1514 — \"if alt not in orig: … Mutation nachziehen\" … \"unerwartet_gruen.append(name)\"",
+     "begruendung": "REQ-ERG-11 hebt SCHNITTSTELLE auf 9. Danach findet `test_zu_alte_schnittstelle` den Text „SCHNITTSTELLE = 8“ nicht mehr und wird rot. REQ-ERG-10 muss genau die Pipe-Zeilen ändern, auf die drei bestehende Mutationen zielen (openwebui_pipe.py:374 und :391). Ändern sie sich, meldet test_mutationen [FEHLT] und zählt das als Fehlschlag. Die Sollwerte („Schnittstelle 7“, rote Tests) lassen sich halten, die Fundstellen der Mutationen nicht. Laut Berührte Pfade sind aber nur Ergänzungen an Tests erlaubt. Die Spec sollte ausdrücklich erlauben, diese Fundstellen nachzuziehen, damit Implementierung, Test-Gate und Review das nicht für eine verbotene Teständerung halten."
+    },
+    {
+     "req": "REQ-ERG-4 Detektor (a)",
+     "kategorie": "widerspruch",
+     "schwere": "hinweis",
+     "beleg": "rag.py:1479-1480 — \"chunks = [{\\\"doc\\\": \\\"knowledge\\\", \\\"seite\\\": json.loads(z[2]), \\\"text\\\": z[4],\" / \"\\\"spiel_id\\\": z[1], \\\"chunk_id\\\": z[0]} for z in zeilen]\"",
+     "begruendung": "Der Detektor verlangt: „`lade_spiel` liefert dieselbe Folge von (`seite`, `text`, `typ`)“. `lade_spiel` liefert aber kein `typ`, und dasselbe REQ verlangt für Wissensbasis-Häppchen „gleiches Dict wie heute“. Wer den Detektor wörtlich nimmt, müsste `typ` ins Dict aufnehmen und verletzte damit REQ-ERG-4 und REQ-ERG-6. `typ` gehört deshalb aus der Tabelle `chunks` verglichen, oder es fällt aus dem Tupel."
+    },
+    {
+     "req": "REQ-ERG-8 („`DROP_TYPES` wirkt auf sie wie auf Wissensbasis-Häppchen“)",
+     "kategorie": "luecke",
+     "schwere": "hinweis",
+     "beleg": "rag.py:1477 — \"pruefe_typ_feld([{\\\"typ\\\": z[3]} for z in zeilen if z[3] is not None], drop)\"; rag.py:215 — \"if drop and not any(\\\"typ\\\" in c for c in rohchunks):\"",
+     "begruendung": "Der Wächter „DROP_TYPES ohne classify.py-Lauf“ prüft nur, ob irgendeine Zeile einen Typ hat. Bei einer Wissensbasis ohne `typ` reicht also ein einziger Ergänzungs-Eintrag mit `typ`, und der heutige laute Abbruch entfällt. Die Wissensbasis-Häppchen laufen dann ungefiltert durch. Das ist konstruiert, denn ein Live-Bestand ohne `typ` scheitert schon heute am Pipe-Default `flavor,meta`. Vorschlag: als Bekannte Grenze dokumentieren oder den Wächter nur auf Wissensbasis-Zeilen anwenden."
+    },
+    {
+     "req": "Smoke, Nach dem Deploy, Golden-Lauf (spec.md:413-416)",
+     "kategorie": "widerspruch",
+     "schwere": "hinweis",
+     "beleg": "diagramm-v1/README.md:60-63 — „basis-a | 8 | 1 | 4“, „basis-b | 8 | 1 | 4“, „kanten-a | 9 | 2 | 2 | 201 r, 203 r; 6 f (Laufrauschen …)“, „kanten-b | 10 | 1 | 2 | 201 r, 203 r“",
+     "begruendung": "Die Spec verlangt: „Urteile der alten Fragen in der Spanne der Basisläufe (8 bis 10 richtig von 13 je Lauf in der Lösungsprobe …)“. Die Basisläufe hatten je 8 von 13, das sind 8 von 10 alten Fragen. „8 bis 10 von 13“ ist dagegen die Spanne der Gesamtzahl über alle vier Läufe, 201/203 eingerechnet. kanten-a hatte nur 7 von 10 alten Fragen richtig und läge damit selbst außerhalb der „Spanne der Basisläufe“. Die Schwelle vermischt Gesamt- und Teilzählung und kann einen Fehlalarm auslösen oder eine echte Abweichung verdecken. Besser: alte Fragen 7 bis 8 von 10 (Spanne aller vier Probeläufe) oder ausdrücklich die Gesamtzahl. Die Prüfung liegt außerhalb der Spec (Ausrollen), deshalb nur Hinweis."
+    }
+   ]
+  }
+ ],
+ "rueckkanten": []
+}
