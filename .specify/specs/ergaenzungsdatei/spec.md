@@ -398,6 +398,28 @@ A, und soll ich die id-Prüfung auf die Ergänzungsdatei beschränken lassen?“
   Symlink nach außen, etwa ins private Daten-Repo, liest `rag.py index` auf dem Host die Datei,
   im Container der Pipe ist der Symlink aber kaputt. Die Pipe meldet dann für das Spiel dauerhaft
   „veraltet“ (REQ-ERG-10). Beim Ausrollen wird deshalb eine echte Datei abgelegt.
+- **G11** Mehr-Bücher-Bestand mit abgelegter `ergaenzung.jsonl`: `rag.py index` bricht laut mit
+  KonfigFehler ab (REQ-ERG-3). Die Pipe zeigt dagegen keine „veraltet“-Meldung und antwortet aus dem
+  vorhandenen Index ohne die Datei, weil der Mehrbuch-Zweig nur `bestand_fingerprint` vergleicht
+  (`openwebui_pipe.py:389`). Konstruierter Fall, kein Anwendungsfall.
+- **G12** Die „veraltet“-Meldung der Pipe nennt bei jedem Altbestand auch den Pfad der
+  Ergänzungsdatei („… oder die Ergaenzung … (auch neu hinzugekommen oder entfernt)“), auch wenn
+  keine existiert (`openwebui_pipe.py:401`). Der Text ist gegenüber dem Stand vor dieser Spec
+  geändert; er fällt nicht unter die Gleichheitsliste von REQ-ERG-6.
+- **G13** Lesart zu REQ-ERG-1/-2: `"typ": null` gilt als gesetzt und wird als unbekannter `typ`
+  abgelehnt (`rag.py:497`, Exit 2); ein BOM am Dateianfang ergibt „Zeile 1 ist kein JSON-Objekt“.
+  Beides ist laut, nicht still; kein Test deckt `null` ab. Ebenso: Ein Symlink `ergaenzung.jsonl`
+  ins Leere lässt `rag.py index` mit KonfigFehler abbrechen, die Pipe behandelt ihn als fehlende
+  Datei (siehe G10).
+- **G14** Die Zeile `ergaenzung: n Haeppchen` erscheint bei jedem `index`-Lauf eines Bestands mit
+  Ergänzung, auch bei Status „aktuell“.
+- **G15** Übergangsfenster beim Ausrollen: Eine alte Pipe (MIN_SCHNITTSTELLE 8) mit neuem Clone
+  meldet für einen Bestand mit Ergänzung dauerhaft „veraltet“ mit dem Hinweis auf die
+  `knowledge.jsonl`; `rag.py index` behebt das dort nicht (gemessen: 0 LLM-Aufrufe). Abgedeckt
+  durch die Reihenfolge „erst Clone, dann Pipe“ (Annahme A12, Abschnitt „Nach dem Deploy“).
+- **G16** Der Pipe-Cache erkennt Änderungen an der Ergänzung wie bei `knowledge.jsonl` über mtime,
+  Größe und inode. Eine Änderung bei gleicher Größe und zurückgesetzter mtime bleibt im Cache
+  unbemerkt, bis sich der Index ändert (der Fingerprint in `rag.py` erkennt sie).
 
 ## Folge-Issues
 
@@ -406,6 +428,10 @@ A, und soll ich die id-Prüfung auf die Ergänzungsdatei beschränken lassen?“
 - **F2** Ergänzungen im Mehr-Bücher-Bestand: je Spiel mit `buch_id` oder je Buch.
 - **F3** Schutz gegen falsche „kein Aufstieg“-Aussagen bei unvollständig gelesenen Diagrammen
   (offen laut Issue #1).
+- **F4** Test zu REQ-ERG-9 mit zwei Ergänzungs-Treffern in den Top-k ergänzen: Mutationen, die nur
+  den ersten Ergänzungs-Treffer kennzeichnen (in `ask` um `rag.py:2409`, in der Pipe-Fußzeile um
+  `openwebui_pipe.py:118`), bleiben heute grün (`test_ergaenzung.py:1017` und `:1087`). Der Code
+  ist korrekt (gemessen: alle Treffer gekennzeichnet).
 
 ## Berührte Pfade
 
