@@ -76,7 +76,7 @@ TESTS = ("test_classify.py", "test_ingest_seite.py", "test_wertung.py", "test_op
          "test_messung_vergleiche.py", "test_messung_bewerte.py", "test_messung_lauf.py",
          "test_messung_retrieval.py", "test_ketten.py",
          "test_mehrbuch.py", "test_einlesen_reparatur.py", "test_zerschneiden.py", "test_pdf_schrift.py",
-         "test_kritiker_luecken.py")
+         "test_kritiker_luecken.py", "test_ergaenzung.py")
 # Tests des Mehr-Buecher-Bestands (Mutationen MBB* an einlesen.py -- nur diese Tests benutzen es)
 MBT = ("test_mehrbuch.py", "test_einlesen_reparatur.py", "test_zerschneiden.py", "test_pdf_schrift.py",
        "test_kritiker_luecken.py")
