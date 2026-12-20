@@ -203,7 +203,8 @@ ueberhaupt einen Unterschied. Wer nur die Quote ansieht, sieht keine Stellschrau
 Fuer die Spiele unter `data/` gibt es einen Index in einer SQLite-Datei
 (`data/index.sqlite`, per `INDEX_PATH` verlegbar). Vektoren liegen dort als float32-BLOB,
 Volltext (BM25) in einer FTS5-Tabelle. Eingebettet wird nur, was sich geaendert hat:
-Der Fingerprint je Spiel ist SHA-256 der `knowledge.jsonl` plus `EMBED_MODEL`,
+Der Fingerprint je Spiel ist SHA-256 der `knowledge.jsonl` (mit Ergaenzungsdatei: beider
+Dateien, siehe unten) plus `EMBED_MODEL`,
 `CHUNK_SIZE`, `CHUNK_OVERLAP` und eine Schema-Version. Jede Konfiguration ist ein eigener
 Stand -- ein Lauf mit `CHUNK_SIZE=800` ersetzt nicht den 400er-Stand der Pipe.
 `DROP_TYPES` wirkt beim Laden und braucht kein neues Embedding.
@@ -271,6 +272,57 @@ Bei identischen Vektoren liefert `vec0` die umgekehrte rowid-Folge wie `np.argso
 zurueckkommen, und der bisherige Weg waere fuer FCM nicht mehr zahlengleich. Dazu kaeme
 eine Abhaengigkeit mehr im Open-WebUI-Container. Das BLOB-Format ist das `vec_f32` von
 sqlite-vec; ein spaeterer Wechsel kostet eine Abfrage, kein Neu-Embedden.
+
+### Ergaenzungsdatei: Diagrammwissen nachtragen
+
+Was im Regelheft nur in Diagrammen oder Pfeilen steckt, geht beim Einlesen verloren. Ein
+Altbestand kann es in `data/<spiel_id>/ergaenzung.jsonl` nachtragen (Spec
+`.specify/specs/ergaenzungsdatei/spec.md`). Die Datei wird von Hand (oder per Agent) gepflegt;
+kein Skript schreibt sie, `rag.py index` liest sie nur (auch durch einen Symlink, dessen Ziel
+dann aber im Pipe-Mount liegen muss -- sonst meldet die Pipe das Spiel dauerhaft "veraltet").
+
+JSON Lines, ein Eintrag je Zeile:
+
+```json
+{"id": 1001, "spiel_id": "mein-spiel", "seite": 7, "text": "Vom Feld A fuehrt ein Pfeil zu Feld B."}
+```
+
+- Pflicht: `id` (ganze Zahl, innerhalb der Datei eindeutig; dieselbe id in der `knowledge.jsonl`
+  ist erlaubt), `spiel_id` (= Verzeichnisname), `seite` (ganze Zahl >= 1, Seitenzaehlung der
+  Wissensbasis), `text` (nicht leer).
+- Optional: `typ` aus `regel`, `flavor`, `meta` (`DROP_TYPES` wirkt darauf wie auf die
+  Wissensbasis). Weitere Felder (`spiel`, `route` ...) sind erlaubt und ohne Wirkung.
+- Jeder Verstoss -- keine JSON-Zeile, `spiel_id` fehlt oder fremd, `seite` fehlt/keine ganze
+  Zahl/< 1, `text` fehlt oder leer, `id` fehlt/keine ganze Zahl/doppelt, unbekannter `typ`, Datei
+  ohne Eintrag -- bricht die Indexierung dieses Bestands mit Datei, Zeile und id ab (Exit-Code 2,
+  auch bei `ask --spiel`). Der alte Index-Stand bleibt; `index --alle` indexiert die uebrigen
+  Bestaende weiter. Es wird nichts uebersprungen oder umgedeutet.
+- Nur Altbestaende: Liegt die Datei in einem Bestand mit `buecher` in `spiel.json`, bricht die
+  Indexierung mit "Ergaenzungen gelten nur fuer Altbestaende" ab.
+
+Die Ergaenzungs-Haeppchen stehen im Index hinter denen der Wissensbasis, geschnitten wie sie
+(`CHUNK_SIZE`/`CHUNK_OVERLAP`; geteilt wird ab der Schrittweite `CHUNK_SIZE - CHUNK_OVERLAP`),
+und tragen ihre Herkunft in der Index-Spalte `herkunft`. `rag.py index` meldet unter der
+Statuszeile `    ergaenzung: <n> Haeppchen`. Der Fingerprint haengt von beiden Dateien ab
+(ohne Ergaenzung ist er derselbe wie vorher); Hinzufuegen, Aendern oder Entfernen der Ergaenzung
+bettet den ganzen Bestand neu ein. Retrieval und Prompt behandeln die Haeppchen wie die
+Wissensbasis (Quellenkopf `[knowledge, Seite N]`, kein Bonus, kein Filter); erkennbar sind sie
+nur ausserhalb des Prompts: Pipe-Fusszeile `S. 7 Ergänzung (0.812)`, `ask`-Ausgabe
+`('knowledge', 'S.7 Ergänzung', 0.812)` und `herkunft` in `messung/lauf.py`s
+`antworten.jsonl`. Sprachmodus und Entscheidungsschritt nennen nur die Seite. Der Mechanismus
+prueft Form, nicht Wahrheit: eine falsche Ergaenzung wird mit Seite zitiert wie das Heft.
+
+**Offene Messgroesse:** Teilen sich Ergaenzungs- und Wissensbasis-Haeppchen einen
+Einbettungs-Batch (`EMBED_BATCH`), sind die Vektoren der Wissensbasis nur dann bitgleich zu
+einem Bau ohne Ergaenzung, wenn Ollama batch-unabhaengig einbettet. Massstab ist deshalb ein
+Bestand, dessen `knowledge.jsonl` die Ergaenzungs-Eintraege angehaengt hat (gleiche
+Einbettungsfolge). `rag.py vergleiche` meldet bei einem Bestand mit Ergaenzung erwartet
+"ABWEICHEND" fuer Fragen mit Ergaenzungstreffer (der alte Einzeldatei-Weg kennt keine).
+
+**Ausrollen:** `rag.SCHNITTSTELLE` ist dafuer auf 9 gestiegen. Erst den `rag.py`-Clone
+aktualisieren, dann die Pipe -- eine neue Pipe mit altem Clone zeigt fuer alle Spiele den
+Schnittstellen-Fehler. Eine abgelegte, noch nicht indexierte Ergaenzung meldet die Pipe als
+"veraltet" mit dem passenden `rag.py index`-Befehl.
 
 ### Mehrere Buecher in einem Bestand
 
@@ -415,6 +467,7 @@ python test_messung_bewerte.py     # messung/: judge.bewerte-Fake, urteile.jsonl
 python test_messung_lauf.py        # messung/: Antwortprotokoll und meta.json
 python test_messung_retrieval.py   # messung/: Trefferquote, Verzeichnis-Anteil
 python test_mehrbuch.py      # Mehr-Buecher-Bestand: Datenmodell, Filter, Fassungsregel, Fundstelle, Laufzeit
+python test_ergaenzung.py    # Ergaenzungsdatei: Pruefung, Index, Fingerprint, Herkunft in Fusszeile/ask/Messprotokoll
 python test_einlesen_reparatur.py  # einlesen.py: Trennungen, Ueberschriften-Liste, Layout, Rand, Seiten, Versionen
 python test_zerschneiden.py  # Abschnittsgrenzen, Titelvorsatz, Seiten ueber Seitengrenzen
 python test_pdf_schrift.py   # pdfplumber-Zeichen -> Zeilen (synthetisches PDF per reportlab)
@@ -644,8 +697,9 @@ noch die Frage ein. Dann gilt:
   unvollstaendiges `-journal` (abgebrochener `rag.py index`), nennt die Meldung den
   Handlungsschritt (`python rag.py index --alle` auf dem Host) statt
   "attempt to write a readonly database".
-- Passen die Valves nicht zu einem Stand im Index oder hat sich eine `knowledge.jsonl`
-  seit dem letzten `rag.py index` geaendert, erscheint das als Fehlertext mit dem
+- Passen die Valves nicht zu einem Stand im Index oder hat sich eine `knowledge.jsonl` oder
+  eine `ergaenzung.jsonl` (auch neu abgelegt oder entfernt) seit dem letzten `rag.py index`
+  geaendert, erscheint das als Fehlertext mit dem
   passenden `rag.py index`-Befehl -- keine stille Antwort aus altem Material.
 - `HYBRID` gibt es als Valve (Default aus), nie aus der Container-Umgebung.
 - `PROMPT_VERSION` gibt es als Valve (Default `v1`); es gilt auf dem alten wie auf dem Index-Weg und
