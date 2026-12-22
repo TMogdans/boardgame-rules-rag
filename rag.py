@@ -445,6 +445,11 @@ def ergaenzung_pfad(spiel_id, data_dir=None):
     return os.path.join(spiel_verzeichnis(spiel_id, data_dir), ERGAENZUNG_DATEI)
 
 
+def ergaenzungs_zusatz(chunk):
+    """Zusatz " Ergänzung" hinter der Fundstelle eines Ergaenzungs-Haeppchens eines Mehr-Buecher-Bestands (ask, REQ-ERGMB-10)."""
+    return f" {ERGAENZUNG_KENNZEICHEN}" if chunk.get("herkunft") == HERKUNFT_ERGAENZUNG else ""
+
+
 def ist_ergaenzung(chunk):
     """Stammt das Haeppchen aus der Ergaenzung? (Feld herkunft aus der Index-Zeile, REQ-ERG-4)"""
     return chunk.get("herkunft") == HERKUNFT_ERGAENZUNG
@@ -462,7 +467,27 @@ def lies_ergaenzung(spiel_id, data_dir=None):
     Meldung; kein Eintrag wird uebersprungen, ergaenzt oder umgedeutet (REQ-ERG-2). Gelesen wird auch
     durch einen Symlink; ein Symlink ins Leere ist ein Fehler, keine fehlende Datei.
     """
-    pfad = ergaenzung_pfad(spiel_id, data_dir)
+    return pruefe_ergaenzung(ergaenzung_pfad(spiel_id, data_dir), spiel_id)
+
+
+def _pruefe_buch_eintrag(d, ort, buch):
+    """Zusatzpruefungen eines Eintrags der Buch-Ergaenzung (Spec ergaenzung-mehrbuch, REQ-ERGMB-2 Fall 8-10)."""
+    if d.get("buch_id") != buch["buch_id"]:
+        raise KonfigFehler(f"{ort}: buch_id {d.get('buch_id')!r} fehlt oder passt nicht zum Buchverzeichnis "
+                           f"{buch['buch_id']!r}.")
+    if "abschnittspfad" in d and not (isinstance(d["abschnittspfad"], list) and all(
+            isinstance(t, str) and t.strip() for t in d["abschnittspfad"])):
+        raise KonfigFehler(f"{ort}: abschnittspfad {d['abschnittspfad']!r} ist keine Liste nicht leerer "
+                           "Zeichenketten.")
+    if "fassung" in d and d["fassung"] != buch["fassung"]:
+        raise KonfigFehler(f"{ort}: fassung {d['fassung']!r} des Eintrags passt nicht zur deklarierten Fassung "
+                           f"{buch['fassung']!r} des Buchs; ohne Feld fassung gilt die Fassung des Buchs.")
+
+
+def pruefe_ergaenzung(pfad, spiel_id, buch=None):
+    """Eintraege einer Ergaenzungsdatei in Dateifolge, None ohne Datei -- EINE Pruefung fuer die Ergaenzung
+    eines Altbestands (buch=None) und die Buch-Ergaenzung eines Mehr-Buecher-Bestands (buch = Deklaration
+    des Buchs; dazu buch_id, abschnittspfad und fassung, REQ-ERGMB-2, -14)."""
     if not os.path.exists(pfad):
         if os.path.lexists(pfad):
             raise KonfigFehler(f"{pfad} ist ein Symlink ins Leere ({os.path.realpath(pfad)}).")
@@ -496,6 +521,8 @@ def lies_ergaenzung(spiel_id, data_dir=None):
             raise KonfigFehler(f"{pfad}: Zeilen {zeile_der_id[d['id']]} und {nr} haben dieselbe id {d['id']}.")
         if "typ" in d and d["typ"] not in CHUNK_TYPEN:
             raise KonfigFehler(f"{ort}: typ {d['typ']!r} unbekannt; erlaubt: {', '.join(CHUNK_TYPEN)}.")
+        if buch is not None:
+            _pruefe_buch_eintrag(d, ort, buch)
         zeile_der_id[d["id"]] = nr
         eintraege.append(d)
     if not eintraege:
@@ -637,12 +664,41 @@ def titelvorsatz(abschnittspfad):
     return PFAD_TRENNER.join(abschnittspfad) + "\n" if abschnittspfad else ""
 
 
+def buch_ergaenzung_pfad(spiel_id, buch_id, data_dir=None):
+    """data/<spiel_id>/buecher/<buch_id>/ergaenzung.jsonl -- die Buch-Ergaenzung (REQ-ERGMB-1)."""
+    return os.path.join(os.path.dirname(buch_pfad(spiel_id, buch_id, data_dir)), ERGAENZUNG_DATEI)
+
+
 def wissens_dateien(spiel_id, data_dir=None):
-    """Dateien, aus denen der Index eines Bestands entsteht (Altbestand: die eine knowledge.jsonl)."""
+    """Dateien, aus denen der Index eines Bestands entsteht (Altbestand: die eine knowledge.jsonl).
+    Mehr-Buecher-Bestand: je Buch die Buchdatei, dahinter seine Buch-Ergaenzung, wenn es sie gibt
+    (REQ-ERGMB-11: Hinzufuegen und Entfernen aendern die Liste)."""
     meta = lies_spiel(spiel_id, data_dir)
     if not ist_mehrbuch(meta):
         return [knowledge_pfad(spiel_id, data_dir)]
-    return [buch_pfad(spiel_id, b["buch_id"], data_dir) for b in pruefe_buecher(meta)]
+    dateien = []
+    for b in pruefe_buecher(meta):
+        dateien.append(buch_pfad(spiel_id, b["buch_id"], data_dir))
+        erg = buch_ergaenzung_pfad(spiel_id, b["buch_id"], data_dir)
+        if os.path.lexists(erg):
+            dateien.append(erg)
+    return dateien
+
+
+def buch_fingerprint(spiel_id, buch_id, data_dir=None, konfig=None):
+    """Stand eines Buchs (buch_staende.fingerprint, REQ-ERGMB-6). Ohne Buch-Ergaenzung bitgleich zum
+    Stand davor: die Buchdatei. Mit Buch-Ergaenzung ein Hash ueber den Fingerprint JEDER der beiden
+    Dateien -- die Dateigrenze geht ein (wie altbestand_fingerprint)."""
+    import hashlib
+    konfig = konfig or index_konfig()
+    pfad = buch_pfad(spiel_id, buch_id, data_dir)
+    erg = buch_ergaenzung_pfad(spiel_id, buch_id, data_dir)
+    if not os.path.exists(erg):
+        return fingerprint(pfad, konfig)
+    h = hashlib.sha256(b"buch-ergaenzung\0")
+    for teil in (pfad, erg):
+        h.update(fingerprint(teil, konfig).encode() + b"\0")
+    return h.hexdigest()
 
 
 def _deklaration_fp(meta):
@@ -671,7 +727,7 @@ def altbestand_fingerprint(spiel_id, data_dir=None, konfig=None):
 def bestand_fingerprint(spiel_id, data_dir=None, konfig=None):
     """Fingerprint des ganzen Bestands, wie ihn staende speichert. Altbestand: wie bisher die eine
     Datei, mit Ergaenzung beide (altbestand_fingerprint); Mehr-Buecher-Bestand: Deklaration +
-    Fingerprint jeder Buchdatei (REQ-MB-26)."""
+    Fingerprint jeder Buchdatei (REQ-MB-26), mit Buch-Ergaenzung der Stand des Buchs (buch_fingerprint)."""
     import hashlib
     konfig = konfig or index_konfig()
     meta = lies_spiel(spiel_id, data_dir)
@@ -682,7 +738,7 @@ def bestand_fingerprint(spiel_id, data_dir=None, konfig=None):
         pfad = buch_pfad(spiel_id, b["buch_id"], data_dir)
         if not os.path.exists(pfad):
             raise KonfigFehler(f"{pfad} fehlt -- Buch {b['buch_id']!r} ist deklariert, aber nicht eingelesen.")
-        h.update(f"\0{b['buch_id']}\0{fingerprint(pfad, konfig)}".encode())
+        h.update(f"\0{b['buch_id']}\0{buch_fingerprint(spiel_id, b['buch_id'], data_dir, konfig)}".encode())
     return h.hexdigest()
 
 
@@ -799,7 +855,7 @@ def ordne_spiel(anfrage, katalog, schwelle=0.8):
 # zur naechsten -- kein Fenster. Eine unbekannte Wahl ("Spiel: Azull") wird gemeldet,
 # nie still im alten Spiel beantwortet; das alte Spiel bleibt gewaehlt. Eine reine
 # Namensnachricht ohne Rueckfrage ist eine gewoehnliche Frage im aktuellen Spiel.
-SCHNITTSTELLE = 9            # Version der Funktionen, die openwebui_pipe.py braucht (9: Ergaenzung, REQ-ERG-11)
+SCHNITTSTELLE = 10           # Version der Funktionen, die openwebui_pipe.py braucht (10: Buch-Ergaenzung, REQ-ERGMB-12)
 RUECKFRAGE = "Zu welchem Spiel ist die Frage?"
 KEIN_REGELHEFT = "Kein Regelheft zu „"   # Anfang unserer Meldung zu einer unbekannten Wahl
 _WAHL = re.compile(r"^\s*(?:spiel\s*:|wechsel\s+zu\s)\s*(?P<rest>.*)\Z", re.I | re.S)
@@ -1296,9 +1352,15 @@ def aktualisiere_spiel(con, spiel_id, data_dir=None, meldungen=None):
     if ist_mehrbuch(meta):
         erg_pfad = ergaenzung_pfad(spiel_id, data_dir)
         if os.path.lexists(erg_pfad):
+            # Uebergang vom Altbestand (REQ-ERGMB-4): sagen, wohin die Eintraege gehoeren -- zugeordnet wird
+            # nichts, auch nicht bei genau einem Buch (welches Buch, welche Seitenzaehlung, weiss nur der Betreiber)
+            ziele = [os.path.join(spiel_verzeichnis(spiel_id, data_dir), "buecher", str(b.get("buch_id")),
+                                  ERGAENZUNG_DATEI) for b in meta["buecher"] if isinstance(b, dict)]
             raise KonfigFehler(f"{erg_pfad}: Ergaenzungen gelten nur fuer Altbestaende (spiel.json ohne "
-                               "'buecher'); dieser Bestand deklariert Buecher. Datei entfernen oder den Bestand "
-                               "als Altbestand fuehren.")
+                               "'buecher'); dieser Bestand deklariert Buecher. Uebergang: die Eintraege nach "
+                               "buecher/<buch_id>/ergaenzung.jsonl des Buchs verschieben, auf das sie sich beziehen "
+                               f"({', '.join(ziele)}), in jedem Eintrag das Feld buch_id ergaenzen und seite als "
+                               "gedruckte Seite dieses Buchs pruefen. Oder den Bestand als Altbestand fuehren.")
         return _aktualisiere_buecher(con, meta, data_dir, meldungen)
     roh = lies_spiel_chunks(spiel_id, data_dir)
     erg = lies_ergaenzung(spiel_id, data_dir)
@@ -1409,7 +1471,12 @@ def _aktualisiere_buecher(con, meta, data_dir, meldungen):
             raise KonfigFehler(
                 f"{pfad}: {len(falsch)} Eintrag/Eintraege mit fremder oder nicht deklarierter spiel_id/buch_id "
                 f"(z.B. id {falsch[0]!r}).")
-        daten.append((b, roh, fingerprint(pfad, konfig), _buch_deklaration(b)))
+        # Buch-Ergaenzung: dieselbe Pruefung wie die Ergaenzung eines Altbestands, dazu buch_id/Pfad/Fassung
+        # (REQ-ERGMB-1, -2); bei jedem Lauf gelesen, auch wenn das Buch danach "aktuell" ist
+        erg = pruefe_ergaenzung(buch_ergaenzung_pfad(spiel_id, b["buch_id"], data_dir), spiel_id, b)
+        daten.append((b, roh, buch_fingerprint(spiel_id, b["buch_id"], data_dir, konfig), _buch_deklaration(b),
+                      erg or []))
+    _pruefe_undeklarierte_ergaenzungen(spiel_id, buecher, data_dir)
     gesamt_fp = bestand_fingerprint(spiel_id, data_dir, konfig)
     anzeige = [{k: b.get(k) for k in ("buch_id", "titel", "fassung", "sprache")} for b in buecher]
     con.execute(_SPIELE_EINFUEGEN,
@@ -1423,18 +1490,22 @@ def _aktualisiere_buecher(con, meta, data_dir, meldungen):
         (spiel_id, konfig))}
     if alt and alt[0] == gesamt_fp:
         con.commit()
+        n_erg = _ergaenzungs_haeppchen(con, spiel_id, konfig)
         for b, *_ in daten:
             if meldungen is not None:
                 meldungen.append(f"    {b['buch_id']}: aktuell ({vorher.get(b['buch_id'], (0, 0, 0))[2]} Haeppchen)")
+                _melde_ergaenzung(meldungen, n_erg.get(b["buch_id"], 0))
         return "aktuell", alt[1]
     neu = {}
-    for b, roh, fp, dekl in daten:
+    for b, roh, fp, dekl, erg in daten:
         st = vorher.get(b["buch_id"])
         if st and st[0] == fp:
             continue
         stuecke = buch_stuecke(roh, b)
         if not stuecke:
             raise KonfigFehler(f"{spiel_id}/{b['buch_id']}: Buchdatei ergibt keinen einzigen Haeppchentext.")
+        # Ergaenzungs-Haeppchen hinter den Buch-Haeppchen desselben Buchs, in Dateifolge (REQ-ERGMB-5)
+        stuecke += ergaenzungs_stuecke(erg, b)
         embs = l2norm(embed_gebatcht([s["text"] for s in stuecke])).astype("<f4")
         if len(embs) != len(stuecke):
             raise RuntimeError(f"{spiel_id}/{b['buch_id']}: {len(stuecke)} Texte, aber {len(embs)} Embeddings.")
@@ -1457,7 +1528,7 @@ def _aktualisiere_buecher(con, meta, data_dir, meldungen):
             con.execute("DELETE FROM buch_staende WHERE spiel_id=? AND buch_id=? AND konfig=?", (spiel_id, bid, konfig))
         frei = 1 + (con.execute("SELECT max(pos) FROM chunks WHERE spiel_id=? AND konfig=?",
                                 (spiel_id, konfig)).fetchone()[0] or 0)
-        for b, roh, fp, dekl in daten:
+        for b, roh, fp, dekl, _erg in daten:
             bid = b["buch_id"]
             if bid in neu:
                 stuecke, embs = neu[bid]
@@ -1465,10 +1536,11 @@ def _aktualisiere_buecher(con, meta, data_dir, meldungen):
                 for i, (s, e) in enumerate(zip(stuecke, embs)):
                     cur = con.execute(
                         "INSERT INTO chunks (spiel_id, konfig, pos, seite, typ, text, emb, buch_id, fassung, sprache, "
-                        "abschnittspfad, inhaltsart, seite_pdf, seiten, buch_pos) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        "abschnittspfad, inhaltsart, seite_pdf, seiten, buch_pos, herkunft) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (spiel_id, konfig, frei, json.dumps(s["seite"]), s["typ"], s["text"], e.tobytes(), bid,
                          b["fassung"], b["sprache"], json.dumps(s["abschnittspfad"], ensure_ascii=False),
-                         s["inhaltsart"], s["seite_pdf"], json.dumps(s["seiten"]), i))
+                         s["inhaltsart"], s["seite_pdf"], json.dumps(s["seiten"]), i, s.get("herkunft")))
                     frei += 1
                     if fts:
                         con.execute("INSERT INTO chunks_fts (rowid, text, tag) VALUES (?,?,?)",
@@ -1486,7 +1558,7 @@ def _aktualisiere_buecher(con, meta, data_dir, meldungen):
                                      for i, p in zeilen])
             con.execute("INSERT OR REPLACE INTO buch_staende VALUES (?,?,?,?,?,?,?)",
                         (spiel_id, bid, konfig, fp, dekl, anzahl, dim))
-            zeilen_meldung.append(f"    {bid}: {status} ({anzahl} Haeppchen)")
+            zeilen_meldung.append((bid, f"    {bid}: {status} ({anzahl} Haeppchen)"))
         # Reihenfolge wie bei einem frischen Bau: Buecher in Deklarationsfolge, darin Haeppchenfolge
         folge = sorted(con.execute("SELECT id, buch_id, buch_pos FROM chunks WHERE spiel_id=? AND konfig=?",
                                    (spiel_id, konfig)).fetchall(), key=lambda r: (rang[r[1]], r[2]))
@@ -1498,9 +1570,47 @@ def _aktualisiere_buecher(con, meta, data_dir, meldungen):
             raise KonfigFehler(f"{spiel_id}: Buecher mit verschiedener Embedding-Dimension {sorted(dims)}.")
         con.execute("INSERT OR REPLACE INTO staende VALUES (?,?,?,?,?)",
                     (spiel_id, konfig, gesamt_fp, len(folge), dims.pop()))
+        n_erg = _ergaenzungs_haeppchen(con, spiel_id, konfig)
     if meldungen is not None:
-        meldungen.extend(zeilen_meldung)
+        for bid, zeile in zeilen_meldung:
+            meldungen.append(zeile)
+            _melde_ergaenzung(meldungen, n_erg.get(bid, 0))       # Zahl im Index nach dem Lauf
     return "neu", len(folge)
+
+
+def ergaenzungs_stuecke(eintraege, buch, size=None, overlap=None):
+    """Haeppchen der Buch-Ergaenzung eines Buchs (REQ-ERGMB-5): geschnitten wie Buch-Eintraege (buch_stuecke,
+    Titelvorsatz nur mit abschnittspfad), Seite des Eintrags, keine physische Seite, Herkunft "ergaenzung".
+    Nur die wirksamen Felder gehen hinein -- weitere Felder (quelle, route, ...) sind ohne Wirkung (E3)."""
+    roh = [{"seite": e["seite"], "text": e["text"], "typ": e.get("typ"), "abschnittspfad": e.get("abschnittspfad")}
+           for e in eintraege]
+    return [dict(s, herkunft=HERKUNFT_ERGAENZUNG) for s in buch_stuecke(roh, buch, size, overlap)]
+
+
+def _ergaenzungs_haeppchen(con, spiel_id, konfig):
+    """{buch_id: Zahl der Ergaenzungs-Haeppchen im Index}."""
+    return dict(con.execute("SELECT buch_id, count(*) FROM chunks WHERE spiel_id=? AND konfig=? AND herkunft=? "
+                            "GROUP BY buch_id", (spiel_id, konfig, HERKUNFT_ERGAENZUNG)).fetchall())
+
+
+def _melde_ergaenzung(meldungen, n):
+    """Zeile unter der Buchzeile eines Buchs mit Ergaenzung (REQ-ERGMB-5); ohne Ergaenzung keine Zeile."""
+    if n:
+        meldungen.append(f"      ergaenzung: {n} Haeppchen")
+
+
+def _pruefe_undeklarierte_ergaenzungen(spiel_id, buecher, data_dir):
+    """Eine Buch-Ergaenzung in einem Verzeichnis ohne deklariertes Buch fiele still weg -- Abbruch (REQ-ERGMB-3)."""
+    wurzel = os.path.join(spiel_verzeichnis(spiel_id, data_dir), "buecher")
+    if not os.path.isdir(wurzel):
+        return
+    ids = [b["buch_id"] for b in buecher]
+    for name in sorted(os.listdir(wurzel)):
+        pfad = os.path.join(wurzel, name, ERGAENZUNG_DATEI)
+        if name not in ids and os.path.lexists(pfad):
+            raise KonfigFehler(f"{pfad}: Ergaenzung zu {name!r}, das in spiel.json kein deklariertes Buch ist "
+                               f"(deklariert: {', '.join(ids)}). Datei in das Verzeichnis des richtigen Buchs "
+                               "verschieben (buch_id je Eintrag anpassen) oder entfernen.")
 
 
 def entferne_spiel(con, spiel_id):
@@ -1625,9 +1735,12 @@ def _lade_buecher(con, spiel_id, drop, konfig, dim, buecher, regeln):
     Ranking: Haeppchen einer ausgeschlossenen Fassung kommen gar nicht erst in die Kandidaten
     (REQ-MB-5); gekennzeichnete tragen ihren Hinweistext (REQ-MB-21).
     """
+    # herkunft (REQ-ERGMB-5): Ergaenzungs-Haeppchen tragen sie in der Zeile; ein Index ohne die Spalte (Stand vor
+    # der Ergaenzungsdatei, read-only nicht migrierbar) hat nur Buch-Haeppchen
+    sp_herkunft = "herkunft" if _hat_spalte(con, "chunks", "herkunft") else "NULL"
     zeilen = con.execute("SELECT id, spiel_id, seite, typ, text, emb, buch_id, fassung, sprache, abschnittspfad, "
-                         "inhaltsart, seite_pdf, seiten FROM chunks WHERE spiel_id=? AND konfig=? ORDER BY pos",
-                         (spiel_id, konfig)).fetchall()
+                         f"inhaltsart, seite_pdf, seiten, {sp_herkunft} FROM chunks WHERE spiel_id=? AND konfig=? "
+                         "ORDER BY pos", (spiel_id, konfig)).fetchall()
     # DROP_TYPES gilt nur fuer Altbestaende (REQ-MB-30): hier filtert inhaltsart, typ ist kein Ballast-Filter
     titel = {b["buch_id"]: b.get("titel") or b["buch_id"] for b in buecher}
     json_cache = {}
@@ -1653,6 +1766,8 @@ def _lade_buecher(con, spiel_id, drop, konfig, dim, buecher, regeln):
                        "buch_id": z[6], "titel": titel.get(z[6], z[6]), "fassung": z[7], "sprache": z[8],
                        "abschnittspfad": list(lies(z[9])), "inhaltsart": z[10], "seite_pdf": z[11],
                        "seiten": list(lies(z[12])), "hinweis": hinweis})
+        if z[13] is not None:
+            chunks[-1]["herkunft"] = z[13]     # Ergaenzungs-Haeppchen: dasselbe Dict plus herkunft (REQ-ERGMB-5)
     embs = np.frombuffer(b"".join(behalten), dtype="<f4").reshape(len(behalten), dim)
     return chunks, embs.astype(np.float32, copy=False)
 
@@ -2403,7 +2518,8 @@ def cmd_ask(query, spiel=None):
             con.close()
     print(answer(query, hits))
     if ist_buecher_treffer(hits):
-        print("\nAbgerufen: " + "; ".join(f"{fundstelle(h)} ({s:.3f})" for h, s in hits))
+        # Ergaenzungs-Haeppchen: "<Fundstelle> Ergänzung (<score>)", alle anderen wie bisher (REQ-ERGMB-10)
+        print("\nAbgerufen: " + "; ".join(f"{fundstelle(h)}{ergaenzungs_zusatz(h)} ({s:.3f})" for h, s in hits))
         return
     # Ergaenzungs-Haeppchen tragen "Ergänzung" an der Seite, alle anderen Eintraege wie bisher (REQ-ERG-9)
     print("\nAbgerufen:", [(h["doc"], f"S.{h['seite']}" + (f" {ERGAENZUNG_KENNZEICHEN}" if ist_ergaenzung(h) else ""),

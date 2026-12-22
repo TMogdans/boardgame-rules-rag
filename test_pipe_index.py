@@ -519,7 +519,7 @@ class TestDeployment(PipeIndexBasis):
         self.pipe.valves.RAG_DIR = verz
 
     def test_zu_alte_schnittstelle(self):
-        self.clone_mit("SCHNITTSTELLE = 9", "SCHNITTSTELLE = 7")
+        self.clone_mit("SCHNITTSTELLE = 10", "SCHNITTSTELLE = 7")
         text = self.frage("Geld", spiel="FCM")
         self.assertIn("passt nicht zu dieser Pipe", text)
         self.assertIn("Schnittstelle 7", text)
