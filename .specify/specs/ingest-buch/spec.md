@@ -3,9 +3,18 @@
 - **Spec-ID:** ingest-buch
 - **Kontext-Kürzel:** INGB
 - **Tier:** T3 (vorläufig, siehe Abschnitt „Tier“)
-- **Status:** Fassung 1 (2026-12-22), Entwurf der Station `specify`, nicht abgenommen. Fünf offene
-  Produktentscheidungen O1 bis O5 (Abschnitt „Offene Entscheidungen“); die Anforderungen sind in
-  der **engsten Lesart** geschrieben, jede betroffene Stelle trägt den Verweis „(hängt an On)“.
+- **Status:** Fassung 2 (2026-12-22), nicht abgenommen. Fünf offene Produktentscheidungen O1, O2,
+  O3, O5, O6 (Abschnitt „Offene Entscheidungen“); die Anforderungen sind in der **engsten Lesart**
+  geschrieben, jede betroffene Stelle trägt den Verweis „(hängt an On)“.
+  - Fassung 2 arbeitet Runde 1 des Spec-Kritikers ein (`spec-kritik.json`): REQ-INGB-12 schreibt
+    jetzt die Wirkung fest, die alle drei Varianten des Issues gemeinsam haben (flavor/meta des
+    Buchs sind wie live keine Kandidaten); der Mechanismus ist O3 mit genau den drei Varianten des
+    Issues. O1 um „neuen Bestand anlegen“ erweitert, O2 um den Schalter `faltung`, neue O6
+    (Seitenzuordnung ohne gedruckte Seitenzahlen), O5 mit Folge für die Abnahme. Das frühere O4
+    (Abbruch bei abweichender Seitenzahl) ist jetzt Annahme A16, weil das Issue „laut statt still“
+    verlangt. REQ-INGB-6 präzisiert „ohne Lage“ (A17). Abnahme: Grundspiel-Buchdatei aus der
+    Live-Kopie, Toleranz entscheidet das Review (A18).
+  - Fassung 1: Entwurf der Station `specify`.
 - **Grundlage:**
   - Issue #8 „auto_ingest: Heft direkt als Buch einlesen, auch als Doppelseiten“ (Anlass, Ziel,
     fünf offene Punkte, Abnahme).
@@ -167,13 +176,15 @@ REQ-ERGMB-14).
   Auf einer Doppelseite gehört jedes Element der Extraktion (Text, Tabelle) zu **genau einer**
   Hälfte, bestimmt durch den waagerechten Mittelpunkt seiner Lage auf der PDF-Seite (links der
   Seitenmitte → links, sonst rechts); kein Text erscheint in Einträgen beider Hälften und keiner
-  geht verloren. Ein Element ohne Lage auf einer Doppelseite bricht den Lauf mit `KonfigFehler`
-  ab (PDF-Seite genannt). Vision bekommt für eine Hälfte nur den Bildausschnitt dieser Hälfte
+  geht verloren. Ein Element, das einer Doppelseite zugeordnet ist (`prov` mit `page_no`), aber
+  keine Lage (`bbox`) hat, bricht den Lauf mit `KonfigFehler` ab (PDF-Seite und Elementtext-Anfang
+  genannt). Elemente ganz ohne `prov` werden wie heute übersprungen (A17). Vision bekommt für eine Hälfte nur den Bildausschnitt dieser Hälfte
   (linke bzw. rechte Hälfte der Seite, volle Höhe), nie die ganze Doppelseite.
   *Detektor:* Docling-Attrappe mit Lagen (`docling_attrappe.py`): Element mit Mittelpunkt bei
   x = 0,49 × Breite → links, bei x = 0,51 × Breite → rechts, ein Element, das über die Mitte
   reicht (x 0,4–0,7) → rechts; Menge aller Texte in der Buchdatei = Menge der Elementtexte,
-  keiner doppelt. Element ohne `prov`-Lage → `KonfigFehler`. Vision-Attrappe protokolliert
+  keiner doppelt. Element mit `prov` auf einer Doppelseite, aber ohne `bbox` → `KonfigFehler`;
+  Element ganz ohne `prov` → übersprungen, kein Abbruch (wie heute). Vision-Attrappe protokolliert
   Seite und Ausschnitt: für die rechte Hälfte (500, 0, 1000, 500) bei einer Seite 1000 × 500 pt.
   Liegt `pymupdf` in der Testumgebung vor, prüft ein zusätzlicher Test das gerenderte Bild: Breite
   = halbe Seitenbreite bei gleicher DPI.
@@ -201,7 +212,8 @@ REQ-ERGMB-14).
   *Mutationsprobe:* Längenprüfung entfernt → Fall-1-Test rot; Duplikatprüfung entfernt →
   Fall-4-Test rot.
 
-- **REQ-INGB-8** — *If/Then, Querformat ohne Seitenfolge fällt auf* (hängt an O2)
+- **REQ-INGB-8** — *If/Then, Querformat ohne Seitenfolge fällt auf* (hängt an O2; mit O2 B
+  zusätzlich `faltung: einzelseiten` als Ausweg für echte Querformat-Einzelseiten)
   Wenn `seitenzahlen.quelle` `labels` oder `versatz` ist und mindestens eine PDF-Seite im
   Querformat liegt, dann bricht der Lauf vor Docling mit `KonfigFehler` ab. Die Meldung nennt die
   erste solche PDF-Seite mit Breite und Höhe in pt, die Zahl der Querformat-Seiten und den Hinweis,
@@ -220,7 +232,8 @@ REQ-ERGMB-14).
   etwas geschrieben wird; die Meldung nennt PDF-Seite, Hälfte (falls Doppelseite), zugeordnete und
   gefundene Seitenzahl. Das gilt für alle drei Quellen (`labels`, `versatz`, `seitenfolge`).
   Einheiten ohne solche Zahl gelten als „ungeprüft“ (kein Fehler). Abschaltbar je Buch mit
-  `"seitenzahlen": {…, "gedruckte_pruefen": false}` (A10). Der Text der Einträge ändert sich
+  `"seitenzahlen": {…, "gedruckte_pruefen": false}` (A10). Abbruch statt Warnung folgt aus dem
+  Ziel des Issues (A16). Der Text der Einträge ändert sich
   durch die Prüfung nicht.
   *Detektor:* Doppelseiten-Aufbau aus REQ-INGB-5 mit `page_footer`-Element „3“ auf der rechten
   Hälfte von PDF-Seite 2 → läuft durch, Ausgabe „bestätigt“; dasselbe Element mit Text „5“ →
@@ -231,13 +244,15 @@ REQ-ERGMB-14).
   *Mutationsprobe:* Vergleich entfernt → Abbruch-Test rot; Prüfung auf alle Elementklassen
   ausgeweitet → `text`-Gegenprobe rot.
 
-- **REQ-INGB-10** — *Contract, sichtbare Zuordnung in der Ausgabe*
+- **REQ-INGB-10** — *Contract, sichtbare Zuordnung in der Ausgabe* (hängt an O6)
   Die Konsolenausgabe des Buch-Wegs nennt je Einheit in Heftreihenfolge eine Zeile mit
   PDF-Seite, Hälfte (falls Doppelseite), Heftseite (oder „ohne Seitenzahl“), Prüfstatus nach
   REQ-INGB-9 (`bestätigt` oder `ungeprüft`) und Route; am Ende eine Zusammenfassung mit Zahl der
   Einheiten, bestätigt/ungeprüft, Lücken der Heftseiten und Zahl der Einträge, und den Pfad der
   Buchdatei. So sieht der Betreiber eine falsche Reihenfolge, die keine gedruckte Seitenzahl
-  verrät.
+  verrät. In der engsten Lesart (O6 A) ist das die einzige Wirkung: Ein Lauf, in dem keine
+  Einheit bestätigt ist, endet mit Exit 0. O6 B oder C würden hier einen Abbruch bzw. Exit ≠ 0
+  ergänzen.
   *Detektor:* Lauf aus REQ-INGB-5 mit `redirect_stdout`: vier Einheitenzeilen in der Folge der
   Heftseiten 1, 2, 3, 4, jede mit ihrer PDF-Seite und Hälfte; Zusammenfassung „4 Einheiten,
   0 bestätigt, 4 ungeprüft“ (bzw. mit Fußzeilen-Element 1 bestätigt); Lückenfall aus REQ-INGB-7
@@ -245,11 +260,12 @@ REQ-ERGMB-14).
 
 ### C. Klassifikation und Typen im Buch
 
-- **REQ-INGB-11** — *When, `classify.py` für ein Buch*
+- **REQ-INGB-11** — *When, `classify.py` für ein Buch* (Zahl der Einträge hängt an O3)
   Wenn der Betreiber `classify.py <spiel_id> <buch_id>` aufruft, dann taggt die Strecke die
   Buchdatei dieses Buchs genau wie heute die Wissensbasis eines Altbestands (`typ`,
   `typ_antwort`, gleiche Auswertung); alle übrigen Felder jedes Eintrags bleiben unverändert,
-  Reihenfolge und Zahl der Einträge auch. Andere Buchdateien, Buch-Ergänzungen, `spiel.json` und
+  die Reihenfolge auch. Die Zahl der Einträge bleibt gleich, außer bei O3 A: dann entfallen genau
+  die als `flavor`/`meta` eingestuften (REQ-INGB-12). Andere Buchdateien, Buch-Ergänzungen, `spiel.json` und
   eine liegen gebliebene `data/<spiel_id>/knowledge.jsonl` bleiben byte-gleich. Ist die Buchdatei
   ein Symlink, wird nicht geschrieben (`rag.pruefe_schreibziel`, wie heute). Ist das Buch nicht
   deklariert, der Bestand ein Altbestand oder die Buchdatei nicht vorhanden, bricht der Aufruf ab,
@@ -257,22 +273,34 @@ REQ-ERGMB-14).
   <spiel_id>` und `classify.py` ohne Argument verhalten sich wie heute; für einen
   Mehr-Bücher-Bestand ohne `<buch_id>` bricht der Aufruf ab und nennt die deklarierten
   `buch_id`s (statt „knowledge.jsonl fehlt“).
-  *Detektor:* Klassifikations-Attrappe (`classify.classify` ersetzt, liefert je Text einen
-  festen Typ); Buchdatei von `beta-buch` mit Feldern aus REQ-INGB-1 → danach je Eintrag `typ` und
+  *Detektor:* Klassifikations-Attrappe (`classify.classify` ersetzt, liefert für jeden Text
+  `regel`); Buchdatei von `beta-buch` mit Feldern aus REQ-INGB-1 → danach je Eintrag `typ` und
   `typ_antwort` gesetzt, alle anderen Felder gleich (Vergleich je Eintrag ohne diese zwei
   Schlüssel); Hashes aller anderen Dateien unter `data/testwelt/` gleich. Fehlerfälle: Attrappe
   zählt 0 Aufrufe. Symlink-Fall: Ziel byte-gleich, Abbruch.
   *Mutationsprobe:* Pfad auf `knowledge_pfad(spiel_id)` statt Buchdatei → Test rot; Felder beim
   Zurückschreiben verworfen → Feldvergleich rot.
 
-- **REQ-INGB-12** — *If/Then, `typ` im Buch ohne Wirkung* (hängt an O3)
-  Wenn eine Buchdatei Einträge mit `typ` `flavor` oder `meta` enthält, dann gilt REQ-MB-30
-  unverändert: Sie werden indexiert und sind Kandidaten, auch bei `DROP_TYPES=flavor,meta`. Die
-  Strecke verwirft beim Einlesen und beim Klassifizieren **keinen** Eintrag wegen seines Typs.
-  *Detektor:* Buchdatei mit drei Einträgen, einer davon `typ: "flavor"` → Häppchenzahl nach
-  `rag.py index` mit `DROP_TYPES=flavor,meta` gleich der mit `DROP_TYPES=""`; der flavor-Eintrag
-  ist per `lade_spiel` vorhanden. `classify.py` mit einer Attrappe, die alles als `flavor`
-  einstuft → Zahl der Einträge in der Buchdatei unverändert.
+- **REQ-INGB-12** — *If/Then, flavor/meta im Buch wie im heutigen Live-Stand* (Mechanismus hängt an O3)
+  Wenn `classify.py` Einträge einer mit `auto_ingest.py` eingelesenen Buchdatei als `flavor` oder
+  `meta` einstuft, dann sind diese Einträge unter der Live-Konfiguration (`DROP_TYPES=flavor,meta`)
+  nach `rag.py index` **keine Kandidaten** der Suche (weder Vektorsuche noch BM25 noch
+  Reranker-Feld), wie heute im Altbestand und wie nach dem Wegwerfskript live. Einträge mit `typ`
+  `regel` bleiben Kandidaten. Ihre Entscheidung bleibt nachvollziehbar: `typ_antwort` des Modells
+  ist für jeden ausgeschlossenen Eintrag in der Konsolenausgabe von `classify.py` sichtbar (heute
+  schon so). Bücher ohne `typ` (aus `einlesen.py`) verhalten sich wie heute nach REQ-MB-30: kein
+  Abbruch wegen fehlender Typen, kein Häppchen fällt weg. Wie der Ausschluss geschieht (Einträge
+  beim Klassifizieren aus der Buchdatei entfernen, `DROP_TYPES` im Mehr-Bücher-Bestand wirken
+  lassen oder Filter je Buchdeklaration), entscheidet O3.
+  *Detektor:* Buchdatei von `beta-buch` mit drei Einträgen, Klassifikations-Attrappe stuft einen als
+  `flavor`, einen als `meta`, einen als `regel` ein; danach (mit `DROP_TYPES=flavor,meta` und, bei
+  O3 C, der Filterangabe in der Deklaration von `beta-buch`) `rag.py index` → `lade_spiel`
+  liefert für `beta-buch` nur Häppchen des `regel`-Eintrags; eine BM25-Suche (`HYBRID=1`) nach
+  einem Wort, das nur im flavor-Text vorkommt, findet kein Häppchen von `beta-buch`. Gegenprobe:
+  Buch `alpha-buch` ohne `typ`-Felder im selben Bestand → Häppchenzahl gleich der mit
+  `DROP_TYPES=""`, kein `KonfigFehler`.
+  *Mutationsprobe:* Ausschluss abgeschaltet → `lade_spiel`-Test rot; Ausschluss auch für Bücher
+  ohne `typ` als Fehler → Gegenprobe rot.
 
 ### D. Rückwärtskompatibilität und Architektur
 
@@ -311,61 +339,74 @@ REQ-ERGMB-14).
 
 ## Offene Entscheidungen
 
-Fünf Produktentscheidungen; die Anforderungen oben folgen jeweils der **engsten Lesart** (Option
-A). Der Spec-Kritiker legt sie dem Menschen vor.
+Fünf Produktentscheidungen; die Anforderungen folgen jeweils der **engsten Lesart** (Option A).
+Der Spec-Kritiker legt sie dem Menschen vor. (O4 aus Fassung 1 ist keine Entscheidung mehr,
+siehe A16; die Nummern der übrigen bleiben stabil.)
 
-- **O1 Buchdeklaration: wer legt sie an?** (REQ-INGB-2, -3)
-  - **A (engste Lesart, Empfehlung):** Die Buchdeklaration steht vorher von Hand in `spiel.json`
-    (wie bei `einlesen.py`); `auto_ingest.py` liest und prüft sie nur und schreibt `spiel.json`
-    nie. Folge: ein Handgriff je Buch (Titel, Fassung, Sprache, Quelle, Inhaltsart,
-    Seitenzahlen), dafür eine Quelle der Wahrheit, die im Review sichtbar ist, und dieselbe
-    Vorbereitung für beide Buch-Wege.
-  - **B:** `auto_ingest.py` legt eine fehlende Buchdeklaration aus Optionen an (`--titel`,
-    `--fassung`, `--sprache`, `--inhaltsart`, `--seitenfolge`), eine vorhandene wird nur geprüft.
-    Folge: kein Editieren von JSON, aber ein zweiter Ort, an dem Deklarationen entstehen, und
-    eine Seitenfolge auf der Kommandozeile, die nach dem Lauf nur in `spiel.json` steht.
-  - Vorhandenes Buch: in beiden Optionen nur mit `--ueberschreiben` (A1, kein Entscheidungspunkt).
-- **O2 Doppelseiten: erkennen oder deklarieren?** (REQ-INGB-5, -7, -8)
-  - **A (engste Lesart, Empfehlung):** Nur die ausdrückliche `seitenfolge` teilt Seiten. Eine
-    Querformat-Seite ohne `seitenfolge` bricht ab (REQ-INGB-8). Folge: Für jedes Doppelseiten-Heft
-    schreibt der Betreiber die Liste (bei 4 Bögen eine Zeile); eine falsche Faltung kann nur über
-    die Liste entstehen und steht im Review.
-  - **B:** Querformat wird erkannt und eine Standardfaltung angenommen (erster Bogen Rückseite +
-    Titel, dann fortlaufend), sichtbar in der Ausgabe; die Liste überschreibt. Folge: kein
-    Handgriff im Regelfall, aber bei Heften ohne gedruckte Seitenzahlen (der Anlass) rutscht eine
-    andere Faltung (fortlaufend ab Bogen 1, Umschlag separat) still durch — genau das will das
-    Issue vermeiden.
-  - **C:** wie B, aber nur als Vorschlag: der Lauf bricht ab und gibt die vermutete `seitenfolge`
-    als kopierfertige JSON-Zeile aus. Folge: kein Tippen, aber eine bewusste Übernahme.
-- **O3 flavor/meta im Buch** (REQ-INGB-12)
-  - **A (engste Lesart):** `classify.py` schreibt `typ` in die Buchdatei, ohne Wirkung
-    (REQ-MB-30 bleibt). Folge: Im Buch werden die heute im Altbestand ausgefilterten Häppchen
-    (Werbetext, Impressum, Erzählung) Kandidaten; beim Anlass 21 von 365 Einträgen. Messbar
-    anderes Retrieval als der heutige Live-Stand.
-  - **B:** Beim Klassifizieren eines Buchs werden flavor/meta-Einträge aus der Buchdatei entfernt
-    (so wie das Wegwerfskript). Folge: Suche wie heute live, aber eine Fehl-Einstufung ist
-    unwiderruflich weg (nur durch Neu-Einlesen zurück).
-  - **C:** `DROP_TYPES` wirkt auch in Mehr-Bücher-Beständen (REQ-MB-30 ändert sich). Folge: wirkt
-    auf alle Bücher; Bücher aus `einlesen.py` haben kein `typ`, die heutige Prüfung „DROP_TYPES
-    ohne classify-Lauf“ würde dort abbrechen und braucht eine Ausnahme je Buch.
-  - **D (Empfehlung):** Buchdeklaration `"typ_filter": ["flavor", "meta"]` je Buch; `rag.py index`
-    lässt Einträge dieser Typen aus, der Buch-Fingerprint hängt daran. Folge: Suche wie heute
-    live, Daten bleiben vollständig, `einlesen.py`-Bücher unberührt; kostet eine Änderung in
-    `rag.py` (`_aktualisiere_buecher`, `_buch_deklaration`, Fingerprint) und damit
-    Konfliktrisiko mit Spec 2 (A9) und eine neue REQ.
-- **O4 Abweichende gedruckte Seitenzahl: Abbruch oder Warnung?** (REQ-INGB-9)
-  - **A (engste Lesart, Empfehlung):** Abbruch, abschaltbar je Buch (`gedruckte_pruefen: false`).
-    Folge: laut wie verlangt; ein Kopf-/Fußelement, das zufällig eine Zahl ist (Kapitelnummer),
-    stoppt den Lauf, bis der Betreiber die Prüfung für das Buch abschaltet.
-  - **B:** nur Warnung in der Ausgabe und Zählung in der Zusammenfassung. Folge: kein Fehlalarm
-    hält an, aber eine echte Fehlzuordnung landet in der Buchdatei.
+- **O1 Buchdeklaration und Bestand: wer legt sie an?** (REQ-INGB-2, -3)
+  - **A (engste Lesart, Empfehlung):** Bestand und Buchdeklaration stehen vorher von Hand in
+    `spiel.json` (wie bei `einlesen.py`); `auto_ingest.py` liest und prüft sie nur und schreibt
+    `spiel.json` nie. Folge: je Buch ein JSON-Block (Titel, Fassung, Sprache, Quelle, Inhaltsart,
+    Seitenzahlen), bei einem neuen Spiel zusätzlich Name und Aliase. Dafür eine Quelle der
+    Wahrheit, die im Review sichtbar ist. Ob ein JSON-Block noch „keine Handarbeit“ im Sinne des
+    Issues ist, ist genau die Frage: Die Handarbeit des Anlasses war Datenumbau (Bögen schneiden,
+    Felder umschreiben), nicht das Deklarieren.
+  - **B:** `auto_ingest.py` ergänzt eine fehlende Buchdeklaration in einem **vorhandenen**
+    Mehr-Bücher-Bestand aus Optionen (`--titel`, `--fassung`, `--inhaltsart`, Sprache und
+    Seitenzuordnung wie in O2); eine vorhandene wird nur geprüft. Folge: kein JSON für weitere
+    Bücher, aber ein zweiter Ort, an dem Deklarationen entstehen.
+  - **C:** wie B, und zusätzlich legt `auto_ingest.py` einen **neuen** Mehr-Bücher-Bestand an,
+    wenn `spiel.json` fehlt (`--spiel NAME --aliase …`). Folge: ein neues Spiel mit Erweiterung
+    ganz ohne JSON; ein Altbestand wird weiterhin nicht umgestellt (O5).
+  - Vorhandenes Buch: in allen Optionen nur mit `--ueberschreiben` (A1).
+- **O2 Doppelseiten: wie wird die Seitenzuordnung angegeben?** (REQ-INGB-5, -7, -8)
+  - **A (engste Lesart):** nur die ausdrückliche `seitenfolge`-Liste. Querformat ohne Liste bricht
+    ab (REQ-INGB-8), auch echte Querformat-Einzelseiten brauchen eine Liste mit je einem Wert.
+    Folge: bei 4 Bögen eine kurze Zeile, jede Zuordnung steht wörtlich im Review.
+  - **B (Empfehlung):** Schalter in der Deklaration `"faltung": "umschlag-vorn" | "fortlaufend" |
+    "einzelseiten"` (umschlag-vorn: erster Bogen [letzte, 1], dann [2, 3] …; fortlaufend: [1, 2],
+    [3, 4] …; einzelseiten: jede PDF-Seite eine Heftseite, auch im Querformat); die Liste bleibt
+    als Ausweg für alles andere. Querformat ohne Schalter und ohne Liste bricht weiter ab. Folge:
+    der Regelfall ist ein Wort, die Ausgabe (REQ-INGB-10) zeigt die errechnete Zuordnung; eine
+    falsch gewählte Faltung ist so sichtbar wie eine falsche Liste.
+  - **C:** automatische Erkennung über das Seitenverhältnis mit angenommener Standardfaltung
+    (umschlag-vorn), Liste oder Schalter überschreiben. Folge: kein Handgriff, aber bei Heften ohne
+    gedruckte Seitenzahlen (der Anlass) rutscht eine andere Faltung still durch.
+- **O3 flavor/meta im Buch: wie wird ausgeschlossen?** (REQ-INGB-12; die drei Varianten des
+  Issues, alle halten die Suche wie heute live)
+  - **A (engste Lesart: keine Änderung an `rag.py`):** Beim Klassifizieren eines **Buchs**
+    entfernt `classify.py` flavor/meta-Einträge aus der Buchdatei (wie das Wegwerfskript); die
+    entfernten Einträge stehen mit `typ_antwort` in der Konsolenausgabe. Folge: Daten passen zur
+    Suche, aber eine Fehl-Einstufung ist nur durch Neu-Einlesen (LLM-Lauf) rückgängig zu machen,
+    und `classify.py` verhält sich für Bücher anders als für Altbestände.
+  - **B:** `DROP_TYPES` wirkt auch im Mehr-Bücher-Bestand (in `retrieve`/`lade_spiel`, REQ-MB-30
+    ändert sich). Folge: eine Stellschraube für alle Bestände; Bücher aus `einlesen.py` haben kein
+    `typ`, die Prüfung „`DROP_TYPES` ohne classify-Lauf“ braucht dort eine Ausnahme je Buch, sonst
+    bricht die Pipe mit dem Live-Default ab.
+  - **C (Empfehlung):** je Buch in der Deklaration, z. B. `"typ_filter": ["flavor", "meta"]`;
+    `rag.py index` lässt diese Typen für dieses Buch aus, der Buch-Fingerprint hängt daran. Folge:
+    Daten bleiben vollständig, Fehl-Einstufungen sind per Deklaration rückholbar, `einlesen.py`-
+    Bücher unberührt; kostet eine Änderung in `rag.py` (Konfliktrisiko mit Spec 2, A9).
 - **O5 Übernahme eines Altbestands als Buch** (REQ-INGB-2 Fall 2)
-  - **A (engste Lesart, Empfehlung):** draußen (Folge-Issue F1). Mit dieser Spec ist Neu-Einlesen
-    als Buch der Weg; `spiel.json` stellt der Betreiber von Hand um. Folge: einmal je Bestand ein
-    LLM-Lauf für das Grundheft (beim Anlass 108 Seiten), dafür kein zweites Werkzeug.
-  - **B:** eigenes Kommando (`rag.py als-buch <spiel_id> <buch_id>`), das die vorhandene
-    `knowledge.jsonl` mit `buch_id` als Buchdatei übernimmt, ohne sie zu ändern. Folge: gemessene
-    Wissensbasen bleiben bitgleich, eine weitere Schreibstelle unter `data/`.
+  - **A (engste Lesart, Empfehlung):** draußen (Folge-Issue F1); Neu-Einlesen als Buch ist der Weg,
+    `spiel.json` stellt der Betreiber von Hand um. Folge für Nutzer: ein LLM-Lauf je Grundheft
+    (beim Anlass 108 Seiten); die neue Buchdatei ist nicht byte-gleich zur gemessenen
+    Wissensbasis (G6), die Antworten können sich also nach dem Umstieg ändern. Folge für die
+    Abnahme: Damit sie nicht zwei Änderungsquellen mischt, misst sie mit der Grundspiel-Buchdatei
+    aus der Live-Kopie (A18, Smoke 6).
+  - **B:** eigenes Kommando (z. B. `rag.py als-buch <spiel_id> <buch_id>`), das die vorhandene
+    `knowledge.jsonl` mit `buch_id` als Buchdatei übernimmt, ohne Inhalte zu ändern. Folge:
+    gemessene Wissensbasen bleiben bitgleich, eine weitere Schreibstelle unter `data/`.
+- **O6 Seitenzuordnung ohne gedruckte Seitenzahlen: wie laut?** (REQ-INGB-10, G1)
+  - **A (engste Lesart):** nur die Ausgabe nach REQ-INGB-10; ein Lauf ohne eine einzige bestätigte
+    Einheit endet mit Exit 0. Folge: Genau beim Anlass ist eine falsche, aber gültige Zuordnung nur
+    eine Konsolenzeile.
+  - **B (Empfehlung):** Ist auf einem Buch mit Doppelseiten (bzw. mit O2 B: mit Faltung) keine
+    Einheit bestätigt, bricht der Lauf ab, es sei denn die Deklaration nennt einen Beleg
+    (`"zuordnung_beleg": "<Freitext>"`, z. B. „Verlags-FAQ nennt S. 4“ oder „Aufbau geprüft“). Folge:
+    ein Satz je Heft, der im Review steht und die Prüfung bewusst macht.
+  - **C:** Buchdatei wird geschrieben, der Lauf endet aber mit Exit ≠ 0 und einer Warnung. Folge:
+    Skripte, die auf Exit 0 bauen, halten an; die Daten liegen trotzdem schon da.
 
 ## Annahmen
 
@@ -401,11 +442,11 @@ A). Der Spec-Kritiker legt sie dem Menschen vor.
   `einlesen.py` (u. a. `lies_buch_ein`, `zeilen_aus_docling`, `lies_pdf_ein`, nicht
   `_seitenzahlen`) und in `rag.py` `aktualisiere_spiel`, `buch_stuecke`, `_buch_deklaration` und
   `_aktualisiere_buecher`. Diese Spec ändert in der engsten Lesart weder `einlesen.py` noch
-  `rag.py`; Konflikte entstehen erst mit O3 C/D (dann in `rag.py`) oder O5 B. Wer später mergt,
+  `rag.py`; Konflikte entstehen erst mit O3 B/C (dann in `rag.py`) oder O5 B. Wer später mergt,
   löst bewusst auf, die Tests beider Specs müssen danach grün sein. Der Branch wird von dieser
   Spec nicht angefasst.
 - **A10 Abschaltbare Seitenzahl-Prüfung:** Schlüssel `gedruckte_pruefen` (Standard `true`) in
-  `seitenzahlen`; einziger Ausweg bei einem Fehlalarm nach REQ-INGB-9 (O4 A).
+  `seitenzahlen`; einziger Ausweg bei einem Fehlalarm nach REQ-INGB-9 (A16).
 - **A11 Querformat-Schwelle 1,2:** Ein Bogen aus zwei Hochformatseiten hat mindestens das
   Verhältnis 1,29 (US Letter), aus A-Formaten 1,41, aus quadratischen 2,0; eine quadratische
   Einzelseite mit Rundungsabweichung (z. B. 595,3 × 595,2) bleibt darunter.
@@ -418,6 +459,21 @@ A). Der Spec-Kritiker legt sie dem Menschen vor.
   <sprache des Buchs>)`, nicht den Buchtitel; der Prompt soll nur das Spiel erkennen lassen.
 - **A15 Fehler mitten im Lauf:** Die Buchdatei wird erst nach Abschluss aller Einheiten und
   Prüfungen geschrieben (heute ebenso, `auto_ingest.py:163`); ein Abbruch vorher hinterlässt nichts.
+- **A16 Abweichende gedruckte Seitenzahl bricht ab (früher O4):** Das Issue verlangt, dass eine
+  falsche Seitenzuordnung „laut auffallen statt still durchrutschen“ soll; eine gefundene
+  Seitenzahl, die der Zuordnung widerspricht, ist genau dieser Fall. Eine bloße Warnung wäre
+  „still“ im Sinne des Issues. Fehlalarme (Kapitelnummer im Fuß) fängt `gedruckte_pruefen: false`
+  je Buch (A10).
+- **A17 „Ohne Lage“ (REQ-INGB-6):** heißt `prov` mit `page_no`, aber ohne `bbox`. Elemente ganz
+  ohne `prov` überspringt `auto_ingest.py` schon heute (`auto_ingest.py:113–115`), sie gehören zu
+  keiner Seite; daran ändert sich nichts. Docling liefert für Seitenelemente immer eine `bbox`,
+  der Abbruch ist ein Schutz gegen eine geänderte Docling-Ausgabe, kein Regelfall.
+- **A18 Abnahme misst nur die neue Heft-Strecke:** Die Messung (Smoke 6) nimmt die
+  Grundspiel-Buchdatei aus der Live-Kopie und liest nur die beiden Hefte neu ein, damit
+  Unterschiede der neuen Strecke zuzuordnen sind (Verbalisierung und Vision sind nicht
+  deterministisch, G6). Das Grundspiel über den Buch-Weg ist ein eigener Smoke-Schritt ohne
+  Golden-Messung. Eine Toleranz legt die Spec nicht fest: Der Smoke berichtet die Zahlen je Lauf
+  neben dem Live-Stand, die Abnahme entscheidet der Mensch am End-PR.
 
 ## Abgrenzung (nicht in dieser Spec)
 
@@ -447,8 +503,8 @@ A). Der Spec-Kritiker legt sie dem Menschen vor.
 - **G6** Verbalisierung und Vision sind nicht deterministisch: Ein Neu-Einlesen desselben Hefts
   ergibt nicht byte-gleiche Einträge der Routen `table` und `vision`; nur `text-roh` ist bei
   gleicher Docling-Version stabil.
-- **G7** In der engsten Lesart von O3 (A) sind flavor/meta-Häppchen im Buch Kandidaten; der
-  Vergleich mit dem heutigen Live-Stand (gefiltert) ist dann nicht 1:1 (Smoke).
+- **G7** Mit O3 A sind flavor/meta-Einträge nach dem Klassifizieren aus der Buchdatei
+  verschwunden; eine Fehl-Einstufung ist nur durch Neu-Einlesen zurückzuholen.
 
 ## Folge-Issues
 
@@ -473,9 +529,10 @@ A). Der Spec-Kritiker legt sie dem Menschen vor.
   `seitenfolge`, `gedruckte_pruefen`) und „Ingestion nach Inhaltstyp“ (`classify.py <spiel_id>
   <buch_id>`)
 - `.specify/specs/ingest-buch/spec.md`: diese Spec
-- nur bei O3 C oder D zusätzlich `rag.py` (`_aktualisiere_buecher`, `_buch_deklaration`,
-  `buch_fingerprint` bzw. `_lade_buecher`) und `test_mehrbuch.py`; nur bei O5 B zusätzlich
-  `rag.py` (neues Kommando)
+- nur bei O3 B oder C zusätzlich `rag.py` (B: `lade_spiel`/`_lade_buecher`, `pruefe_typ_feld`;
+  C: `_aktualisiere_buecher`, `_buch_deklaration`, `buch_fingerprint`) und `test_mehrbuch.py`
+  (bei B mit geänderten Sollwerten zu REQ-MB-30); nur bei O5 B zusätzlich `rag.py` (neues
+  Kommando); bei O1 B/C zusätzlich Schreiben von `spiel.json` über `rag.lege_spiel_an`
 
 Kein Pfad trifft die Sicherheits-Globs (`**/auth/**`, `**/security/**`, `**/payment/**`).
 
@@ -504,8 +561,10 @@ erzeugen. Kein Test und kein Smoke im Live-Clone oder in einem Clone mit Symlink
 **Abnahme lokal bzw. auf Drachenhort in einer Datenkopie** (Konfiguration wie live:
 `CHUNK_SIZE=400 CHUNK_OVERLAP=150 DROP_TYPES=flavor,meta LLM_MODEL=gemma3:12b-it-qat TOP_K=4`,
 Einlese-Modelle wie beim Live-Einlesen am 2026-12-22). Ausgangspunkt: Kopie von
-`data/stonesaga/` mit `spiel.json` (drei Bücher) und den drei Buch-Ergänzungen; die drei
-Buchdateien werden **gelöscht** und neu erzeugt. Deklaration: Grundspiel `seitenzahlen:
+`data/stonesaga/` mit `spiel.json` (drei Bücher) und den drei Buch-Ergänzungen; die Buchdateien
+der **beiden Hefte** werden gelöscht und neu erzeugt, die Grundspiel-Buchdatei bleibt die aus der
+Live-Kopie (A18). Die flavor/meta-Regel nach der Entscheidung zu O3 einstellen (bei O3 C die
+Filterangabe in allen drei Buchdeklarationen). Deklaration: Grundspiel `seitenzahlen:
 {"quelle": "versatz", "versatz": 0}`; die beiden Hefte je `seitenfolge` nach
 `errata-v1/buecher/README.md` (8 bzw. 4 Heftseiten, erster Bogen Rückseite + Titel).
 
@@ -521,18 +580,18 @@ Buchdateien werden **gelöscht** und neu erzeugt. Deklaration: Grundspiel `seite
    `text-roh` denen der Live-Buchdatei derselben Heftseite (G6: `table`/`vision` nur nach
    Augenschein). Kein Text der linken Hälfte eines Bogens steht in Einträgen der rechten (Probe:
    je Bogen ein markanter Satz je Hälfte). Abweichung → Befund für das Review.
-4. **Grundspiel:** über den Buch-Weg mit `versatz: 0` einlesen; Zahl der Einheiten 108, `seite`
-   = `seite_pdf` für jeden Eintrag. (O5 A: Neu-Einlesen ist der Weg; dauert einen LLM-Lauf.)
+4. **Grundspiel (eigene zweite Kopie, nicht gemessen):** über den Buch-Weg mit `versatz: 0`
+   einlesen; Zahl der Einheiten 108, `seite` = `seite_pdf` für jeden Eintrag, `rag.py index`
+   läuft ohne Fehler. (O5 A: Neu-Einlesen ist der Weg; dauert einen LLM-Lauf.)
 5. **Index:** `DATA_DIR=<kopie>/data INDEX_PATH=<kopie>/data/index.sqlite python rag.py index
    stonesaga` → drei Buchzeilen „neu“ mit je `ergaenzung: <n> Haeppchen` (n wie live: 107, 7, 1).
    Ein zweiter Lauf meldet „aktuell“.
 6. **Messung (Abnahme aus dem Issue):** Golden 22 (`GOLDEN_DATEI=golden_set_buecher.json`), je 2
    Läufe über `messung/lauf.py <ausgabe> stonesaga` mit `DATA_DIR`/`INDEX_PATH` der Kopie,
-   Haiku-Urteil wie live. Vergleich mit dem Live-Stand je Lauf: alte Fragen 1–12 7/7, Errata
-   201–204 4/4, Erweiterungen 301–306 5/4 von 6. Erwartung: Erweiterungen in keinem Lauf unter
-   4 von 6, alte Fragen und Errata je Lauf höchstens eine Abweichung vom Live-Stand. Bei O3 A
-   zusätzlich die Zahl der flavor/meta-Häppchen nennen, die jetzt Kandidaten sind (G7); eine
-   größere Abweichung ist ein Befund für das Review, keine automatische Ablehnung.
+   Haiku-Urteil wie live. Bericht je Lauf neben dem Live-Stand (alte Fragen 1–12 7/7, Errata
+   201–204 4/4, Erweiterungen 301–306 5/4 von 6), dazu je Heft die Zahl der Einträge und der
+   ausgeschlossenen flavor/meta-Einträge neben den Live-Zahlen (36 von 38, 20 von 21). Keine
+   feste Toleranz (A18): Die Zahlen gehen in den PR-Body, die Abnahme entscheidet der Mensch.
 7. **Unverändert:** Der Altbestand-Weg auf einem anderen Spiel der Kopie (beliebiges kleines
    Heft) mit `--spiel-id <spiel> --ueberschreiben` erzeugt dieselbe Zahl Einträge und dieselben
    Seiten wie die vorhandene `knowledge.jsonl` (Texte der Route `text-roh` gleich); eine
@@ -549,7 +608,7 @@ Buchdateien werden **gelöscht** und neu erzeugt. Deklaration: Grundspiel `seite
 
 **T3**, ohne Tier-Map wie Spec 1 bis 4. `derive-tier.js` mit den berührten Pfaden
 (`auto_ingest.py`, `classify.py`, `README.md`, `test_ingest_buch.py`, `test_mutationen.py`,
-`.specify/specs/ingest-buch/spec.md`; mit O3 C/D zusätzlich `rag.py`) findet keine Map und endet
+`.specify/specs/ingest-buch/spec.md`; mit O3 B/C zusätzlich `rag.py`) findet keine Map und endet
 mit Exit 2:
 
 ```
