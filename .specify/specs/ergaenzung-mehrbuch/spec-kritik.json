@@ -118,5 +118,78 @@
       ]
     }
   ],
-  "rueckkanten": []
+  "rueckkanten": [
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-ERGMB-1",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #1",
+      "grund": "Rueckkante Runde 1 -> specify (Fassung 2): Entscheidungen E1-E3 des Menschen und Hinweise des Kritikers",
+      "aenderung": "E1 Ablage je Buch eingetragen"
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-ERGMB-2",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #2",
+      "grund": "Rueckkante Runde 1 -> specify (Fassung 2): Entscheidungen E1-E3 des Menschen und Hinweise des Kritikers",
+      "aenderung": "E2 Fassungsbindung: Feld fassung, Fall 10"
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-ERGMB-10",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #3",
+      "grund": "Rueckkante Runde 1 -> specify (Fassung 2): Entscheidungen E1-E3 des Menschen und Hinweise des Kritikers",
+      "aenderung": "E3 eine Datei je Buch, Quelle als Folge-Issue F3"
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-ERGMB-1",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #4",
+      "grund": "Rueckkante Runde 1 -> specify (Fassung 2): Entscheidungen E1-E3 des Menschen und Hinweise des Kritikers",
+      "aenderung": "O2 als Annahme A13 statt Entscheidung"
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-ERGMB-7",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #5",
+      "grund": "Rueckkante Runde 1 -> specify (Fassung 2): Entscheidungen E1-E3 des Menschen und Hinweise des Kritikers",
+      "aenderung": "Ausnahmen fuer REQ-ERGMB-4 und -16 aufgenommen"
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-ERGMB-16",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #6",
+      "grund": "Rueckkante Runde 1 -> specify (Fassung 2): Entscheidungen E1-E3 des Menschen und Hinweise des Kritikers",
+      "aenderung": "neu: liegen gebliebene knowledge.jsonl im Mehr-Buecher-Bestand, Pipe-Altbestandpruefung"
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-ERGMB-4",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #7",
+      "grund": "Rueckkante Runde 1 -> specify (Fassung 2): Entscheidungen E1-E3 des Menschen und Hinweise des Kritikers",
+      "aenderung": "Detektor (a) und Smoke Schritt 1 auf Zielpfad je Buch angeglichen"
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-ERGMB-5",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #8",
+      "grund": "Rueckkante Runde 1 -> specify (Fassung 2): Entscheidungen E1-E3 des Menschen und Hinweise des Kritikers",
+      "aenderung": "Ergaenzungszeile auch bei Status aktuell"
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-ERGMB-1",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #9",
+      "grund": "Rueckkante Runde 1 -> specify (Fassung 2): Entscheidungen E1-E3 des Menschen und Hinweise des Kritikers",
+      "aenderung": "Annahme A1 Wortlaut korrigiert (A7 war keine Entscheidung)"
+    }
+  ]
 }

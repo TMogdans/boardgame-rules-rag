@@ -3,9 +3,16 @@
 - **Spec-ID:** ergaenzung-mehrbuch
 - **Kontext-Kürzel:** ERGMB
 - **Tier:** T3 (vorläufig, siehe Abschnitt „Tier“)
-- **Status:** Fassung 1 (2026-12-22), Entwurf der Station `specify`, nicht abgenommen. Vier offene
-  Produktentscheidungen (Abschnitt „Offene Entscheidungen“); die REQs sind in der jeweils engsten
-  Lesart geschrieben und dort markiert, wo eine andere Wahl sie ändert.
+- **Status:** Fassung 2 (2026-12-22), nicht abgenommen.
+  - Fassung 2 trägt Tobias' Entscheidungen E1 bis E3 ein (Abschnitt „Entscheidungen des
+    Menschen“). Bedeutungsänderung nur durch E2: Ein gesetztes Feld `fassung` bindet einen Eintrag
+    an die Fassung seines Buchs (REQ-ERGMB-1, -2 Fall 10, -5). O2 (Seitenbezug) ist jetzt Annahme
+    A13, keine Entscheidung. Dazu die Hinweise des Spec-Kritikers aus Runde 1: Ausnahmen in
+    REQ-ERGMB-7, liegen gebliebene `knowledge.jsonl` im Mehr-Bücher-Bestand (neu REQ-ERGMB-16),
+    Indexzeile bei Status „aktuell“ (REQ-ERGMB-5), gleiche Erwartung in Smoke Schritt 1 und
+    REQ-ERGMB-4 (a), Wortlaut von A1. Neuer Live-Stand: Stonesaga ist ein deutscher Altbestand mit
+    deutscher Ergänzung (A14, Smoke).
+  - Fassung 1: Entwurf der Station `specify` mit vier offenen Produktentscheidungen.
 - **Grundlage:**
   - Auftrag von Tobias: Ergänzungsdatei auch im Mehr-Bücher-Bestand, „richtig“ und nicht als
     Sonderfall, weil Spiele mit Erweiterungen und eigenen Regelheften immer wieder vorkommen.
@@ -67,21 +74,25 @@ REQ-MB-17).
 
 ### A. Ablage, Prüfung, Übergang
 
-- **REQ-ERGMB-1** — *Contract, Ablage und Dateiformat* (hängt an O1, O2, O4)
+- **REQ-ERGMB-1** — *Contract, Ablage und Dateiformat* (E1, E2, E3, A13)
   Ein Buch eines Mehr-Bücher-Bestands kann neben seiner Buchdatei eine Datei
   `data/<spiel_id>/buecher/<buch_id>/ergaenzung.jsonl` haben. Jeder Eintrag hat die Pflichtfelder
   `id` (ganze Zahl), `spiel_id` (gleich dem Bestandsverzeichnis), `buch_id` (gleich dem
   Buchverzeichnis), `seite` (ganze Zahl ≥ 1, die **gedruckte Seite dieses Buchs**, also dieselbe
   Zählung wie die Fundstellen seiner Buch-Häppchen nach REQ-MB-22) und `text` (Zeichenkette mit
   mindestens einem Nicht-Leerraum-Zeichen). Optional sind `typ` (aus `rag.CHUNK_TYPEN`, ohne
-  Wirkung auf die Auswahl, REQ-MB-30) und `abschnittspfad` (Liste nicht leerer Zeichenketten).
-  Weitere Felder (z. B. `quelle`, `fassung`, `route`, `spiel`) sind erlaubt und ohne Wirkung.
+  Wirkung auf die Auswahl, REQ-MB-30), `abschnittspfad` (Liste nicht leerer Zeichenketten) und
+  `fassung` (Entscheidung E2): Ist `fassung` gesetzt, muss der Wert exakt der in `spiel.json`
+  deklarierten `fassung` des Buchs gleichen (REQ-ERGMB-2 Fall 10); ein Eintrag ohne das Feld
+  erbt die Fassung des Buchs. Weitere Felder (z. B. `quelle`, `route`, `spiel`) sind erlaubt und
+  ohne Wirkung (Entscheidung E3).
   Fehlt die Datei, ist das kein Fehler und ändert nichts (REQ-ERGMB-7). Jedes Buch hat höchstens
   eine Ergänzungsdatei; Einträge aus mehreren Quellen (etwa Verlags-FAQ und Original-Errata)
   stehen in derselben Datei.
   *Detektor:* synthetischer Bestand `testwelt` mit zwei Büchern `alpha-buch` (Fassung `alpha`)
   und `beta-buch` (Fassung `beta`); nur `beta-buch` hat eine Ergänzung aus zwei gültigen
-  Einträgen, einer mit `quelle`, `fassung` und `abschnittspfad`, einer ohne `typ` und ohne Pfad →
+  Einträgen, einer mit `quelle`, `fassung: "beta"` und `abschnittspfad`, einer ohne `typ`, ohne
+  `fassung` und ohne Pfad →
   `rag.py index` meldet „neu“; beide Einträge sind als Häppchen mit `buch_id == "beta-buch"` im
   Index, keines unter `alpha-buch`.
 
@@ -94,7 +105,10 @@ REQ-MB-17).
   Zeichenkette oder nur Leerraum; `id` fehlt, keine ganze Zahl oder doppelt **innerhalb dieser
   Datei**; `typ` gesetzt, aber unbekannt; Datei ohne einen einzigen Eintrag), dazu
   8. `buch_id` fehlt oder weicht vom Buchverzeichnis ab;
-  9. `abschnittspfad` ist gesetzt, aber keine Liste nicht leerer Zeichenketten.
+  9. `abschnittspfad` ist gesetzt, aber keine Liste nicht leerer Zeichenketten;
+  10. `fassung` ist gesetzt und ungleich der deklarierten `fassung` des Buchs (exakter Vergleich;
+      ein Wert, der keine Zeichenkette ist, gilt als ungleich). Die Meldung nennt zusätzlich beide
+      Fassungen, die des Eintrags und die des Buchs (Entscheidung E2).
 
   Wie bei einem kaputten Buch (REQ-MB-10) bleibt der alte Index-Stand des Bestands stehen, auch
   der der übrigen Bücher; ein Lauf über `--alle` indexiert die übrigen Bestände weiter und endet
@@ -105,7 +119,13 @@ REQ-MB-17).
   `emb`, `buch_id`) und `buch_staende` vor und nach dem Lauf gleich; ein zweiter, gültiger
   Bestand im selben `--alle`-Lauf steht danach auf „neu“. Gegenprobe: dieselbe `id` in den
   Ergänzungen zweier Bücher → kein Fehler.
-  *Mutationsprobe:* Prüfung 8 und Prüfung 9 je einzeln entfernt → ihr Fehlerfall-Test wird rot;
+  Fall 10 mit Wirkung und Gegenfall: Buch `beta-buch` (Fassung `beta`) mit Eintrag
+  `fassung: "alpha"` → `KonfigFehler`, Meldung enthält Pfad, Zeile, `id`, „alpha“ und „beta“,
+  Index-Zeilen unverändert; derselbe Eintrag mit `fassung: "beta"` und ein Eintrag ohne `fassung`
+  → „neu“, beide Häppchen tragen Fassung `beta`. Buchersatz: Deklaration von `beta-buch` auf
+  Fassung `delta` umgestellt, Ergänzung mit `fassung: "beta"` unverändert → `KonfigFehler`
+  (Fall 10), Einträge ohne `fassung` gehen mit und tragen `delta`.
+  *Mutationsprobe:* Prüfung 8, 9 und 10 je einzeln entfernt → ihr Fehlerfall-Test wird rot;
   die sieben übernommenen Prüfungen werden für die Buch-Ergänzung mit derselben Funktion wie in
   Spec 3 geprüft (eine Mutation an der gemeinsamen Prüfung macht Tests beider Specs rot).
 
@@ -135,9 +155,9 @@ REQ-MB-17).
   Grenze G11 aus Spec 3).
   *Detektor:* (a) synthetischer Altbestand mit Bestands-Ergänzung, indexiert; danach `spiel.json`
   auf zwei Bücher umgestellt und die Buchdateien angelegt, Bestands-Ergänzung liegen gelassen →
-  `index` bricht ab, Meldung enthält den Pfad der Datei, beide `buch_id`s, „buecher/“ und
-  „buch_id“, und erfüllt das Muster des bestehenden Tests zu REQ-ERG-3
-  (`nur … Altbestände`); Index-Zeilen unverändert. (b) Einträge verschoben, aber ohne `buch_id`
+  `index` bricht ab, Meldung enthält den Pfad der Datei, je deklariertem Buch den Zielpfad
+  `buecher/<buch_id>/ergaenzung.jsonl` (also beide Zielpfade), das Wort „buch_id“, und erfüllt das
+  Muster des bestehenden Tests zu REQ-ERG-3 (`nur … Altbestände`); Index-Zeilen unverändert. (b) Einträge verschoben, aber ohne `buch_id`
   → `KonfigFehler` Fall 8 mit Zeile 1. (c) mit `buch_id` → „neu“, Ergänzungs-Häppchen unter dem
   gewählten Buch. (d) Pipe (Attrappen wie `test_pipe_index.py`): Mehr-Bücher-Bestand indexiert,
   danach Bestands-Ergänzung abgelegt → Antwort enthält „veraltet“ und den Index-Befehl, das LLM
@@ -145,7 +165,7 @@ REQ-MB-17).
 
 ### B. Indexierung
 
-- **REQ-ERGMB-5** — *When, Aufnahme in den Index* (hängt an O3)
+- **REQ-ERGMB-5** — *When, Aufnahme in den Index* (E1, E2)
   Wenn ein Mehr-Bücher-Bestand mit gültigen Buch-Ergänzungen indexiert wird (`rag.py index` und
   jeder Weg über `aktualisiere_index`: `ask --spiel`, `eval`, `vergleiche`, `messung`), dann gilt
   je Buch mit Ergänzung:
@@ -163,8 +183,10 @@ REQ-MB-17).
     wie für ein Buch-Häppchen plus das Feld `herkunft` mit Wert `"ergaenzung"`, aus der Zeile des
     Index. Buch-Häppchen haben kein neues Feld.
   - Die Ausgabe von `rag.py index` nennt unter der Zeile eines Buchs mit Ergänzung eine weitere
-    Zeile `      ergaenzung: <n> Haeppchen`; die Zahl in der Buchzeile zählt Buch- und
-    Ergänzungs-Häppchen zusammen. Ohne Ergänzung ist die Ausgabe unverändert.
+    Zeile `      ergaenzung: <n> Haeppchen`, bei jedem Status des Buchs („neu“, „aktualisiert“,
+    „aktuell“, auch wenn der ganze Bestand „aktuell“ ist; wie Spec 3 G14). `<n>` ist die Zahl der
+    Ergänzungs-Häppchen dieses Buchs im Index nach dem Lauf. Die Zahl in der Buchzeile zählt Buch-
+    und Ergänzungs-Häppchen zusammen. Ohne Ergänzung ist die Ausgabe unverändert.
   *Detektor:* (a) Bestand mit Buch-Ergänzung gegen sein Anhänge-Gegenstück: `lade_spiel` liefert
   dieselbe Folge von (`buch_id`, `fassung`, `seite`, `seiten`, `abschnittspfad`, `inhaltsart`,
   `text`) und bitgleiche Vektoren (deterministische Embedding-Attrappe); die Ergänzungs-Häppchen
@@ -173,7 +195,8 @@ REQ-MB-17).
   ergibt ein Eintrag mit 250 Zeichen 1 Häppchen, einer mit 251 Zeichen 2, beide mit seiner Seite.
   (d) Präfix-Zuweisung `["Errata"]` → `welt` bei Standard `regel`: Eintrag mit Pfad
   `["Errata", "X"]` trägt `welt`, Eintrag ohne Pfad `regel`. (e) Index-Ausgabe nennt die Zahl
-  der Ergänzungs-Häppchen je Buch.
+  der Ergänzungs-Häppchen je Buch, im ersten Lauf („neu“) und im zweiten Lauf ohne Änderung
+  (Bestand „aktuell“) mit derselben Zahl.
 
 - **REQ-ERGMB-6** — *Contract, Fingerprint und inkrementelles Einbetten*
   Der Stand eines Buchs (`buch_staende.fingerprint`) hängt von Buchdatei **und** Buch-Ergänzung
@@ -204,7 +227,13 @@ REQ-MB-17).
   Wenn ein Bestand ein Altbestand ist (mit oder ohne Bestands-Ergänzung) oder ein
   Mehr-Bücher-Bestand ohne Buch-Ergänzung, dann sind Index-Inhalt, Fingerprints, Retrieval,
   Quellenköpfe, Pipe-Fußzeile, `ask`-Ausgabe, Entscheidungstexte, Judge und Eval-/Messausgaben
-  **gleich zum Stand main `e1c0672`**. `regression_referenz.json`, `pipe_referenz.json`,
+  **gleich zum Stand main `e1c0672`**. Ausgenommen sind genau die Fälle, die diese Spec
+  absichtlich ändert: (i) die Meldung von `rag.py index` bei einer Bestands-Ergänzung in einem
+  Mehr-Bücher-Bestand (REQ-ERGMB-4, Abbruch bleibt, Text wird länger); (ii) die Pipe-Antwort für
+  einen Mehr-Bücher-Bestand mit Bestands-Ergänzung („veraltet“ statt Antwort aus dem Index,
+  REQ-ERGMB-4); (iii) die Pipe-Antwort für einen Mehr-Bücher-Bestand mit liegen gebliebener
+  `data/<spiel_id>/knowledge.jsonl` (normale Antwort statt dauerhaft „veraltet“, REQ-ERGMB-16).
+  `regression_referenz.json`, `pipe_referenz.json`,
   `pipe_verlauf_referenz.json` und alle bestehenden Tests einschließlich `test_mutationen.py`,
   `test_ergaenzung.py`, `test_mehrbuch.py` und `messung/` bleiben ohne Änderung ihrer Sollwerte
   grün. Erlaubt ist nur, Fundstellen nachzuziehen, die diese Spec im Quelltext verschiebt, ohne
@@ -235,7 +264,7 @@ REQ-MB-17).
 
 ### C. Retrieval, Antwort und Fundstelle
 
-- **REQ-ERGMB-9** — *Contract, Gleichbehandlung, Filter und Fassungsregel* (hängt an O3)
+- **REQ-ERGMB-9** — *Contract, Gleichbehandlung, Filter und Fassungsregel* (E2)
   Ergänzungs-Häppchen eines Mehr-Bücher-Bestands sind Kandidaten wie Buch-Häppchen, in
   Vektorsuche, BM25 (`HYBRID=1`) und Reranker-Kandidatenfeld (`RERANK=1`), ohne Bonus, Malus oder
   eigenen Filter. Filter nach REQ-MB-4 (`buch_id`, `fassung`, `sprache`, `inhaltsart`) und die
@@ -292,6 +321,23 @@ REQ-MB-17).
   *Detektor:* wie der bestehende Schnittstellen-Test (`clone_mit` mit der alten Nummer) →
   Fehlermeldung mit Versionsangabe, kein LLM-Aufruf.
 
+- **REQ-ERGMB-16** — *If/Then, liegen gebliebene Wissensbasis im Mehr-Bücher-Bestand*
+  Wenn ein Bestand in `spiel.json` Bücher deklariert und in seinem Verzeichnis noch die
+  `knowledge.jsonl` des früheren Altbestands liegt, dann prüft die Pipe die Aktualität nur über
+  `rag.bestand_fingerprint` (Deklaration, Buchdateien, Buch-Ergänzungen) und nicht über den
+  Fingerprint des Altbestands; die liegen gebliebene Datei bleibt ohne Wirkung, wie in
+  `rag.py index` (der Mehr-Bücher-Weg liest sie nicht). Nach `rag.py index` antwortet die Pipe also
+  normal. Anlass: Heute (`openwebui_pipe.py:397`) prüft die Pipe zusätzlich den
+  Altbestand-Fingerprint, sobald diese Datei existiert, und meldet nach dem Übergang dauerhaft
+  „veraltet“, ohne dass `index` es beheben kann. Die Bestands-Ergänzung bleibt dagegen ein Fehler
+  (REQ-ERGMB-4), weil ihr Inhalt sonst still verloren ginge; die alte Wissensbasis ist durch die
+  Buchdateien ersetzt.
+  *Detektor:* (Attrappen wie `test_pipe_index.py`) Altbestand indexiert, dann auf zwei Bücher
+  umgestellt, `knowledge.jsonl` liegen gelassen, `index` gelaufen → Pipe antwortet normal, LLM
+  gerufen, Fußzeile mit Buch-Fundstellen; danach eine Buchdatei geändert → „veraltet“. Gegenprobe
+  Altbestand: `knowledge.jsonl` nach `index` geändert → „veraltet“ wie heute.
+  *Mutationsprobe:* Altbestand-Prüfung im Mehr-Bücher-Zweig wieder eingeschaltet → Test rot.
+
 ### D. Messung
 
 - **REQ-ERGMB-13** — *Contract, Herkunft im Messprotokoll*
@@ -331,75 +377,33 @@ REQ-MB-17).
   nicht als Fang.
   *Detektor:* Messskript wie bei REQ-MB-19, Ergebnis mit typisch und allen 5 Maxima je Seite.
 
-## Offene Entscheidungen
+## Entscheidungen des Menschen
 
-Für den Spec-Kritiker zur Vorlage beim Menschen. Die REQs folgen jeweils der als „Fassung der
-Spec“ markierten Option; wählt Tobias anders, ändern sich die genannten REQs.
+Tobias, 2026-12-22, im Chat. Die Frage des Koordinators lautete: „Nimmst du 1A, 2B und 3A?“ (1 =
+O1 Ablage, 2 = O3 Fassung, 3 = O4 Quellen aus Fassung 1). Die Antwort war „ja, mach das so und die
+drei Vorschläge“.
 
-- **O1 Ablage: je Buch oder je Bestand mit `buch_id`?** (REQ-ERGMB-1, -3, -4, -6, -11)
-  - **A (Fassung der Spec):** je Buch, `buecher/<buch_id>/ergaenzung.jsonl`. Folge für Nutzer:
-    Seite, Fassung und Buch einer Ergänzung ergeben sich aus dem Ort; Ersetzen oder Ändern eines
-    Buchs bettet nur dieses Buch ein (Mechanik von Spec 1 trägt). Wer eine Quelle pflegt, die
-    mehrere Bücher betrifft (z. B. die DE-FAQ zu Grundspiel und Treue Gefährten), verteilt ihre
-    Einträge auf mehrere Dateien. Ein Eintrag, der zwei Bücher betrifft, muss einem Buch
-    zugeordnet werden (Grenze G4). Übergang: Bestands-Ergänzung verschieben und `buch_id`
-    ergänzen.
-  - **B:** je Bestand, `data/<spiel_id>/ergaenzung.jsonl` mit Pflichtfeld `buch_id` je Eintrag.
-    Folge: eine Datei je Spiel wie heute, der Übergang braucht nur `buch_id` in jedem Eintrag;
-    REQ-ERG-3 entfällt (Spec 3 ändert sich). Eine Änderung an einem Eintrag ändert den
-    Bestandsstand; ob nur das betroffene Buch neu eingebettet wird, muss eigens geregelt werden.
-  - **C:** beide Orte zulassen. Folge: zwei Pflegewege, doppelte Prüf- und Veraltet-Logik,
-    Mehrdeutigkeit bei gleichen Einträgen an beiden Orten.
-  - **Empfehlung A:** Seite und Fassung sind buchlokale Größen, und Spec 1 hat Fingerprint,
-    Ersetzen und Einbetten bereits je Buch. Spec 3 hat den Ort in G3 schon benannt.
+- **E1 Ablage (O1):** **A**, je Buch `data/<spiel_id>/buecher/<buch_id>/ergaenzung.jsonl`. Buch,
+  Fassung und Seitenzählung ergeben sich aus dem Ort; ändert sich die Ergänzung, wird nur dieses
+  Buch neu eingebettet. Eine Quelle, die mehrere Bücher betrifft, wird auf mehrere Dateien verteilt
+  (G4). REQ-ERG-3 bleibt (REQ-ERGMB-1, -3, -4, -6, -11).
+- **E2 Fassung (O3):** **B**, optionales Feld `fassung` je Eintrag. Weicht es von der
+  deklarierten Fassung des Buchs ab, bricht `index` mit `KonfigFehler` ab (Datei, Zeile, `id`,
+  beide Fassungen). Einträge ohne das Feld erben die Fassung des Buchs (REQ-ERGMB-1, -2 Fall 10,
+  -5; Grenze G1 gilt nur noch für Einträge ohne `fassung`).
+- **E3 Quellen (O4):** **A**, eine Datei je Buch; die Quelle steht nur im Text oder im
+  wirkungslosen Feld `quelle`. Die Anzeige der Quelle in Fußzeile und `ask` ist Folge-Issue F3
+  (REQ-ERGMB-1, -10).
 
-- **O2 Seitenbezug von `seite`** (REQ-ERGMB-1, -5, -13)
-  - **A (Fassung der Spec):** gedruckte Seite des Buchs, dieselbe Zählung wie seine Fundstellen
-    (REQ-MB-22) und wie Golden-Set-Erwartungen (REQ-MB-7). Folge: Errata, die „Anleitung S. 4“
-    sagen, werden so übernommen; die Fundstelle lautet wie bei einem Heftzitat. Bei einem Buch,
-    dessen Häppchen falsche gedruckte Seiten tragen (Doppelseiten-PDF, siehe G2), passen
-    Ergänzung und Buch nicht zusammen.
-  - **B:** physische PDF-Seite (`seite_pdf`), daraus die gedruckte Seite über die
-    Seitendeklaration des Buchs. Folge: Der Betreiber muss Errata-Seiten in PDF-Seiten umrechnen;
-    die Umrechnung kennt nur `einlesen.py`, `rag.py index` müsste die Deklaration auswerten.
-  - **C:** beide Felder, gedruckte Seite Pflicht, PDF-Seite optional zur Anzeige.
-  - **Empfehlung A:** Errata und Verlags-FAQ zitieren gedruckte Seiten, und Spec 1 macht die
-    gedruckte Seite zur Fundstelle.
-
-- **O3 Fassung: erbt die Ergänzung die Fassung ihres Buchs, oder bindet sie sich an eine?**
-  (REQ-ERGMB-1, -5, -9)
-  - **A (Fassung der Spec, engste Lesart):** Die Ergänzung erbt Fassung, Sprache und
-    Fassungsregel ihres Buchs; ein Feld `fassung` im Eintrag ist ohne Wirkung. Folge: Wird ein Buch
-    durch eine neue Fassung ersetzt (REQ-MB-8, etwa EN v1.1 → v1.2 oder ein korrigierter
-    Nachdruck), bleibt die alte Ergänzung still am Buch und wird als gültige Korrektur der neuen
-    Fassung zitiert, obwohl sie für den alten Druck geschrieben war (Grenze G1).
-  - **B:** optionales Feld `fassung` je Eintrag; ist es gesetzt und weicht es von der
-    deklarierten Fassung des Buchs ab, bricht `index` mit `KonfigFehler` ab. Folge: Nach dem
-    Ersetzen eines Buchs meldet `index` laut, welche Einträge für den alten Druck gelten; der
-    Betreiber entscheidet je Eintrag. Ohne das Feld wie A.
-  - **C:** wie B, aber Pflicht. Folge: jeder Eintrag braucht die Fassung, auch reines
-    Diagrammwissen ohne Druckbezug.
-  - **Empfehlung B:** Der Nachtrag des Koordinators belegt, dass Errata an einen bestimmten Druck
-    gebunden sind (DE-Druck und EN-v1.1 haben verschiedene Errata-Stände). B kostet eine
-    Prüfregel und macht den stillen Fall laut, ohne Diagrammwissen zu belasten.
-
-- **O4 Mehrere Quellen für dasselbe Buch** (REQ-ERGMB-1, -10)
-  - **A (Fassung der Spec):** eine Datei je Buch; die Quelle (z. B. Verlags-FAQ, Original-Errata)
-    steht nur im Text des Eintrags und optional im wirkungslosen Feld `quelle`. Folge: Die
-    Fußzeile zeigt „Ergänzung“, nicht welche Quelle; der Nutzer sieht die Quelle nur, wenn der
-    Text sie nennt (so sind die heutigen Stonesaga-Einträge geschrieben).
-  - **B:** mehrere Dateien je Buch nach Muster `ergaenzung*.jsonl`, je Quelle eine. Folge:
-    getrennte Pflege je Quelle; Reihenfolge der Dateien, Fingerprint und Veraltet-Prüfung über
-    eine Dateimenge sind zu regeln.
-  - **C:** wie A, aber `quelle` wird in Fußzeile und `ask` angezeigt (`… Ergänzung: <quelle>`).
-    Folge: sichtbare Herkunft je Quelle; Wortlaut der Fußzeile weicht von Spec 3 ab.
-  - **Empfehlung A:** kleinster Schritt; die Texte weisen sich heute schon selbst aus, und C lässt
-    sich ohne Datenänderung nachrüsten (Folge-Issue F3).
+O2 (Seitenbezug) wurde nicht vorgelegt: Der Spec-Kritiker hat ihn aus der Grundlage beantwortet
+(Annahme A13).
 
 ## Annahmen
 
-- **A1 Pflichtfeld `buch_id`:** Wie `spiel_id` in Spec 3 (A7, dort bestätigt) und wie jede
-  Buchdatei (`_aktualisiere_buecher` verlangt `buch_id` je Eintrag). Grund: DE- und EN-Grundspiel
+- **A1 Pflichtfeld `buch_id`:** Nach dem Muster von `spiel_id` in Spec 3 (Annahme A7 der
+  Station; der Kritiker hatte sie dort als Hinweis `nicht_verlangt` genannt, eine Entscheidung des
+  Menschen dazu gibt es nicht) und wie jede Buchdatei (`_aktualisiere_buecher` verlangt `buch_id`
+  je Eintrag). Grund: DE- und EN-Grundspiel
   sind seitengleich, eine in das falsche Buchverzeichnis kopierte Datei wäre sonst nicht zu
   erkennen. Folge für den Übergang: Jeder verschobene Eintrag braucht `buch_id`.
 - **A2 Keine automatische Zuordnung beim Übergang (REQ-ERGMB-4):** Auch bei genau einem
@@ -434,6 +438,17 @@ Spec“ markierten Option; wählt Tobias anders, ändern sich die genannten REQs
   aktualisieren (wie Spec 3 A12).
 - **A12 Doppelseiten:** Diese Spec ändert das Einlesen nicht. Dass die Erweiterungs-PDFs
   Doppelseiten sind, betrifft die Buchdateien, nicht die Ergänzung (G2, Folge-Issue F1).
+- **A13 Seitenbezug (O2 aus Fassung 1):** `seite` ist die gedruckte Seite des Buchs. Das folgt
+  aus der Grundlage: Spec 3 legt `seite` auf die Zählung der Wissensbasis des Bestands fest
+  (REQ-ERG-1, A5), und im Mehr-Bücher-Bestand ist das nach REQ-MB-22 die gedruckte Seite, die auch
+  Fundstelle und Golden-Set-Erwartung ist (REQ-MB-7).
+- **A14 Live-Stand als Ausgangspunkt:** Stonesaga ist seit 2026-12-22 ein **deutscher**
+  Altbestand (DE-Heft, `auto_ingest.py --sprache de`, 306 Chunks) mit deutscher
+  Bestands-Ergänzung aus 40 Einträgen (6 Einträge der DE-Verlags-FAQ, 32 EN-FAQ, 2 übertragene
+  EN-Errata) und einem Golden Set in Begriffen der DE-Ausgabe (privates Daten-Repo
+  `errata-v1/de/README.md`). Ein Übergang in den Mehr-Bücher-Bestand startet von diesem Stand.
+  Die Häppchenzahl der Ergänzung nennt die Spec nicht als feste Zahl; maßgeblich ist die Zeile
+  `ergaenzung: <n> Haeppchen`, die der Altbestand vor dem Übergang ausgibt.
 
 ## Abgrenzung (nicht in dieser Spec)
 
@@ -449,23 +464,23 @@ Spec“ markierten Option; wählt Tobias anders, ändern sich die genannten REQs
 
 ## Bekannte Grenzen
 
-- **G1** (bei O3 = A) Eine Ergänzung bleibt nach dem Ersetzen ihres Buchs durch eine andere
-  Fassung still am Buch und gilt für den neuen Druck. Nach jedem Ersetzen eines Buchs ist seine
-  Ergänzung von Hand zu prüfen (wie Spec 3 G6).
+- **G1** Ein Eintrag **ohne** Feld `fassung` bleibt nach dem Ersetzen seines Buchs durch eine
+  andere Fassung still am Buch und gilt für den neuen Druck (E2: nur gesetzte Fassungen werden
+  geprüft). Wer Errata einem Druck zuordnen will, setzt `fassung`.
 - **G2** Doppelseiten-PDFs: Bei den Erweiterungsheften trägt eine PDF-Seite zwei gedruckte Seiten.
   `seitenzahlen: labels` liefert ohne eigene Labels die physische Nummer (pypdf), ein Versatz
   bildet zwei Seiten je Blatt nicht ab. Die Buch-Häppchen solcher Hefte tragen dann falsche
-  gedruckte Seiten, die Ergänzung (O2 = A) die richtige. Golden-Erwartungen und Fundstellen
+  gedruckte Seiten, die Ergänzung (A13) die richtige. Golden-Erwartungen und Fundstellen
   passen dort nicht zusammen, bis F1 gelöst ist.
 - **G3** Eine Seitenzahl, die es im Buch nicht gibt, wird nicht erkannt (A4).
-- **G4** (bei O1 = A) Ein Eintrag, der mehrere Bücher betrifft (etwa eine FAQ zu Grundspiel und
+- **G4** (E1) Ein Eintrag, der mehrere Bücher betrifft (etwa eine FAQ zu Grundspiel und
   Erweiterung), steht in genau einem Buch und erbt dessen Fassungsregel und Filter. Wird dieses
   Buch per Filter oder Fassungsregel ausgeschlossen, fehlt der Eintrag auch für das andere Buch.
 - **G5** Übergang Stonesaga: Im Mehr-Bücher-Bestand wirkt `DROP_TYPES` nicht (REQ-MB-30).
   Häppchen, die der Altbestand heute als `flavor`/`meta` ausfiltert, werden Kandidaten, wenn die
   heutige Wissensbasis als Buch übernommen wird. Die Fundstellen ändern ihre Form von `S. n` zu
   `Titel (Fassung), S. n`, und das bestehende Golden Set (Seiten ohne Buch) bricht nach REQ-MB-7
-  mit `KonfigFehler` ab, bis seine Erwartungen `buch_id` tragen. Alte und neue Messungen sind
+  mit `KonfigFehler` ab, bis seine Erwartungen `buch_id` tragen (seit A14 das deutsche Golden Set). Alte und neue Messungen sind
   deshalb nicht 1:1 vergleichbar.
 - **G6** `rag.py vergleiche` (alter Einzeldatei-Weg gegen Index) kennt keine Bücher und keine
   Ergänzung; bei Fragen mit Ergänzungs-Treffer meldet es „ABWEICHEND“ (wie Spec 3 G8).
@@ -478,7 +493,8 @@ Spec“ markierten Option; wählt Tobias anders, ändern sich die genannten REQs
 - **F1** Doppelseiten-PDFs beim Einlesen: gedruckte Seiten je Halbseite (Erweiterungshefte).
 - **F2** Werkzeug zum Übergang eines Altbestands in einen Mehr-Bücher-Bestand (Wissensbasis als
   Buch übernehmen, ohne die Datei umzuschreiben; Golden Set auf `buch_id` umstellen).
-- **F3** Quelle einer Ergänzung sichtbar machen (O4 C), falls Tobias A wählt.
+- **F3** Quelle einer Ergänzung in Fußzeile und `ask` sichtbar machen (Option C zu O4; E3 hat
+  A gewählt).
 - **F4** Plausibilitätsprüfung `seite` gegen den Seitenbereich des Buchs, falls G3 in der Praxis
   auftritt.
 
@@ -491,14 +507,15 @@ Spec“ markierten Option; wählt Tobias anders, ändern sich die genannten REQs
   `wissens_dateien`, `_lade_buecher` (Feld `herkunft`), `cmd_ask` (Kennzeichnung),
   `SCHNITTSTELLE`
 - `openwebui_pipe.py`: `fundstellen_spiel` (Kennzeichnung im Mehr-Bücher-Zweig), `_lade_spiel`
-  (Veraltet-Prüfung, Cache-Schlüssel, Bestands-Ergänzung im Mehr-Bücher-Bestand),
+  (Veraltet-Prüfung, Cache-Schlüssel, Bestands-Ergänzung und liegen gebliebene `knowledge.jsonl`
+  im Mehr-Bücher-Bestand),
   `_buchdateien`, `_suche_spiel`, `MIN_SCHNITTSTELLE`, `_RAG_INDEX_WEG`
 - `messung/lauf.py`: `herkunft` für Mehr-Bücher-Treffer (voraussichtlich nur über das Feld aus
   `_lade_buecher`)
 - `test_ergaenzung_mehrbuch.py`: neue Wirkungstests (Temp-Verzeichnisse, Attrappen)
 - `test_pipe_index.py`: Pipe-Fälle (Fußzeile, Veraltet, Schnittstelle), nur Ergänzungen und
   nachgezogene Fundstellen
-- `test_mutationen.py`: neue Mutationen zu REQ-ERGMB-2, -4, -6, -10, -11; nachgezogene
+- `test_mutationen.py`: neue Mutationen zu REQ-ERGMB-2, -4, -6, -10, -11, -16; nachgezogene
   Suchmuster (REQ-ERGMB-7)
 - `test_ergaenzung.py`: nur nachgezogene Fundstellen, falls nötig, keine geänderten Sollwerte
 - `README.md`: Buch-Ergänzung, Übergang vom Altbestand, Deploy-Reihenfolge
@@ -519,7 +536,7 @@ Kein Pfad trifft die Sicherheits-Globs (`**/auth/**`, `**/security/**`, `**/paym
 - Nutzer im Chat von Open WebUI und Home Assistant (`regelfrage`): `Pipe.pipe`
   (`openwebui_pipe.py:456`) → `_antworte_index` (`:541`) → `_suche_spiel` (`:425`, Fundstelle je
   Treffer `:434`) → `_lade_spiel` (`:364`, Veraltet-Prüfung Mehr-Bücher-Zweig `:389–395`,
-  `_buchdateien` `:416`) → `rag.lade_spiel` (`rag.py:1571`) → `_lade_buecher` (`rag.py:1620`);
+  Altbestand-Zweig `:397–405`, `_buchdateien` `:416`) → `rag.lade_spiel` (`rag.py:1571`) → `_lade_buecher` (`rag.py:1620`);
   Fußzeile `fundstellen_spiel` (`openwebui_pipe.py:106`, Mehr-Bücher-Zweig `:112–114`, ausgegeben
   bei `:572`).
 - Mess- und Eval-Läufe: `messung/lauf.py` `fuehre_aus` (`:106`), Protokollzeile `:149–157`
@@ -531,30 +548,38 @@ nie im Live-Clone, nie mit Symlinks auf Live-Daten, `messung/lauf.py` nicht mit 
 echte Daten, Issue #5). Konfiguration wie live: `CHUNK_SIZE=400 CHUNK_OVERLAP=150
 DROP_TYPES=flavor,meta LLM_MODEL=gemma3:12b-it-qat`. Die Kopie von `stonesaga` wird von Hand (ein
 Skript im Scratchpad, nicht im Repo) zu einem Mehr-Bücher-Bestand mit einem Buch
-`grundspiel-en` (Fassung `v1.1`, Sprache `en`) umgebaut: die heutige `knowledge.jsonl` mit
-`buch_id` je Eintrag als Buchdatei (A8).
+`grundspiel-de` (Fassung `de-1`, Sprache `de`; beide Werte frei gewählt) umgebaut: die heutige
+deutsche `knowledge.jsonl` (A14) mit `buch_id` je Eintrag als Buchdatei (A8); die alte
+`data/stonesaga/knowledge.jsonl` bleibt liegen (REQ-ERGMB-16). **Vorher** auf der Kopie
+`rag.py index stonesaga` als Altbestand laufen lassen und die Zahl aus
+`ergaenzung: <n> Haeppchen` notieren (Erwartung für Schritt 3).
 
 1. **Übergang, Datei liegen gelassen:** `spiel.json` deklariert das Buch, die
-   Bestands-Ergänzung (45 Einträge, ids 2001–2045) bleibt unter `data/stonesaga/`. `rag.py index
-   stonesaga` → `KonfigFehler`, Exit 2; die Meldung nennt die Datei, „nur … Altbestände“, das Ziel
-   `buecher/grundspiel-en/ergaenzung.jsonl` und `buch_id`. `rag.py ask --spiel stonesaga …` bricht
+   Bestands-Ergänzung (40 Einträge) bleibt unter `data/stonesaga/`. `rag.py index stonesaga` →
+   `KonfigFehler`, Exit 2; die Meldung nennt die Datei, „nur … Altbestände“, den Zielpfad
+   `buecher/grundspiel-de/ergaenzung.jsonl` (je deklariertem Buch einen; hier gibt es eines) und
+   das Wort „buch_id“, wie der Detektor von REQ-ERGMB-4 (a). `rag.py ask --spiel stonesaga …` bricht
    mit derselben Meldung ab und antwortet **nicht** aus dem alten Stand.
-2. **Verschoben ohne `buch_id`:** Datei nach `buecher/grundspiel-en/ergaenzung.jsonl` → `KonfigFehler`
-   mit Zeile 1 und id 2001 (Fall 8). Index unverändert.
-3. **Mit `buch_id`:** derselbe Aufruf meldet „neu“, die Buchzeile `grundspiel-en` und darunter
-   `ergaenzung: 113 Haeppchen` (gleiche Zahl wie im Altbestand laut `errata-v1/README.md`, weil
-   die Einträge ohne `abschnittspfad` keinen Vorsatz bekommen). Ein zweiter Aufruf meldet
-   „aktuell“ und bettet nichts ein.
-4. `rag.py ask --spiel stonesaga` mit Golden-Frage 201 aus `errata-v1/golden_set_16.json`: In
-   „Abgerufen:“ steht mindestens ein Eintrag `… (v1.1), S. <n> Ergänzung (…)`, und die Antwort
-   folgt der Korrektur (wie im Altbestand gemessen).
+2. **Verschoben ohne `buch_id`:** Datei nach `buecher/grundspiel-de/ergaenzung.jsonl` →
+   `KonfigFehler` mit Zeile 1 und deren `id` (Fall 8). Index unverändert.
+3. **Mit `buch_id`:** derselbe Aufruf meldet „neu“, die Buchzeile `grundspiel-de` und darunter
+   `ergaenzung: <n> Haeppchen` mit derselben Zahl wie vor dem Übergang (die Einträge haben keinen
+   `abschnittspfad`, also keinen Vorsatz, und werden gleich geschnitten). Ein zweiter Aufruf
+   meldet „aktuell“, bettet nichts ein und zeigt dieselbe Zeile `ergaenzung: <n> Haeppchen`.
+4. `rag.py ask --spiel stonesaga` mit Frage 201 aus dem deutschen Golden Set
+   (`golden_set_16_de.json`): In „Abgerufen:“ steht mindestens ein Eintrag
+   `… (de-1), S. <seite> Ergänzung (…)`, und die Antwort folgt der Korrektur (im Altbestand
+   gemessen 2 von 2 richtig).
+5a. **Fassungsbindung (E2):** einen Eintrag mit `"fassung": "v1.1"` versehen → `KonfigFehler` mit
+   Datei, Zeile, `id`, „v1.1“ und „de-1“, Index unverändert; mit `"fassung": "de-1"` → „neu“.
 5. **Zweites Buch:** ein synthetisches zweites Buch (beliebiger Text, kein Regelheft-Inhalt) mit
    eigener Ergänzung hinzufügen → nur dieses Buch wird eingebettet; Ändern seiner Ergänzung bettet
    wieder nur dieses Buch ein.
 6. **Gegenfälle, die geschlossen bleiben müssen:** Ergänzung mit fremder `buch_id`; Ergänzung in
    einem nicht deklarierten Buchverzeichnis; doppelte `id` in einer Datei; leere Datei: jeweils
    `KonfigFehler` mit Datei (und Zeile), Exit 2 bei `index` und `ask`, Index unverändert. Offen
-   bleiben muss: dieselbe `id` in den Ergänzungen zweier Bücher.
+   bleiben muss: dieselbe `id` in den Ergänzungen zweier Bücher, und die liegen gebliebene alte
+   `knowledge.jsonl` (kein Fehler, keine Wirkung).
 7. **Unverändert:** alle anderen Bestände der Kopie melden bei `index --alle` „aktuell“ und
    betten nichts ein; ein Mehr-Bücher-Bestand ohne Ergänzung (falls in der Kopie vorhanden)
    ebenso.
@@ -567,11 +592,13 @@ Skript im Scratchpad, nicht im Repo) zu einem Mehr-Bücher-Bestand mit einem Buc
 - Wird Stonesaga live umgestellt (eigener Schritt nach F2 und dem Einlesen der Bücher): `spiel.json`
   umstellen, ohne die Ergänzung zu verschieben → der Chat zeigt für Stonesaga „veraltet“, andere
   Spiele antworten normal. Nach dem Verschieben und `rag.py index stonesaga` nennt die Fußzeile
-  `<Titel> (<Fassung>), S. <n> Ergänzung (`. Das Golden Set braucht vorher `buch_id` je Erwartung
+  `<Titel> (<Fassung>), S. <n> Ergänzung (`, auch wenn die alte `knowledge.jsonl` noch im
+  Verzeichnis liegt (REQ-ERGMB-16). Das Golden Set braucht vorher `buch_id` je Erwartung
   (G5); ein Golden-Lauf (16 Fragen, Live-Konfiguration, gemma3:12b-it-qat, 2 Läufe, Haiku-Urteil)
   ist mit den Altbestand-Läufen nur eingeschränkt vergleichbar, weil `DROP_TYPES` entfällt und die
-  Fundstellenform wechselt. Erwartung: 201, 203, 204 weiter richtig; weicht das ab, ist es ein
-  Befund für das Review.
+  Fundstellenform wechselt. Erwartung nach `errata-v1/de/README.md` (DE-Heft + DE-Ergänzung,
+  deutsches Golden Set): 201 bis 204 weiter richtig; weicht das ab, ist es ein Befund für das
+  Review.
 
 ## Tier
 
