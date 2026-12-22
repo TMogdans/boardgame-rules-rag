@@ -1,6 +1,6 @@
 {
   "slug": "ingest-buch",
-  "stopp": "keiner",
+  "stopp": "decision",
   "runden": [
     {
       "runde": 1,
@@ -90,6 +90,34 @@
           "schwere": "hinweis",
           "req": null,
           "text": "O2 B wuerde A6 und F3 aendern; Abhaengigkeit nicht sichtbar."
+        }
+      ]
+    },
+    {
+      "runde": 3,
+      "blocker": 0,
+      "offeneEntscheidungen": 5,
+      "befunde": [
+        {
+          "nr": 1,
+          "kategorie": "widerspruch",
+          "schwere": "hinweis",
+          "req": "REQ-INGB-13",
+          "text": "classify.py stonesaga aus de-einlesen.sh bricht nach REQ-INGB-11 ab, Smoke verlangt unveraendertes Laufen; auto_ingest ohne --buch-id auf Mehr-Buecher-Bestand schreibt still wirkungslose knowledge.jsonl und aendert spiel.json."
+        },
+        {
+          "nr": 2,
+          "kategorie": "luecke",
+          "schwere": "hinweis",
+          "req": "REQ-INGB-6",
+          "text": "Mit null deklarierte Haelfte, die Text traegt, verliert ihn still ('keiner geht verloren')."
+        },
+        {
+          "nr": 3,
+          "kategorie": "luecke",
+          "schwere": "hinweis",
+          "req": "REQ-INGB-6",
+          "text": "Pflicht-Detektor prueft nur den Ausschnitt-Parameter (Form); Bildtest nur optional mit pymupdf."
         }
       ]
     }
@@ -198,6 +226,62 @@
       "befund": "runde 2 #3",
       "grund": "Abhaengigkeit von O2 unsichtbar.",
       "aenderung": "A6 und F3 nennen die Folge von O2 B/C."
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-INGB-13",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 3 #1",
+      "grund": "Widerspruch Smoke zu REQ-INGB-11/-13; ungeregelter auto_ingest-Aufruf ohne --buch-id im Mehr-Buecher-Bestand.",
+      "aenderung": "REQ-INGB-13 Ausnahme (b): auto_ingest ohne --buch-id auf Mehr-Buecher-Bestand bricht vor Docling ab, spiel.json byte-gleich (A20); Smoke: de-einlesen.sh fuer Stonesaga ueberholt, Abbruch gewollt."
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-INGB-6",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 3 #2",
+      "grund": "Stiller Textverlust bei null-Haelfte.",
+      "aenderung": "Ausnahme in REQ-INGB-6 benannt: null-Haelften werden verworfen und in der Ausgabe mit Anzahl und Textanfang genannt, kein Abbruch (A21); REQ-INGB-10 ergaenzt."
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-INGB-6",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 3 #3",
+      "grund": "Detektor pruefte Form statt Wirkung.",
+      "aenderung": "Bildtest verpflichtend: echtes Rendern mit pymupdf, nur requests.post ersetzt, PNG-Breite und Pixelfarben geprueft; fehlendes pymupdf = rot (A24, REQ-INGB-14)."
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-INGB-15",
+      "kritikerHatteEsGenannt": false,
+      "befund": "E2",
+      "grund": "Entscheidung des Menschen O2 B.",
+      "aenderung": "Neue REQ-INGB-15 (faltung umschlag-vorn|fortlaufend|einzelseiten), REQ-INGB-5/-7/-8/-10 angepasst, A6 angepasst, F3 entfaellt."
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-INGB-16",
+      "kritikerHatteEsGenannt": false,
+      "befund": "E5",
+      "grund": "Entscheidung des Menschen O6 B.",
+      "aenderung": "Neue REQ-INGB-16: Doppelseiten-Buch ohne bestaetigte Einheit bricht nach Docling vor jedem Modellaufruf ab, ausser zuordnung_beleg (A23); REQ-INGB-2 Fall 5 prueft den Beleg."
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-INGB-12",
+      "kritikerHatteEsGenannt": false,
+      "befund": "E3",
+      "grund": "Entscheidung des Menschen O3 C.",
+      "aenderung": "REQ-INGB-12 auf typ_filter je Buch umgeschrieben; neue REQ-INGB-17 (Pruefung, Fingerprint nur mit Filter, nur dieses Buch neu eingebettet, A22); REQ-INGB-11 ohne Eintragsverlust; A9 nennt pruefe_buecher, buch_fingerprint, _aktualisiere_buecher (Konflikt nur dort)."
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-INGB-2",
+      "kritikerHatteEsGenannt": false,
+      "befund": "E1/E4",
+      "grund": "Entscheidungen des Menschen O1 A, O5 A.",
+      "aenderung": "REQ-INGB-2 auf E1/E4 bezogen, 'haengt an' entfernt; F1 bleibt."
     }
   ]
 }
