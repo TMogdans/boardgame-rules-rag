@@ -393,6 +393,58 @@ Abschnittsgrenze; jeder Haeppchentext beginnt mit seinem Abschnittspfad (`K1 ›
 `retrieve(..., filter={"buch_id"|"fassung"|"sprache"|"inhaltsart": wert})` filtert vor dem
 Ranking. Golden Sets eines solchen Bestands nennen `"seiten": [{"buch_id": ..., "seite": n}]`.
 
+**Zweiter Buch-Weg: `auto_ingest.py` mit `--buch-id`** (Spec `.specify/specs/ingest-buch/spec.md`).
+Fuer Hefte, die die LLM-/Vision-Strecke brauchen (Tabellen verbalisieren, Infografiken ueber
+Vision), auch als Doppelseiten (Druckboegen). Bestand und Buchdeklaration stehen vorher von Hand
+in `spiel.json`; `auto_ingest.py` prueft nur und schreibt `spiel.json` nie (`--spiel`,
+`--sprache`, `--aliase` sind auf diesem Weg verboten, die Sprache kommt aus dem Buch).
+
+```bash
+.venv-ingest/bin/python auto_ingest.py [pdfs/heft.pdf] --spiel-id testwelt --buch-id heft [--ueberschreiben]
+.venv/bin/python classify.py testwelt heft      # taggt nur diese Buchdatei
+CHUNK_SIZE=400 python rag.py index testwelt
+```
+
+Ohne PDF gilt `pdfs/<quelle>` des Buchs. Jeder Eintrag traegt `seite` (Heftseite), `seite_pdf`
+(Seite der Quell-PDF), `route`, `text`, `spiel`, `spiel_id`, `buch_id`, auf Doppelseiten dazu
+`haelfte` (`links`/`rechts`). `seitenzahlen` ist Pflicht:
+
+- `labels` / `versatz` (+ `kontrollpunkte`): dieselbe Rechnung wie `einlesen.py`, jede PDF-Seite
+  ist eine Heftseite. Liegt dabei eine PDF-Seite im Querformat (Breite >= 1,2 x Hoehe), bricht
+  der Lauf vor Docling ab -- dann `faltung` oder `seitenfolge` deklarieren.
+- `{"quelle": "faltung", "faltung": "umschlag-vorn" | "fortlaufend" | "einzelseiten"}`: die
+  Seitenfolge wird errechnet. `umschlag-vorn` (erste PDF-Seite = Rueckseite + Titel): Seite 1 ->
+  [2N, 1], Seite k -> [2k-2, 2k-1]; `fortlaufend`: Seite k -> [2k-1, 2k]; `einzelseiten`: Seite
+  k -> [k], auch im Querformat. Die ersten beiden verlangen Querformat auf jeder Seite.
+- `{"quelle": "seitenfolge", "seitenfolge": [[8, 1], [2, 3], [4, 5], [6, 7]]}`: je PDF-Seite ein
+  Eintrag mit einer Heftseite oder zwei (linke, rechte Haelfte); `null` liest eine Haelfte nicht
+  ein (die Ausgabe zaehlt die verworfenen Elemente). Falsche Laenge, doppelte Heftseiten, zwei
+  Werte auf einer Hochformat-Seite, `kontrollpunkte` -> Abbruch vor Docling; Luecken nennt nur
+  die Ausgabe.
+
+Auf einer Doppelseite gehoert jedes Element nach dem waagerechten Mittelpunkt seiner Lage zu
+genau einer Haelfte; jede Haelfte waehlt ihre Route selbst (`FRAGMENT_THRESHOLD` je Haelfte),
+Vision bekommt nur das Bild dieser Haelfte. Die Buchdatei steht in Heftreihenfolge.
+Kopf-/Fusszeilen-Elemente, die nur aus Ziffern bestehen, gelten als gedruckte Seitenzahl: passt
+keine zur Zuordnung, bricht der Lauf nach Docling und vor jedem Modellaufruf ab (abschaltbar je
+Buch mit `"gedruckte_pruefen": false`). Ist auf einem Doppelseiten-Buch keine Heftseite so
+bestaetigt, verlangt der Lauf `"zuordnung_beleg": "<woher die Zuordnung belegt ist>"` in
+`seitenzahlen`; der Beleg steht in der Ausgabe, nicht in der Buchdatei. Die Ausgabe nennt die
+Zuordnung (bei `faltung` die errechnete Liste), je Einheit PDF-Seite, Haelfte, Heftseite,
+`bestätigt`/`ungeprüft` und Route, am Ende Einheiten, Luecken, Eintraege und den Pfad.
+
+`auto_ingest.py` ohne `--buch-id` und `classify.py` ohne `<buch_id>` brechen auf einem
+Mehr-Buecher-Bestand ab und nennen die `buch_id`s (die `data/<spiel_id>/knowledge.jsonl` daneben
+liest der Index nicht); fuer Altbestaende und den Einzeldatei-Weg bleibt alles wie bisher.
+
+**`typ_filter` je Buch:** `"typ_filter": ["flavor", "meta"]` in der Buchdeklaration laesst
+Eintraege dieser Typen beim `rag.py index` fuer dieses Buch aus (keine Kandidaten fuer Vektorsuche,
+BM25, Reranker, Pipe, Eval); die Buchdatei bleibt vollstaendig, `typ_antwort` macht die Einstufung
+nachvollziehbar. Werte aus `regel`/`flavor`/`meta`, nicht leer, ohne Doppelte; ohne ein einziges
+`typ`-Feld in der Buchdatei bricht `index` ab (erst `classify.py <spiel_id> <buch_id>`). Die
+sortierte Liste geht in den Buch-Fingerprint ein: Setzen, Aendern oder Entfernen bettet nur dieses
+Buch neu ein. Ohne `typ_filter` bleibt alles wie zuvor -- `DROP_TYPES` wirkt auf Buecher nicht.
+
 #### Ergaenzung je Buch (Errata, FAQ, Diagrammwissen)
 
 Im Mehr-Buecher-Bestand hat jedes Buch hoechstens eine eigene Ergaenzung neben seiner Buchdatei:
@@ -546,6 +598,10 @@ python auto_ingest.py pdfs/brass.pdf --spiel "Brass: Birmingham" --sprache en --
 python vision_ingest.py seite_6.png --spiel-id brass-birmingham   # Spiel existiert schon
 python classify.py brass-birmingham
 ```
+
+Fuer ein Buch eines Mehr-Buecher-Bestands: `python classify.py <spiel_id> <buch_id>` (taggt
+`data/<spiel_id>/buecher/<buch_id>/knowledge.jsonl`, alle anderen Felder bleiben); einlesen mit
+`auto_ingest.py --spiel-id <spiel_id> --buch-id <buch_id>` (siehe "Mehrere Buecher in einem Bestand").
 
 Ohne `--spiel` bleibt es beim alten Ein-Spiel-Weg (`knowledge.jsonl` neben den Skripten).
 `auto_ingest.py` und `ingest.py` verweigern dort aber das Ueberschreiben einer vorhandenen

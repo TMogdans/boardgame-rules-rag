@@ -458,7 +458,6 @@ class TestBuchWeg(BuchTest):
         self.lauf([pdf, "--spiel-id", SID, "--buch-id", B], el, groessen)
         return self.eintraege(B)
 
-    @unittest.skip("devloop: REQ-INGB-1 Buchdatei mit allen Feldern")
     def test_req_ingb_1_buchdatei_mit_allen_feldern(self):
         """[REQ-INGB-1] --spiel-id testwelt --buch-id beta-buch -> Buchdatei; jeder Eintrag mit id, seite, seite_pdf, route, text, spiel, spiel_id, buch_id; Routen wie auf dem Altbestand-Weg."""
         eintraege = self.einlesen_beta()
@@ -477,7 +476,6 @@ class TestBuchWeg(BuchTest):
         self.assertFalse(os.path.exists(rag.knowledge_pfad(SID)), "Altbestand-Datei angelegt")
         self.assertFalse(os.path.exists(self.buchdatei(A)), "anderes Buch angelegt")
 
-    @unittest.skip("devloop: REQ-INGB-1 Sprache des Buchs in Verbalisierung und Vision")
     def test_req_ingb_1_sprache_des_buchs(self):
         """[REQ-INGB-1] beta-buch (en) im Bestand mit sprache de: Verbalisierung und Vision-Prompt in der Sprache des Buchs, Vision nennt den Bestandsnamen (A14)."""
         self.einlesen_beta()
@@ -489,7 +487,6 @@ class TestBuchWeg(BuchTest):
         self.assertEqual(vision[0]["prompt"], rag.vision_prompt(NAME, "en"))
         self.assertIn("Antworte auf Englisch", vision[0]["prompt"])
 
-    @unittest.skip("devloop: REQ-INGB-1 Index nimmt die Buchdatei an")
     def test_req_ingb_1_index_und_lade_spiel(self):
         """[REQ-INGB-1] Danach meldet rag.py index testwelt 'beta-buch: neu (n Haeppchen)' mit n >= Eintraege, ohne KonfigFehler; lade_spiel liefert beta-buch-Haeppchen mit den Seiten der Buchdatei."""
         eintraege = self.einlesen_beta()
@@ -504,7 +501,6 @@ class TestBuchWeg(BuchTest):
         self.assertTrue(beta)
         self.assertEqual({c["seite"] for c in beta}, {e["seite"] for e in eintraege})
 
-    @unittest.skip("devloop: REQ-INGB-1 ohne <pdf> gilt pdfs/<quelle> des Buchs")
     def test_req_ingb_1_ohne_pdf_gilt_quelle_des_buchs(self):
         """[REQ-INGB-1] Ohne <pdf> liest die Strecke pdfs/<quelle> des Buchs (wie einlesen.py), nicht irgendein PDF."""
         self.bestand()
@@ -519,14 +515,12 @@ class TestBuchWeg(BuchTest):
 class TestVorbedingungen(BuchTest):
     EL = [TableItem(TABELLE, 1), TextItem("Text.", 1)]
 
-    @unittest.skip("devloop: REQ-INGB-2 Fall 1 Bestand fehlt")
     def test_req_ingb_2_fall1_bestand_fehlt(self):
         """[REQ-INGB-2] Fall 1: kein spiel.json -> KonfigFehler vor Docling, nichts geschrieben."""
         self.pdf([QUADRAT])
         self.abbruch_vor_docling(self.argv(), self.EL, [QUADRAT])
         self.assertFalse(os.path.exists(os.path.join(self.data, SID)))
 
-    @unittest.skip("devloop: REQ-INGB-2 Fall 2 Altbestand")
     def test_req_ingb_2_fall2_altbestand(self):
         """[REQ-INGB-2] Fall 2: spiel.json ohne buecher -> KonfigFehler vor Docling; Meldung: Buch-Weg braucht Mehr-Buecher-Bestand, Umstellung von Hand; spiel.json byte-gleich."""
         rag.lege_spiel_an(NAME, SID)
@@ -535,7 +529,6 @@ class TestVorbedingungen(BuchTest):
         self.assertRegex(msg, r"(?i)mehr-b(ü|ue)cher")
         self.assertRegex(msg, r"(?i)von hand")
 
-    @unittest.skip("devloop: REQ-INGB-2 Abbruch als ABBRUCH und Exit != 0")
     def test_req_ingb_2_abbruch_ueber_main_mit_exit(self):
         """[REQ-INGB-2] Aufruf als Skript (Altbestand, Fall 2): Ausgabe 'ABBRUCH: ...', Exit != 0, Docling nicht gerufen."""
         rag.lege_spiel_an(NAME, SID)
@@ -555,7 +548,6 @@ class TestVorbedingungen(BuchTest):
         self.assertEqual(self.docling, [])
         self.assertEqual(self.stand(), vorher)
 
-    @unittest.skip("devloop: REQ-INGB-2 Fall 3 buch_id kein Slug oder nicht deklariert")
     def test_req_ingb_2_fall3_buch_id(self):
         """[REQ-INGB-2] Fall 3: --buch-id kein Slug oder nicht deklariert -> KonfigFehler vor Docling, Meldung nennt alpha-buch und beta-buch."""
         self.bestand()
@@ -567,7 +559,6 @@ class TestVorbedingungen(BuchTest):
                 self.assertIn(B, msg)
         self.assertFalse(os.path.exists(os.path.join(self.data, SID, "buecher", "gamma-buch")))
 
-    @unittest.skip("devloop: REQ-INGB-2 Fall 4 Buchdeklaration verletzt pruefe_buecher")
     def test_req_ingb_2_fall4_deklaration_ungueltig(self):
         """[REQ-INGB-2] Fall 4: Buchdeklaration verletzt rag.pruefe_buecher (Sprache unbekannt, Titel fehlt) -> KonfigFehler vor Docling."""
         self.pdf([QUADRAT])
@@ -578,7 +569,6 @@ class TestVorbedingungen(BuchTest):
                 self.bestand(buecher=[buch(A, "de", "alpha.pdf", VERSATZ0), b])
                 self.abbruch_vor_docling(self.argv(), self.EL, [QUADRAT])
 
-    @unittest.skip("devloop: REQ-INGB-2 Fall 5 seitenzahlen, faltung, zuordnung_beleg ungueltig")
     def test_req_ingb_2_fall5_seitenzahlen_ungueltig(self):
         """[REQ-INGB-2] Fall 5: seitenzahlen fehlt, quelle unbekannt, faltung unbekannt, zuordnung_beleg keine nicht leere Zeichenkette -> KonfigFehler vor Docling."""
         faelle = [("seitenzahlen fehlt", None, [QUADRAT]),
@@ -595,7 +585,6 @@ class TestVorbedingungen(BuchTest):
                 self.abbruch_vor_docling(self.argv(), [TextItem("L", 1, LINKS), TextItem("R", 1, RECHTS)],
                                          groessen)
 
-    @unittest.skip("devloop: REQ-INGB-2 Fall 6 --spiel/--sprache/--aliase mit --buch-id")
     def test_req_ingb_2_fall6_spieloptionen_mit_buch_id(self):
         """[REQ-INGB-2] Fall 6: --spiel, --sprache oder --aliase zusammen mit --buch-id -> KonfigFehler vor Docling, spiel.json byte-gleich."""
         self.bestand()
@@ -607,7 +596,6 @@ class TestVorbedingungen(BuchTest):
                 self.abbruch_vor_docling(self.argv(*zusatz), self.EL, [QUADRAT])
                 self.assertEqual(roh(spiel_json), vorher)
 
-    @unittest.skip("devloop: REQ-INGB-2 Fall 7 Quell-PDF fehlt")
     def test_req_ingb_2_fall7_pdf_fehlt(self):
         """[REQ-INGB-2] Fall 7: Quell-PDF fehlt (ausdruecklich genannt oder pdfs/<quelle>) -> KonfigFehler vor Docling."""
         self.bestand()
@@ -616,7 +604,6 @@ class TestVorbedingungen(BuchTest):
                                  self.EL, [QUADRAT])
         self.abbruch_vor_docling(["--spiel-id", SID, "--buch-id", B], self.EL, [QUADRAT])
 
-    @unittest.skip("devloop: REQ-INGB-2 Fall 8 --buch-id ohne --spiel-id")
     def test_req_ingb_2_fall8_buch_id_ohne_spiel_id(self):
         """[REQ-INGB-2] Fall 8: --buch-id ohne --spiel-id -> KonfigFehler vor Docling, auch keine Einzeldatei."""
         self.bestand()
@@ -639,7 +626,6 @@ class TestVorhandenesBuch(BuchTest):
             f.write(json.dumps({"id": 1, "seite": 1, "text": "Liegengebliebener Altbestand.", "spiel_id": SID})
                     + "\n")
 
-    @unittest.skip("devloop: REQ-INGB-3 vorhandenes Buch ohne --ueberschreiben")
     def test_req_ingb_3_ohne_ueberschreiben_bricht_ab(self):
         """[REQ-INGB-3] Buchdatei vorhanden, ohne --ueberschreiben -> KonfigFehler vor Docling mit '--ueberschreiben'; alle Dateien unter data/testwelt byte-gleich."""
         msg = self.abbruch_vor_docling(self.argv(), [TextItem("Neuer Betatext.", 1)], [QUADRAT])
@@ -649,7 +635,6 @@ class TestVorhandenesBuch(BuchTest):
         msg = self.abbruch_vor_docling(self.argv(), [TextItem("Neuer Betatext.", 1)], [QUADRAT])
         self.assertIn("--ueberschreiben", msg)
 
-    @unittest.skip("devloop: REQ-INGB-3 --ueberschreiben ersetzt nur diese Buchdatei")
     def test_req_ingb_3_ueberschreiben_nur_dieses_buch(self):
         """[REQ-INGB-3] Mit --ueberschreiben aendert sich nur der Hash der Buchdatei von beta-buch; danach bettet index nur Haeppchen von beta-buch ein (REQ-MB-8)."""
         self.baue()
@@ -665,7 +650,6 @@ class TestVorhandenesBuch(BuchTest):
         self.assertTrue(any("Neuer Betatext." in t for t in eingebettet), eingebettet)
         self.assertTrue(any(re.search(rf"{A}: aktuell", z) for z in zeilen), zeilen)
 
-    @unittest.skip("devloop: REQ-INGB-3 Abbruch mitten im Lauf laesst die Buchdatei stehen")
     def test_req_ingb_3_abbruch_mitten_im_lauf(self):
         """[REQ-INGB-3] Vision-Attrappe wirft auf der zweiten Einheit, Docling wirft, Pruefung nach REQ-INGB-9/-16 bricht ab -> vorhandene Buchdatei byte-gleich, keine halbe Datei daneben."""
         verz = os.path.join(self.data, SID, "buecher", B)
@@ -695,7 +679,6 @@ class TestVorhandenesBuch(BuchTest):
         self.assertEqual(self.stand(), vorher)
         self.assertEqual(sorted(os.listdir(verz)), ["ergaenzung.jsonl", "knowledge.jsonl"])
 
-    @unittest.skip("devloop: REQ-INGB-3 Abbruch ohne vorhandene Buchdatei hinterlaesst keine")
     def test_req_ingb_3_abbruch_ohne_vorhandene_datei(self):
         """[REQ-INGB-3] Buchdatei existiert noch nicht, Vision wirft auf der zweiten Einheit -> es entsteht keine (auch keine halbe) Buchdatei."""
         os.remove(self.buchdatei(B))
@@ -723,7 +706,6 @@ class TestEinzelseiten(BuchTest):
     def ergebnis(self):
         return [(e["seite"], e["seite_pdf"], e["text"]) for e in self.eintraege(B)]
 
-    @unittest.skip("devloop: REQ-INGB-4 versatz ergibt gedruckte Seite, PDF-Seite und PDF-S. n")
     def test_req_ingb_4_versatz(self):
         """[REQ-INGB-4] 4 Seiten, versatz 2: PDF-Seite 3 -> seite 1, seite_pdf 3; PDF-Seiten 1, 2 -> seite null; nach index nennt fundstelle 'PDF-S. 1'."""
         self.buchlauf({"quelle": "versatz", "versatz": 2}, self.VIER, self.elemente())
@@ -739,7 +721,6 @@ class TestEinzelseiten(BuchTest):
         self.assertIn("S. 1", rag.fundstelle(drittes[0]))
         self.assertNotIn("PDF-S.", rag.fundstelle(drittes[0]))
 
-    @unittest.skip("devloop: REQ-INGB-4 labels ergibt dasselbe wie versatz")
     def test_req_ingb_4_labels_wie_versatz(self):
         """[REQ-INGB-4] Dasselbe PDF mit Seitenlabels i, ii, 1, 2 und quelle labels -> gleiches Ergebnis wie versatz 2."""
         self.buchlauf({"quelle": "versatz", "versatz": 2}, self.VIER, self.elemente())
@@ -751,7 +732,6 @@ class TestEinzelseiten(BuchTest):
         self.assertEqual(einlesen.seitenlabels_aus_pdf(os.path.join(self.pdfs, "beta.pdf")), ["i", "ii", "1", "2"])
         self.assertEqual(self.ergebnis(), mit_versatz)
 
-    @unittest.skip("devloop: REQ-INGB-4 Kontrollpunkt widerspricht")
     def test_req_ingb_4_kontrollpunkt_widerspricht(self):
         """[REQ-INGB-4] versatz 0 mit Kontrollpunkt {"3": 2} -> KonfigFehler vor Docling."""
         self.bestand(beta={"quelle": "versatz", "versatz": 0, "kontrollpunkte": {"3": 2}})
@@ -762,7 +742,6 @@ class TestEinzelseiten(BuchTest):
         self.lauf(self.argv(), self.elemente(), self.VIER)
         self.assertEqual([e["seite"] for e in self.eintraege(B)], [1, 2, 3, 4])
 
-    @unittest.skip("devloop: REQ-INGB-4 dieselbe Seitenrechnung wie einlesen.py")
     def test_req_ingb_4_rechnet_mit_einlesen_seitenzahlen(self):
         """[REQ-INGB-4] Die Seiten kommen aus einlesen._seitenzahlen (keine zweite Rechnung): eine veraenderte Rechnung dort wirkt in der Buchdatei."""
         echt = einlesen._seitenzahlen
@@ -777,7 +756,6 @@ class TestEinzelseiten(BuchTest):
 
 
 class TestSeitenfolge(BuchTest):
-    @unittest.skip("devloop: REQ-INGB-5 Doppelseiten in Heftreihenfolge")
     def test_req_ingb_5_heftreihenfolge(self):
         """[REQ-INGB-5] seitenfolge [[4, 1], [2, 3]] auf 2 Querformat-Seiten -> Buchdatei: Heftseite 1 (Marke-R1), 2 (Marke-L2), 3 (Marke-R2), 4 (Marke-L1); seite_pdf 1, 2, 2, 1; haelfte rechts, links, rechts, links; id 1..4."""
         self.buchlauf(doppel(), [QUER, QUER], bogen())
@@ -787,7 +765,6 @@ class TestSeitenfolge(BuchTest):
                           (3, 3, 2, "rechts", "Marke-R2"), (4, 4, 1, "links", "Marke-L1")])
         self.assertEqual({x["route"] for x in e}, {"text-roh"})
 
-    @unittest.skip("devloop: REQ-INGB-5 null-Haelfte wird nicht eingelesen")
     def test_req_ingb_5_null_haelfte(self):
         """[REQ-INGB-5] Eintrag null fuer die linke Haelfte von PDF-Seite 1 -> kein Eintrag mit Marke-L1."""
         self.buchlauf(doppel([[None, 1], [2, 3]]), [QUER, QUER], bogen())
@@ -795,7 +772,6 @@ class TestSeitenfolge(BuchTest):
         self.assertNotIn("Marke-L1", zeilen_von(e))
         self.assertEqual([(x["seite"], x["text"]) for x in e], [(1, "Marke-R1"), (2, "Marke-L2"), (3, "Marke-R2")])
 
-    @unittest.skip("devloop: REQ-INGB-5 Fragment-Schwelle je Haelfte")
     def test_req_ingb_5_fragmentschwelle_je_haelfte(self):
         """[REQ-INGB-5] Rechte Haelfte mit mehr als FRAGMENT_THRESHOLD Elementen geht ueber Vision, die linke derselben PDF-Seite nicht."""
         el = [TextItem("Marke-L1", 1, LINKS), *fragmente(1, RECHTS), TextItem("Marke-L2", 2, LINKS),
@@ -806,7 +782,6 @@ class TestSeitenfolge(BuchTest):
         self.assertEqual({x["route"] for x in e if x["seite"] == 1}, {"vision"})
         self.assertEqual([(x["route"], x["text"]) for x in e if x["seite"] == 4], [("text-roh", "Marke-L1")])
 
-    @unittest.skip("devloop: REQ-INGB-5 Schwelle nicht ueber die ganze PDF-Seite")
     def test_req_ingb_5_schwelle_nicht_ueber_ganze_seite(self):
         """[REQ-INGB-5] Beide Haelften knapp unter der Schwelle (zusammen darueber) -> keine Vision, beide text-roh."""
         t = auto_ingest.FRAGMENT_THRESHOLD
@@ -825,7 +800,6 @@ class TestSeitenfolge(BuchTest):
 
 
 class TestHaelften(BuchTest):
-    @unittest.skip("devloop: REQ-INGB-6 Zuordnung nach dem waagerechten Mittelpunkt")
     def test_req_ingb_6_mittelpunkt(self):
         """[REQ-INGB-6] Mittelpunkt bei 0,49 x Breite -> links, bei 0,51 -> rechts, Element ueber die Mitte (0,4-0,7) -> rechts."""
         el = [TextItem("Mitte-links", 1, (0.47, 0.51)), TextItem("Mitte-rechts", 1, (0.49, 0.53)),
@@ -836,7 +810,6 @@ class TestHaelften(BuchTest):
                          {"links": ["Mitte-links"], "rechts": ["Mitte-rechts", "Ueberbreit"]})
         self.assertEqual({x["haelfte"]: x["seite"] for x in e}, {"links": 2, "rechts": 1})
 
-    @unittest.skip("devloop: REQ-INGB-6 kein Text doppelt, keiner verloren, null-Haelfte gemeldet")
     def test_req_ingb_6_vollstaendig_und_eindeutig(self):
         """[REQ-INGB-6] Menge aller Texte der Buchdatei = Elementtexte ausserhalb der null-Haelfte, keiner doppelt; die Elemente der null-Haelfte fehlen und stehen mit Anzahl und Textanfang in der Ausgabe."""
         verworfen = [TextItem("Verlagsangabe Nummer eins", 1, (0.05, 0.2)), TextItem("Impressumzeile zwei", 1, (0.2, 0.3))]
@@ -856,7 +829,6 @@ class TestHaelften(BuchTest):
         self.assertTrue(any(re.search(rf"\b{n}\b", z) for z in self.ausgabe.splitlines()
                             if "Verlagsangabe" in z or "links" in z), self.ausgabe)
 
-    @unittest.skip("devloop: REQ-INGB-6 Element ohne Lage auf Doppelseite bricht ab")
     def test_req_ingb_6_ohne_bbox_bricht_ab(self):
         """[REQ-INGB-6] Element mit prov auf einer Doppelseite, aber ohne bbox -> KonfigFehler (PDF-Seite und Textanfang) nach Docling, vor jedem Modellaufruf."""
         self.bestand(beta=doppel())
@@ -867,7 +839,6 @@ class TestHaelften(BuchTest):
         self.assertIn("Lageloser", msg)
         self.assertFalse(os.path.exists(self.buchdatei(B)))
 
-    @unittest.skip("devloop: REQ-INGB-6 Element ganz ohne prov wird uebersprungen")
     def test_req_ingb_6_ohne_prov_uebersprungen(self):
         """[REQ-INGB-6] Element ganz ohne prov -> uebersprungen, kein Abbruch (A17)."""
         self.buchlauf(doppel(), [QUER, QUER], [TextItem("Wurzelknoten", 1, mit_prov=False)] + bogen())
@@ -894,13 +865,11 @@ class TestHaelften(BuchTest):
         schwarz = werte[:, :, :min(pix.n, 3)].max(axis=2) < 16
         return schwarz
 
-    @unittest.skip("devloop: REQ-INGB-6 Bildtest rechte Haelfte")
     def test_req_ingb_6_bildtest_rechte_haelfte(self):
         """[REQ-INGB-6] Bildtest (A24): rechte Haelfte ueber Vision -> PNG mit halber Seitenbreite bei DPI (+-1 px), kein schwarzes Pixel (ausser der einen Spalte an der Schnittkante)."""
         schwarz = self.bild(fragmente_links=False)
         self.assertEqual(int(schwarz[:, 1:].sum()), 0, "Bild der rechten Haelfte enthaelt die schwarze linke")
 
-    @unittest.skip("devloop: REQ-INGB-6 Bildtest linke Haelfte (Gegenprobe)")
     def test_req_ingb_6_bildtest_linke_haelfte(self):
         """[REQ-INGB-6] Gegenprobe: linke Haelfte ueber Vision -> nur schwarze Pixel (ausser der einen Spalte an der Schnittkante)."""
         schwarz = self.bild(fragmente_links=True)
@@ -913,7 +882,6 @@ def base64_decode(text):
 
 
 class TestSeitenfolgePruefung(BuchTest):
-    @unittest.skip("devloop: REQ-INGB-7 Seitenfolge passt nicht zum PDF")
     def test_req_ingb_7_faelle(self):
         """[REQ-INGB-7] Fall 1-7 (Laenge, Eintragsform, Werte, doppelte Heftseite, zwei Werte auf Hochformat, alles null, kontrollpunkte) -> KonfigFehler vor Docling mit PDF-Seite bzw. Zahlen, keine Buchdatei."""
         zwei = [QUER, QUER]
@@ -943,7 +911,6 @@ class TestSeitenfolgePruefung(BuchTest):
                     self.assertRegex(msg, m)
                 self.assertFalse(os.path.exists(self.buchdatei(B)))
 
-    @unittest.skip("devloop: REQ-INGB-7 Luecke ist kein Abbruch")
     def test_req_ingb_7_luecke_kein_abbruch(self):
         """[REQ-INGB-7] Gegenprobe [[5, 1], [2, 3]] -> kein Abbruch, die Ausgabe nennt die fehlende Heftseite 4 als Luecke."""
         self.buchlauf(doppel([[5, 1], [2, 3]]), [QUER, QUER], bogen())
@@ -953,7 +920,6 @@ class TestSeitenfolgePruefung(BuchTest):
 
 
 class TestQuerformat(BuchTest):
-    @unittest.skip("devloop: REQ-INGB-8 Querformat ohne seitenfolge/faltung bricht ab")
     def test_req_ingb_8_querformat_bricht_ab(self):
         """[REQ-INGB-8] Seiten 500x500 und 1000x500, versatz 0 (bzw. labels) -> KonfigFehler vor Docling mit '2', '1000', 'faltung', 'seitenfolge'."""
         groessen = [QUADRAT, QUER]
@@ -967,7 +933,6 @@ class TestQuerformat(BuchTest):
                     self.assertIn(wort, msg)
                 self.assertFalse(os.path.exists(self.buchdatei(B)))
 
-    @unittest.skip("devloop: REQ-INGB-8 faltung einzelseiten laeuft durch")
     def test_req_ingb_8_einzelseiten_laeuft(self):
         """[REQ-INGB-8] Dasselbe PDF mit faltung einzelseiten -> laeuft durch, zwei Einheiten mit seite 1 und 2."""
         self.buchlauf(faltung("einzelseiten", beleg=None), [QUADRAT, QUER],
@@ -975,7 +940,6 @@ class TestQuerformat(BuchTest):
         self.assertEqual([(e["seite"], e["seite_pdf"], e["text"]) for e in self.eintraege(B)],
                          [(1, 1, "Seite eins."), (2, 2, "Seite zwei.")])
 
-    @unittest.skip("devloop: REQ-INGB-8 Schwelle 1,2 (Gegenprobe)")
     def test_req_ingb_8_schwelle_gegenprobe(self):
         """[REQ-INGB-8] Gegenprobe: 500x500 und 590x500 (Verhaeltnis < 1,2) mit versatz 0 -> laeuft durch."""
         self.buchlauf(VERSATZ0, [QUADRAT, (590.0, 500.0)], [TextItem("Seite eins.", 1), TextItem("Seite zwei.", 2)])
@@ -986,7 +950,6 @@ class TestGedruckteSeitenzahl(BuchTest):
     def fuss(self, text, label="page_footer", seite=2, x=(0.7, 0.75)):
         return TextItem(text, seite, x, label=label)
 
-    @unittest.skip("devloop: REQ-INGB-9 passende Fusszeile bestaetigt")
     def test_req_ingb_9_bestaetigt(self):
         """[REQ-INGB-9] page_footer '3' auf der rechten Haelfte von PDF-Seite 2 -> laeuft durch, Ausgabe 'bestaetigt' (auch mit Rand-Leerraum ' 3 ')."""
         for text in ("3", " 3 "):
@@ -995,7 +958,6 @@ class TestGedruckteSeitenzahl(BuchTest):
                 self.assertRegex(self.ausgabe, BEST)
                 self.assertTrue(os.path.exists(self.buchdatei(B)))
 
-    @unittest.skip("devloop: REQ-INGB-9 abweichende Fusszeile bricht ab")
     def test_req_ingb_9_abweichend_bricht_ab(self):
         """[REQ-INGB-9] page_footer bzw. page_header '5' auf der Haelfte mit Heftseite 3 -> KonfigFehler nach Docling, vor jedem Modellaufruf, mit 'PDF-Seite 2', 'rechts', '3', '5'; keine Buchdatei."""
         for label in ("page_footer", "page_header"):
@@ -1010,7 +972,6 @@ class TestGedruckteSeitenzahl(BuchTest):
                 self.assertRegex(msg, r"\b5\b")
                 self.assertFalse(os.path.exists(self.buchdatei(B)))
 
-    @unittest.skip("devloop: REQ-INGB-9 gedruckte_pruefen false")
     def test_req_ingb_9_abschaltbar(self):
         """[REQ-INGB-9] gedruckte_pruefen false -> laeuft durch, Ausgabe 'ungeprueft', der Fusszeilentext '5' steht unveraendert im Eintrag der Heftseite 3."""
         self.buchlauf(doppel(gedruckte_pruefen=False), [QUER, QUER], bogen(self.fuss("5")))
@@ -1020,13 +981,11 @@ class TestGedruckteSeitenzahl(BuchTest):
         self.assertEqual(len(seite3), 1)
         self.assertEqual(seite3[0]["text"].splitlines(), ["Marke-R2", "5"])
 
-    @unittest.skip("devloop: REQ-INGB-9 nur Kopf-/Fusselemente zaehlen")
     def test_req_ingb_9_text_element_zaehlt_nicht(self):
         """[REQ-INGB-9] Ein text-Element (nicht Kopf/Fuss) '5' -> kein Abbruch."""
         self.buchlauf(doppel(), [QUER, QUER], bogen(self.fuss("5", label="text")))
         self.assertIn("5", zeilen_von(self.eintraege(B)))
 
-    @unittest.skip("devloop: REQ-INGB-9 Einzelseiten mit versatz")
     def test_req_ingb_9_einzelseiten(self):
         """[REQ-INGB-9] Einzelseiten mit versatz 2: page_footer '1' auf PDF-Seite 3 -> bestaetigt; '7' -> Abbruch nach Docling, vor jedem Modellaufruf."""
         vier = [QUADRAT] * 4
@@ -1040,7 +999,6 @@ class TestGedruckteSeitenzahl(BuchTest):
 
 
 class TestAusgabe(BuchTest):
-    @unittest.skip("devloop: REQ-INGB-10 Zuordnung sichtbar in der Ausgabe")
     def test_req_ingb_10_einheiten_in_heftreihenfolge(self):
         """[REQ-INGB-10] Ausgabe nennt 'seitenfolge' und den Beleg woertlich, vier Einheitenzeilen in Heftreihenfolge mit PDF-Seite und Haelfte, Zusammenfassung '4 Einheiten, 0 bestaetigt, 4 ungeprueft', Zahl der Eintraege und Pfad der Buchdatei."""
         self.buchlauf(doppel(), [QUER, QUER], bogen(TableItem(TABELLE, 1, LINKS)))
@@ -1062,7 +1020,6 @@ class TestAusgabe(BuchTest):
                             for z in self.ausgabe.splitlines()), self.ausgabe)
         self.assertIn(self.buchdatei(B), self.ausgabe)
 
-    @unittest.skip("devloop: REQ-INGB-10 Pruefstatus je Einheit")
     def test_req_ingb_10_bestaetigt_gezaehlt(self):
         """[REQ-INGB-10] Mit Fusszeilen-Element '3' auf der passenden Haelfte: Zusammenfassung 1 bestaetigt, 3 ungeprueft; die Zeile der Heftseite 3 traegt 'bestaetigt'."""
         self.buchlauf(doppel(), [QUER, QUER], bogen(TextItem("3", 2, (0.7, 0.75), label="page_footer")))
@@ -1071,7 +1028,6 @@ class TestAusgabe(BuchTest):
         einheiten = self.einheitenzeilen()
         self.assertEqual([bool(re.search(BEST, z)) for z in einheiten], [False, False, True, False])
 
-    @unittest.skip("devloop: REQ-INGB-10 Faltung zeigt die errechnete Seitenfolge")
     def test_req_ingb_10_faltung_zeigt_errechnete_folge(self):
         """[REQ-INGB-10] faltung umschlag-vorn -> Ausgabe nennt 'umschlag-vorn' und die Liste [[4, 1], [2, 3]]; Lueckenfall nennt '4'."""
         self.buchlauf(faltung("umschlag-vorn"), [QUER, QUER], bogen())
@@ -1092,7 +1048,6 @@ class TestFaltung(BuchTest):
         self.buchlauf(sz, [QUER] * seiten, self.elemente(seiten), extra=("--ueberschreiben",))
         return roh(self.buchdatei(B))
 
-    @unittest.skip("devloop: REQ-INGB-15 umschlag-vorn gleich seitenfolge")
     def test_req_ingb_15_umschlag_vorn_wie_seitenfolge(self):
         """[REQ-INGB-15] faltung umschlag-vorn erzeugt eine Buchdatei byte-gleich zu seitenfolge [[4, 1], [2, 3]]."""
         a = self.buchdatei_mit(doppel([[4, 1], [2, 3]]))
@@ -1100,7 +1055,6 @@ class TestFaltung(BuchTest):
         self.assertEqual(b, a)
         self.assertEqual([e["seite"] for e in lies(self.buchdatei(B))][:1], [1])
 
-    @unittest.skip("devloop: REQ-INGB-15 fortlaufend gleich seitenfolge")
     def test_req_ingb_15_fortlaufend_wie_seitenfolge(self):
         """[REQ-INGB-15] faltung fortlaufend erzeugt eine Buchdatei byte-gleich zu seitenfolge [[1, 2], [3, 4]]."""
         a = self.buchdatei_mit(doppel([[1, 2], [3, 4]]))
@@ -1110,7 +1064,6 @@ class TestFaltung(BuchTest):
                           if e["route"] == "text-roh"],
                          [(1, 1, "links"), (2, 1, "rechts"), (3, 2, "links"), (4, 2, "rechts")])
 
-    @unittest.skip("devloop: REQ-INGB-15 umschlag-vorn mit 3 Seiten")
     def test_req_ingb_15_drei_seiten(self):
         """[REQ-INGB-15] PDF mit 3 Seiten und umschlag-vorn -> Folge [[6, 1], [2, 3], [4, 5]] in der Ausgabe und in der Buchdatei."""
         self.buchlauf(faltung("umschlag-vorn"), [QUER] * 3, self.elemente(3))
@@ -1119,7 +1072,6 @@ class TestFaltung(BuchTest):
         self.assertEqual(text_roh, [(1, "Marke-R1"), (2, "Marke-L2"), (3, "Marke-R2"), (4, "Marke-L3"),
                                     (5, "Marke-R3"), (6, "Marke-L1")])
 
-    @unittest.skip("devloop: REQ-INGB-15 Hochformat bei umschlag-vorn/fortlaufend bricht ab")
     def test_req_ingb_15_hochformat_bricht_ab(self):
         """[REQ-INGB-15] PDF mit einer Hochformat-Seite und umschlag-vorn bzw. fortlaufend -> KonfigFehler vor Docling mit dieser Seite."""
         for wert in ("umschlag-vorn", "fortlaufend"):
@@ -1130,7 +1082,6 @@ class TestFaltung(BuchTest):
                 self.assertRegex(msg, r"PDF-Seite 2\b")
                 self.assertFalse(os.path.exists(self.buchdatei(B)))
 
-    @unittest.skip("devloop: REQ-INGB-15 unbekannte Faltung und kontrollpunkte")
     def test_req_ingb_15_unbekannt_und_kontrollpunkte(self):
         """[REQ-INGB-15] faltung 'zickzack' -> KonfigFehler (REQ-INGB-2 Fall 5); kontrollpunkte bei faltung -> KonfigFehler; beide vor Docling."""
         for sz in (faltung("zickzack"), faltung("umschlag-vorn", kontrollpunkte={"1": 4})):
@@ -1139,7 +1090,6 @@ class TestFaltung(BuchTest):
                 self.pdf([QUER, QUER])
                 self.abbruch_vor_docling(self.argv(), self.elemente(), [QUER, QUER])
 
-    @unittest.skip("devloop: REQ-INGB-15 einzelseiten auch im Querformat")
     def test_req_ingb_15_einzelseiten(self):
         """[REQ-INGB-15] faltung einzelseiten: PDF-Seite k -> [k], auch im Querformat; keine Haelften, kein Beleg noetig."""
         self.buchlauf(faltung("einzelseiten", beleg=None), [QUER, QUER], self.elemente())
@@ -1150,7 +1100,6 @@ class TestFaltung(BuchTest):
 
 
 class TestBeleg(BuchTest):
-    @unittest.skip("devloop: REQ-INGB-16 Doppelseiten ohne Bestaetigung und ohne Beleg brechen ab")
     def test_req_ingb_16_ohne_beleg_bricht_ab(self):
         """[REQ-INGB-16] Doppelseiten ohne Kopf-/Fusszahlen und ohne zuordnung_beleg -> KonfigFehler nach Docling (Zaehler 1), vor jedem Modellaufruf, Meldung nennt 'zuordnung_beleg' und die Seitenfolge; keine Buchdatei."""
         for sz, folge in ((doppel(beleg=None), "[[4, 1], [2, 3]]"), (faltung("umschlag-vorn", beleg=None),
@@ -1163,7 +1112,6 @@ class TestBeleg(BuchTest):
                 self.assertIn(folge, msg)
                 self.assertFalse(os.path.exists(self.buchdatei(B)))
 
-    @unittest.skip("devloop: REQ-INGB-16 Beleg laesst laufen, landet nicht in der Buchdatei")
     def test_req_ingb_16_mit_beleg(self):
         """[REQ-INGB-16] zuordnung_beleg 'Aufbau geprueft' -> laeuft durch; der Beleg steht in der Ausgabe, nicht in der Buchdatei."""
         self.buchlauf(doppel(), [QUER, QUER], bogen())
@@ -1172,20 +1120,17 @@ class TestBeleg(BuchTest):
         self.assertNotIn(BELEG.encode("utf-8"), roh(self.buchdatei(B)))
         self.assertNotIn(json.dumps(BELEG).encode(), roh(self.buchdatei(B)))
 
-    @unittest.skip("devloop: REQ-INGB-16 Beleg aus Leerraum")
     def test_req_ingb_16_beleg_leerraum(self):
         """[REQ-INGB-16] zuordnung_beleg '  ' -> KonfigFehler vor Docling (REQ-INGB-2 Fall 5)."""
         self.bestand(beta=doppel(beleg="  "))
         self.pdf([QUER, QUER])
         self.abbruch_vor_docling(self.argv(), bogen(), [QUER, QUER])
 
-    @unittest.skip("devloop: REQ-INGB-16 bestaetigte Einheit ersetzt den Beleg")
     def test_req_ingb_16_bestaetigt_ohne_beleg(self):
         """[REQ-INGB-16] Ohne Beleg, aber mit page_footer '3' auf der passenden Haelfte -> laeuft durch."""
         self.buchlauf(doppel(beleg=None), [QUER, QUER], bogen(TextItem("3", 2, (0.7, 0.75), label="page_footer")))
         self.assertEqual([e["seite"] for e in self.eintraege(B)], [1, 2, 3, 4])
 
-    @unittest.skip("devloop: REQ-INGB-16 Einzelseiten-Buecher nicht betroffen")
     def test_req_ingb_16_einzelseiten_nicht_betroffen(self):
         """[REQ-INGB-16] Gegenprobe: versatz 0, seitenfolge nur mit Ein-Wert-Eintraegen, faltung einzelseiten -- ohne Zahlen und ohne Beleg -> laeuft durch."""
         el = [TextItem("Seite eins.", 1), TextItem("Seite zwei.", 2)]
@@ -1235,7 +1180,6 @@ class TestClassifyBuch(BuchTest):
         self.assertEqual(self.stand(), vorher)
         return str(ctx.exception)
 
-    @unittest.skip("devloop: REQ-INGB-11 classify taggt die Buchdatei")
     def test_req_ingb_11_taggt_buchdatei(self):
         """[REQ-INGB-11] classify.py testwelt beta-buch -> je Eintrag typ und typ_antwort, alle anderen Felder, Reihenfolge und Zahl gleich; alle anderen Dateien byte-gleich."""
         with open(rag.knowledge_pfad(SID), "w", encoding="utf-8") as f:
@@ -1252,7 +1196,6 @@ class TestClassifyBuch(BuchTest):
         geaendert = sorted(k for k in set(vorher) | set(jetzt) if vorher.get(k) != jetzt.get(k))
         self.assertEqual(geaendert, [os.path.join(SID, "buecher", B, "knowledge.jsonl")])
 
-    @unittest.skip("devloop: REQ-INGB-11 Fehlerfaelle vor dem Modell")
     def test_req_ingb_11_fehlerfaelle(self):
         """[REQ-INGB-11] Buch nicht deklariert, Altbestand mit buch_id, Buchdatei fehlt -> Abbruch vor dem Modell, Meldung nennt den Grund; nichts geschrieben."""
         self.assertTrue(self.abbruch([SID, "gamma-buch"]).strip())
@@ -1263,7 +1206,6 @@ class TestClassifyBuch(BuchTest):
         os.remove(self.buchdatei(B))
         self.assertTrue(self.abbruch([SID, B]).strip())
 
-    @unittest.skip("devloop: REQ-INGB-11 Symlink wird nicht beschrieben")
     def test_req_ingb_11_symlink(self):
         """[REQ-INGB-11] Buchdatei ist ein Symlink -> kein Schreiben, Abbruch; das Ziel bleibt byte-gleich."""
         ziel = os.path.join(self.tmp.name, "anderswo.jsonl")
@@ -1276,7 +1218,6 @@ class TestClassifyBuch(BuchTest):
         self.assertEqual(roh(ziel), vorher)
         self.assertTrue(os.path.islink(self.buchdatei(B)))
 
-    @unittest.skip("devloop: REQ-INGB-11 Mehr-Buecher-Bestand ohne buch_id")
     def test_req_ingb_11_mehrbuch_ohne_buch_id(self):
         """[REQ-INGB-11] classify.py testwelt im Mehr-Buecher-Bestand -> Abbruch mit alpha-buch und beta-buch vor dem Modell, auch mit liegen gebliebener knowledge.jsonl (byte-gleich)."""
         msg = self.abbruch([SID])
@@ -1313,7 +1254,6 @@ class TypTest(BuchTest):
 
 
 class TestTypFilter(TypTest):
-    @unittest.skip("devloop: REQ-INGB-12 typ_filter laesst flavor/meta des Buchs aus")
     def test_req_ingb_12_filter_im_index(self):
         """[REQ-INGB-12] beta-buch mit typ_filter [flavor, meta] -> lade_spiel liefert fuer beta-buch nur den regel-Eintrag, mit DROP_TYPES "" und flavor,meta gleich; Buchdatei byte-gleich."""
         self.lege_an(["flavor", "meta"])
@@ -1326,7 +1266,6 @@ class TestTypFilter(TypTest):
                 self.assertTrue(all("Regelmarke" in c["text"] for c in beta), [c["text"] for c in beta])
         self.assertEqual(roh(self.buchdatei(B)), vorher)
 
-    @unittest.skip("devloop: REQ-INGB-12 gefilterte Eintraege sind keine Kandidaten der Suche")
     def test_req_ingb_12_keine_kandidaten(self):
         """[REQ-INGB-12] BM25-Suche (HYBRID) nach einem Wort nur im flavor-Text findet kein Haeppchen von beta-buch; die Pipe gibt es dem Modell nicht."""
         self.lege_an(["flavor", "meta"])
@@ -1345,7 +1284,6 @@ class TestTypFilter(TypTest):
         self.assertNotIn("Nebelmarke", an_modell)
         self.assertNotIn("Impressummarke", an_modell)
 
-    @unittest.skip("devloop: REQ-INGB-12 Buecher ohne typ_filter unveraendert (REQ-MB-30)")
     def test_req_ingb_12_ohne_filter_unveraendert(self):
         """[REQ-INGB-12] Gegenprobe: alpha-buch ohne typ_filter und ohne typ -> Haeppchenzahl gleich der mit DROP_TYPES="", kein KonfigFehler; alpha-buch ohne typ_filter mit flavor-Eintrag -> bleibt Kandidat."""
         self.lege_an(["flavor", "meta"])
@@ -1364,7 +1302,6 @@ class TestTypFilter(TypTest):
 
 
 class TestTypFilterStand(TypTest):
-    @unittest.skip("devloop: REQ-INGB-17 typ_filter setzen und entfernen bettet nur dieses Buch neu ein")
     def test_req_ingb_17_setzen_und_entfernen(self):
         """[REQ-INGB-17] typ_filter von beta-buch setzen -> genau die Haeppchen von beta-buch nach dem Filter eingebettet, nichts von alpha-buch; zweiter Lauf 0; entfernen -> wieder nur beta-buch, Zeilen gleich einem Frischbau ohne Filter."""
         self.lege_an()
@@ -1389,7 +1326,6 @@ class TestTypFilterStand(TypTest):
             self.baue()
         self.assertEqual(self.zeilen(), self.zeilen(frisch))
 
-    @unittest.skip("devloop: REQ-INGB-17 Fingerprint ohne typ_filter bitgleich zu bdc308f")
     def test_req_ingb_17_fingerprint_ohne_filter_bitgleich(self):
         """[REQ-INGB-17] Ohne typ_filter: buch_fingerprint und bestand_fingerprint gleich den Werten des Codes von bdc308f; ein Index vom Stand bdc308f meldet 'aktuell', Zaehler 0."""
         self.lege_an()
@@ -1411,7 +1347,6 @@ class TestTypFilterStand(TypTest):
         self.assertEqual(erg[SID][0], "aktuell")
         self.assertEqual(eingebettet, [])
 
-    @unittest.skip("devloop: REQ-INGB-17 sortierte Liste im Fingerprint")
     def test_req_ingb_17_fingerprint_mit_filter(self):
         """[REQ-INGB-17] Mit typ_filter geht die sortierte Liste in den Buch-Fingerprint ein: Reihenfolge egal, Inhalt nicht; alpha-buch unberuehrt."""
         konfig = rag.index_konfig()
@@ -1425,7 +1360,6 @@ class TestTypFilterStand(TypTest):
         self.assertNotEqual(werte["fm"][1], werte["f"][1])
         self.assertEqual(len({w[0] for w in werte.values()}), 1, "Fingerprint von alpha-buch haengt am Filter von beta-buch")
 
-    @unittest.skip("devloop: REQ-INGB-17 ungueltige typ_filter brechen ab")
     def test_req_ingb_17_ungueltige_werte(self):
         """[REQ-INGB-17] typ_filter [], ["fluff"], "flavor", ["flavor", "flavor"] -> KonfigFehler bei index (und in pruefe_buecher); Zeilen des Bestands vorher = nachher."""
         self.lege_an()
@@ -1441,7 +1375,6 @@ class TestTypFilterStand(TypTest):
                     self.baue()
                 self.assertEqual(self.zeilen(), vorher)
 
-    @unittest.skip("devloop: REQ-INGB-17 typ_filter ohne typ-Felder bricht ab")
     def test_req_ingb_17_filter_ohne_typ(self):
         """[REQ-INGB-17] typ_filter gesetzt, aber kein Eintrag mit typ -> KonfigFehler bei index mit 'classify.py'; Zeilen vorher = nachher."""
         ohne = [{k: v for k, v in e.items() if k not in ("typ", "typ_antwort")} for e in self.beta_mit_typen()]
@@ -1454,7 +1387,6 @@ class TestTypFilterStand(TypTest):
         self.assertIn("classify.py", str(ctx.exception))
         self.assertEqual(self.zeilen(), vorher)
 
-    @unittest.skip("devloop: REQ-INGB-17 Pipe meldet veraltet bis zum index")
     def test_req_ingb_17_pipe_meldet_veraltet(self):
         """[REQ-INGB-17] Nur typ_filter geaendert -> die Pipe meldet den Bestand bis zum naechsten index als 'veraltet' (ohne Modellaufruf), danach nicht mehr."""
         self.lege_an()
@@ -1562,7 +1494,6 @@ class TestAltwegeUnveraendert(BuchTest):
             self.assertEqual(neu[k], alt[k], f"{k} weicht vom Stand bdc308f ab ({argv})")
         return alt
 
-    @unittest.skip("devloop: REQ-INGB-13 Altbestand-Weg byte-gleich zu bdc308f")
     def test_req_ingb_13_altbestand_weg_byte_gleich(self):
         """[REQ-INGB-13] Fester Attrappen-Lauf (3 PDF-Seiten, eine im Querformat mit Tabelle, eine Fragmentseite, Fusszeilen mit 'falscher' Zahl) auf dem Altbestand-Weg: knowledge.jsonl, spiel.json, Ausgabe, Modellaufrufe und Abbrueche gleich zum Code von bdc308f."""
         neu = [self.pdf_pfad, "--spiel", "Probe Spiel", "--sprache", "en", "--aliase", "PS"]
@@ -1578,7 +1509,6 @@ class TestAltwegeUnveraendert(BuchTest):
         r = self.vergleiche_auto([self.pdf_pfad, "--spiel", "Leeres Heft"], elemente=[])
         self.assertIsNotNone(r["fehler"])
 
-    @unittest.skip("devloop: REQ-INGB-13 Einzeldatei-Weg byte-gleich zu bdc308f")
     def test_req_ingb_13_einzeldatei_weg_byte_gleich(self):
         """[REQ-INGB-13] Derselbe Attrappen-Lauf auf dem Einzeldatei-Weg (ohne --spiel): knowledge.jsonl, Ausgabe, Modellaufrufe gleich zu bdc308f; vorhandene Einzeldatei -> gleicher Abbruch."""
         r = self.vergleiche_auto([self.pdf_pfad])
@@ -1605,7 +1535,6 @@ class TestAltwegeUnveraendert(BuchTest):
             self.assertEqual(neu[k], alt[k], f"{k} weicht vom Stand bdc308f ab (classify {argv})")
         return alt
 
-    @unittest.skip("devloop: REQ-INGB-13 classify ohne buch_id byte-gleich zu bdc308f")
     def test_req_ingb_13_classify_ohne_buch_id_byte_gleich(self):
         """[REQ-INGB-13] classify.py <spiel_id> (Altbestand), classify.py ohne Argument und classify.py fuer einen Altbestand ohne knowledge.jsonl: Dateien, Ausgabe, Modellaufrufe und Abbruch gleich zu bdc308f."""
         texte = ["Regel: ziehe eine Karte.", "Stimmungsvoller Erzaehltext.", "Weitere Regel."]
@@ -1627,7 +1556,6 @@ class TestAltwegeUnveraendert(BuchTest):
         r = self.vergleiche_classify(["probe-spiel"], lambda: rag.lege_spiel_an("Probe Spiel"))
         self.assertIsNotNone(r["fehler"])
 
-    @unittest.skip("devloop: REQ-INGB-13 Ausnahme b: auto_ingest ohne --buch-id im Mehr-Buecher-Bestand")
     def test_req_ingb_13_ausnahme_b_mehrbuch_ohne_buch_id(self):
         """[REQ-INGB-13] Ausnahme (b): Mehr-Buecher-Bestand testwelt, auto_ingest.py x.pdf --spiel-id testwelt --sprache en (bzw. --spiel Testwelt) -> KonfigFehler vor Docling mit '--buch-id', 'alpha-buch', 'beta-buch'; spiel.json byte-gleich, keine data/testwelt/knowledge.jsonl."""
         self.bestand()
@@ -1651,7 +1579,6 @@ class TestArchitektur(BuchTest):
         return [{k: v for k, v in e.items() if k not in ("spiel", "spiel_id", "buch_id")}
                 for e in lies(self.buchdatei(b, sid))]
 
-    @unittest.skip("devloop: REQ-INGB-14 Umbenennen der Bezeichner aendert kein Ergebnis")
     def test_req_ingb_14_umbenennen_aendert_nichts(self):
         """[REQ-INGB-14] Derselbe Doppelseiten-Lauf mit anderen Bezeichnern (Bestand, Name, buch_ids) ergibt dieselben Eintraege (ohne die Namensfelder) und dieselben Modellaufrufe."""
         erst = self.szenario(SID, NAME, A, B)
@@ -1662,7 +1589,6 @@ class TestArchitektur(BuchTest):
         self.assertEqual([a for a, _ in self.modell()], modell_erst)
         self.assertTrue(erst)
 
-    @unittest.skip("devloop: REQ-INGB-14 Tests laufen ohne Docling und ohne Ollama")
     def test_req_ingb_14_ohne_docling_und_ollama(self):
         """[REQ-INGB-14] Wirkungstests dieser Datei laufen in einem Kindprozess ohne importierbares docling und mit OLLAMA_URL=http://127.0.0.1:9 gruen und ohne Skip."""
         sperre = os.path.join(self.tmp.name, "sperre")
