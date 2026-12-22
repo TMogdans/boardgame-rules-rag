@@ -76,7 +76,9 @@ TESTS = ("test_classify.py", "test_ingest_seite.py", "test_wertung.py", "test_op
          "test_messung_vergleiche.py", "test_messung_bewerte.py", "test_messung_lauf.py",
          "test_messung_retrieval.py", "test_ketten.py",
          "test_mehrbuch.py", "test_einlesen_reparatur.py", "test_zerschneiden.py", "test_pdf_schrift.py",
-         "test_kritiker_luecken.py", "test_ergaenzung.py", "test_ergaenzung_mehrbuch.py")
+         "test_kritiker_luecken.py", "test_ergaenzung.py", "test_ergaenzung_mehrbuch.py", "test_ingest_buch.py")
+# Tests der Spec ingest-buch (Mutationen INGB* -- Heft als Buch einlesen, Altwege gleich zu bdc308f)
+INGB = ("test_ingest_buch.py",)
 # Tests des Mehr-Buecher-Bestands (Mutationen MBB* an einlesen.py -- nur diese Tests benutzen es)
 MBT = ("test_mehrbuch.py", "test_einlesen_reparatur.py", "test_zerschneiden.py", "test_pdf_schrift.py",
        "test_kritiker_luecken.py")
@@ -1580,6 +1582,21 @@ MUTATIONEN = [
     # REQ-ERGMB-16
     ("ERGMB16 Altbestand-Pruefung im Mehr-Buecher-Zweig wieder eingeschaltet",
      "openwebui_pipe.py", "        if stand_buecher is None and stand_wissen is not None:", "        if stand_wissen is not None:"),
+
+    # ---------- Spec ingest-buch (REQ-INGB-*) ----------
+    # Nur Mutationen an Code, der heute schon steht (Altwege, Fingerprint ohne typ_filter). Die Mutationen am
+    # neuen Buch-Weg legt implement an, sobald es die Zielzeilen gibt (Liste im Spec-PR).
+    # REQ-INGB-13: Konsolenausgabe, Dateien, Modellaufrufe des Altbestand-/Einzeldatei-Wegs gleich zu bdc308f
+    ("INGB13a Altbestand-/Einzeldatei-Weg: Schlusszeile der Ausgabe veraendert",
+     "auto_ingest.py", '    print(f"{len(chunks)} Chunks -> {know}")', '    print(f"{len(chunks)} Chunks nach {know}")', INGB),
+    ("INGB13b Altbestand-/Einzeldatei-Weg: Route des Fliesstexts umbenannt",
+     "auto_ingest.py", '                neu(p, "text-roh", txt)', '                neu(p, "text_roh", txt)', INGB),
+    ("INGB13c classify ohne buch_id: Ausgabe veraendert",
+     "classify.py", '    print("Klassifiziert:", counts)', '    print("Klassifiziert", counts)', INGB),
+    # REQ-INGB-17: Buch-Fingerprint ohne typ_filter bitgleich zu bdc308f
+    ("INGB17a Buch-Fingerprint ohne typ_filter (und ohne Ergaenzung) nicht mehr bitgleich",
+     "rag.py", '        return fingerprint(pfad, konfig)\n    h = hashlib.sha256(b"buch-ergaenzung',
+     '        return fingerprint(pfad, konfig + "|typ_filter")\n    h = hashlib.sha256(b"buch-ergaenzung', INGB),
 ]
 
 
