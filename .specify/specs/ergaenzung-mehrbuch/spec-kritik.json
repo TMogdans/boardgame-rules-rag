@@ -1,0 +1,195 @@
+{
+  "slug": "ergaenzung-mehrbuch",
+  "stopp": "decision",
+  "runden": [
+    {
+      "runde": 1,
+      "blocker": 0,
+      "offeneEntscheidungen": 3,
+      "befunde": [
+        {
+          "req": "O1 / REQ-ERGMB-1, -3, -4, -6, -11",
+          "kategorie": "offene_entscheidung",
+          "schwere": "hinweis",
+          "beleg": ".specify/specs/ergaenzungsdatei/spec.md:428 — „**F2** Ergänzungen im Mehr-Bücher-Bestand: je Spiel mit `buch_id` oder je Buch.“",
+          "begruendung": "Die Grundlage lässt den Ablageort ausdrücklich offen (Spec 3 F2 und A2, Z. 284–285). Für den Betreiber ist der Unterschied sichtbar: entweder eine Datei je Spiel wie heute oder je Buch eine eigene Datei, auf die die Einträge einer Quelle wie der DE-FAQ zu Grundspiel und Treue Gefährten verteilt werden müssen. Die Spec nennt dazu keine Entscheidung des Menschen.",
+          "optionen": [
+            {
+              "option": "A: je Buch, buecher/<buch_id>/ergaenzung.jsonl (Fassung der Spec)",
+              "folge": "Buch, Fassung und Seitenzählung ergeben sich aus dem Ablageort. Ändert sich die Ergänzung, wird nur dieses Buch neu eingebettet. Eine Quelle, die mehrere Bücher betrifft, wird auf mehrere Dateien verteilt. Ein Eintrag zu zwei Büchern hängt an einem davon (G4)."
+            },
+            {
+              "option": "B: je Bestand, data/<spiel_id>/ergaenzung.jsonl mit Pflichtfeld buch_id",
+              "folge": "Wie heute eine Datei je Spiel; beim Übergang von Stonesaga muss nur buch_id ergänzt werden. REQ-ERG-3 entfällt, und das Einbetten nur des betroffenen Buchs muss eigens geregelt werden."
+            },
+            {
+              "option": "C: beide Orte zulassen",
+              "folge": "Zwei Pflegewege und doppelte Prüf- und Veraltet-Logik. Einträge können an beiden Orten doppelt liegen."
+            }
+          ],
+          "empfehlung": "A, weil Seite und Fassung zum einzelnen Buch gehören und Spec 1 Fingerprint, Ersetzen und Einbetten bereits je Buch regelt; Spec 3 G3 nennt genau diesen Ort."
+        },
+        {
+          "req": "O3 / REQ-ERGMB-1, -5, -9 (Kopf von REQ-ERGMB-1 nennt nur O1, O2, O4, obwohl dort das Feld `fassung` als wirkungslos festgelegt wird)",
+          "kategorie": "offene_entscheidung",
+          "schwere": "hinweis",
+          "beleg": "Grundlage (Auftrag, Koordinator-Zusammenfassung) — „Errata aus zwei Quellen (deutsche Verlags-FAQ mit eigenem Errata-Stand des DE-Drucks; englisches Errata/FAQ)“; dazu .specify/specs/ergaenzungsdatei/spec.md:386 — „Nach einem Neueinlesen ist die Ergänzung von Hand zu prüfen.“",
+          "begruendung": "Laut Grundlage gehören Errata zu einem bestimmten Druck. Unter Option A (Fassung der Spec) bleibt eine Ergänzung nach dem Ersetzen des Buchs (REQ-MB-8) still am Buch und wird als Korrektur der neuen Fassung zitiert, auch wenn ein Eintrag `fassung` anders lautet. Nach Spec 3 (REQ-ERG-2) wäre das ein stiller statt eines lauten Fehlers. Nutzer würden dann eine veraltete Korrektur als gültig lesen. Die Spec nennt dazu keine Entscheidung des Menschen.",
+          "optionen": [
+            {
+              "option": "A: Die Ergänzung erbt die Fassung ihres Buchs, das Feld `fassung` ist ohne Wirkung (Fassung der Spec)",
+              "folge": "Nach einem Nachdruck oder Wechsel der Fassung zitiert die Pipe alte Errata als gültig, bis jemand sie von Hand prüft (G1)."
+            },
+            {
+              "option": "B: optionales Feld `fassung`; weicht es von der deklarierten Fassung ab, bricht index mit KonfigFehler ab",
+              "folge": "Nach dem Ersetzen eines Buchs meldet index laut, welche Einträge für den alten Druck geschrieben sind. Einträge ohne das Feld verhalten sich wie unter A. Die heutigen 45 Stonesaga-Einträge haben kein Feld `fassung` und bleiben gültig."
+            },
+            {
+              "option": "C: wie B, aber Pflichtfeld",
+              "folge": "Jeder Eintrag braucht die Fassung, auch reines Diagrammwissen ohne Druckbezug. Die vorhandenen Dateien müssen ergänzt werden."
+            }
+          ],
+          "empfehlung": "B, weil die Grundlage belegt, dass DE-Druck und EN v1.1 verschiedene Errata-Stände haben, und eine einzige Prüfregel den stillen Fall laut macht, ohne Diagrammwissen zu belasten."
+        },
+        {
+          "req": "O4 / REQ-ERGMB-1, -10",
+          "kategorie": "offene_entscheidung",
+          "schwere": "hinweis",
+          "beleg": "Grundlage (Auftrag, Koordinator-Zusammenfassung) — „Errata aus zwei Quellen (deutsche Verlags-FAQ mit eigenem Errata-Stand des DE-Drucks; englisches Errata/FAQ)“",
+          "begruendung": "Die Grundlage nennt zwei Quellen für denselben Bestand. Ob der Nutzer in der Fußzeile sieht, aus welcher Quelle eine Ergänzung stammt, oder ob es je Quelle eine eigene Datei gibt, ändert die Anzeige und die Pflege. Die Spec nennt dazu keine Entscheidung des Menschen.",
+          "optionen": [
+            {
+              "option": "A: eine Datei je Buch, die Quelle steht nur im Text und im wirkungslosen Feld `quelle` (Fassung der Spec)",
+              "folge": "Die Fußzeile zeigt nur „Ergänzung“. Die Quelle sieht der Nutzer nur, wenn der Text sie nennt; die heutigen Einträge beginnen mit „Offizielles Errata (v1.3.x)“."
+            },
+            {
+              "option": "B: mehrere Dateien ergaenzung*.jsonl je Buch, eine je Quelle",
+              "folge": "Jede Quelle wird getrennt gepflegt. Reihenfolge, Fingerprint und Veraltet-Prüfung müssen für eine Menge von Dateien neu geregelt werden."
+            },
+            {
+              "option": "C: wie A, aber `quelle` erscheint in Fußzeile und ask („Ergänzung: <quelle>“)",
+              "folge": "Die Herkunft je Quelle ist sichtbar. Der Wortlaut der Fußzeile weicht von Spec 3 ab."
+            }
+          ],
+          "empfehlung": "A, weil die vorhandenen Einträge ihre Quelle schon im Text nennen (errata-v1/README.md Z. 5–6) und C sich später ohne Änderung der Daten nachrüsten lässt."
+        },
+        {
+          "req": "O2 / REQ-ERGMB-1",
+          "kategorie": "offene_auslegung",
+          "schwere": "hinweis",
+          "beleg": ".specify/specs/ergaenzungsdatei/spec.md:57 — „`seite` (ganze Zahl ≥ 1, in derselben Seitenzählung wie die Wissensbasis des Bestands)“; .specify/specs/mehrbuch-bestand/spec.md:446 — „Fundstelle und Golden-Set-Seite eines Mehr-Bücher-Bestands ist die **gedruckte** Seite“",
+          "begruendung": "Die Spec führt O2 als offene Produktentscheidung. Die Grundlage beantwortet die Frage aber: Spec 3 bindet `seite` an die Zählung der Wissensbasis, und Spec 1 macht in einem Mehr-Bücher-Bestand die gedruckte Seite zur Fundstelle. Option A folgt daraus, die Spec kann sie selbst als Entscheidung ausweisen. O2 muss deshalb nicht als Frage an den Menschen gehen; offen bleiben drei echte Entscheidungen (O1, O3, O4)."
+        },
+        {
+          "req": "REQ-ERGMB-7 gegen REQ-ERGMB-4",
+          "kategorie": "offene_auslegung",
+          "schwere": "hinweis",
+          "beleg": ".specify/specs/ergaenzungsdatei/spec.md:401–404 — „G11 Mehr-Bücher-Bestand mit abgelegter `ergaenzung.jsonl`: … Die Pipe zeigt dagegen keine „veraltet“-Meldung und antwortet aus dem vorhandenen Index ohne die Datei“",
+          "begruendung": "REQ-ERGMB-7 verlangt, dass ein Mehr-Bücher-Bestand ohne Buch-Ergänzung in Pipe, Fußzeile und ask-Ausgabe gleich zum Stand e1c0672 bleibt. REQ-ERGMB-4 ändert aber gerade für einen solchen Bestand mit Bestands-Ergänzung die Antwort der Pipe (von Antwort mit Fußzeile auf „veraltet“) und erweitert den Text des KonfigFehlers. Die Ausnahme sollte in REQ-ERGMB-7 ausdrücklich stehen. Sonst kann ein Implementierer zwischen zwei sich widersprechenden REQs wählen, und ein Gleichheitstest auf Basis von e1c0672 mit Bestands-Ergänzung wäre rot."
+        },
+        {
+          "req": "REQ-ERGMB-4 / Smoke „Nach dem Deploy“",
+          "kategorie": "luecke",
+          "schwere": "hinweis",
+          "beleg": "Grundlage (Auftrag, Koordinator-Zusammenfassung) — „Heute läuft Stonesaga live als Altbestand (englisches Heft) mit 45 Errata-Häppchen als Ergänzung“; Code openwebui_pipe.py:373–374 und :397–405",
+          "begruendung": "Gemessen am Code: `_lade_spiel` prüft den Altbestand-Fingerprint immer, wenn data/<spiel_id>/knowledge.jsonl existiert (Z. 397), auch bei einem Mehr-Bücher-Bestand. Bleibt beim Übergang von Stonesaga die alte knowledge.jsonl liegen (A8 baut die Buchdatei als Kopie davon), vergleicht die Pipe altbestand_fingerprint mit dem gespeicherten Mehr-Bücher-Stand. Die beiden passen nie zusammen, die Pipe meldet also dauerhaft „veraltet“, und `rag.py index` behebt das nicht. „Nach dem Deploy“ verspricht nach Verschieben und index aber eine Fußzeile mit `Ergänzung (`. Abhilfe: Entweder nennt die Meldung von REQ-ERGMB-4 das Entfernen der alten knowledge.jsonl, oder es kommt als Grenze bzw. Teil von F2 in die Spec."
+        },
+        {
+          "req": "Smoke Schritt 1",
+          "kategorie": "offene_auslegung",
+          "schwere": "hinweis",
+          "beleg": ".specify/specs/ergaenzungsdatei/spec.md:93–94 — „die Meldung nennt die Datei und sagt, dass Ergänzungen nur für Altbestände gelten“",
+          "begruendung": "Der Smoke erwartet in der Meldung das konkrete Ziel `buecher/grundspiel-en/ergaenzung.jsonl`. Der Detektor von REQ-ERGMB-4 (a) verlangt dagegen nur „buecher/“, die buch_ids und „buch_id“. Eine Meldung der Form `buecher/<buch_id>/ergaenzung.jsonl` plus Liste der buch_ids erfüllt das REQ und lässt den Smoke trotzdem scheitern. Smoke und REQ sollten dieselbe Erwartung haben."
+        },
+        {
+          "req": "REQ-ERGMB-5 (Index-Ausgabe bei Status „aktuell“)",
+          "kategorie": "offene_auslegung",
+          "schwere": "hinweis",
+          "beleg": ".specify/specs/ergaenzungsdatei/spec.md:414–415 — „G14 Die Zeile `ergaenzung: n Haeppchen` erscheint bei jedem `index`-Lauf eines Bestands mit Ergänzung, auch bei Status „aktuell“.“",
+          "begruendung": "Für den Altbestand legt Spec 3 fest, dass die Ergänzungszeile auch bei „aktuell“ erscheint. Für Bücher regelt REQ-ERGMB-5 das nicht: Der Pfad „aktuell“ in `_aktualisiere_buecher` (rag.py:1424–1429) gibt nur die gespeicherte Gesamtzahl aus und schneidet nichts. Detektor (e) und Smoke Schritt 3 lassen beide Lesarten zu."
+        },
+        {
+          "req": "Annahme A1",
+          "kategorie": "offene_auslegung",
+          "schwere": "hinweis",
+          "beleg": ".specify/specs/ergaenzungsdatei/spec.md:270–272 — „A1 und A3 hat Tobias inzwischen entschieden (E1, E2), A2 hat der Kritiker in Runde 2 nicht vorgelegt.“",
+          "begruendung": "A1 begründet das Pflichtfeld buch_id mit „Spec 3 (A7, dort bestätigt)“. Unter den Entscheidungen des Menschen in Spec 3 (E1 bis E3) ist A7 nicht. Die Begründung aus der Sache (DE und EN seitengleich) trägt die Annahme. Der Hinweis „bestätigt“ täuscht aber eine Entscheidung des Menschen vor und sollte entfallen."
+        }
+      ]
+    }
+  ],
+  "rueckkanten": [
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-ERGMB-1",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #1",
+      "grund": "Rueckkante Runde 1 -> specify (Fassung 2): Entscheidungen E1-E3 des Menschen und Hinweise des Kritikers",
+      "aenderung": "E1 Ablage je Buch eingetragen"
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-ERGMB-2",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #2",
+      "grund": "Rueckkante Runde 1 -> specify (Fassung 2): Entscheidungen E1-E3 des Menschen und Hinweise des Kritikers",
+      "aenderung": "E2 Fassungsbindung: Feld fassung, Fall 10"
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-ERGMB-10",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #3",
+      "grund": "Rueckkante Runde 1 -> specify (Fassung 2): Entscheidungen E1-E3 des Menschen und Hinweise des Kritikers",
+      "aenderung": "E3 eine Datei je Buch, Quelle als Folge-Issue F3"
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-ERGMB-1",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #4",
+      "grund": "Rueckkante Runde 1 -> specify (Fassung 2): Entscheidungen E1-E3 des Menschen und Hinweise des Kritikers",
+      "aenderung": "O2 als Annahme A13 statt Entscheidung"
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-ERGMB-7",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #5",
+      "grund": "Rueckkante Runde 1 -> specify (Fassung 2): Entscheidungen E1-E3 des Menschen und Hinweise des Kritikers",
+      "aenderung": "Ausnahmen fuer REQ-ERGMB-4 und -16 aufgenommen"
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-ERGMB-16",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #6",
+      "grund": "Rueckkante Runde 1 -> specify (Fassung 2): Entscheidungen E1-E3 des Menschen und Hinweise des Kritikers",
+      "aenderung": "neu: liegen gebliebene knowledge.jsonl im Mehr-Buecher-Bestand, Pipe-Altbestandpruefung"
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-ERGMB-4",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #7",
+      "grund": "Rueckkante Runde 1 -> specify (Fassung 2): Entscheidungen E1-E3 des Menschen und Hinweise des Kritikers",
+      "aenderung": "Detektor (a) und Smoke Schritt 1 auf Zielpfad je Buch angeglichen"
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-ERGMB-5",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #8",
+      "grund": "Rueckkante Runde 1 -> specify (Fassung 2): Entscheidungen E1-E3 des Menschen und Hinweise des Kritikers",
+      "aenderung": "Ergaenzungszeile auch bei Status aktuell"
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-ERGMB-1",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #9",
+      "grund": "Rueckkante Runde 1 -> specify (Fassung 2): Entscheidungen E1-E3 des Menschen und Hinweise des Kritikers",
+      "aenderung": "Annahme A1 Wortlaut korrigiert (A7 war keine Entscheidung)"
+    }
+  ]
+}
