@@ -46,7 +46,7 @@ _FUSSZEILE_INDEX = re.compile(r"(?:\n\n)?---\n\*Quelle: [^\n]*\*\s*\Z")
 _HINWEIS_TEILWEISE = re.compile(r"(?:\n\n)?Hinweis: nur teilweise belegt[^\n]*\s*\Z")
 # Mindest-Schnittstelle des geladenen rag.py fuer den Index-Weg (rag.SCHNITTSTELLE).
 # Ein aelterer Clone im Mount ergaebe sonst AttributeError mitten in der Antwort.
-MIN_SCHNITTSTELLE = 9      # 9: Ergaenzungsdatei (REQ-ERG-11) -- ein aelteres rag.py ginge still an ihr vorbei
+MIN_SCHNITTSTELLE = 10     # 10: Buch-Ergaenzung (REQ-ERGMB-12) -- ein aelteres rag.py ginge still an ihr vorbei
 _RAG_ALTER_WEG = ("lies_drop_types", "baue_knowledge_chunks", "l2norm", "embed", "retrieve", "baue_nachrichten",
                    "setze_verlauf_ein")
 # Nur mit Valve ENTSCHEIDUNG gebraucht -- ein aelterer Clone bleibt ohne es nutzbar.
@@ -54,7 +54,8 @@ _RAG_ENTSCHEIDUNG = ("entscheide", "entscheid_text_nichts", "entscheid_hinweis")
 _RAG_INDEX_WEG = _RAG_ALTER_WEG + ("oeffne_index", "spiele_im_index", "katalog_aus_index", "ordne_spiel",
                                    "chat_woerterbuch", "spiel_im_chat", "RUECKFRAGE", "KEIN_REGELHEFT", "index_konfig",
                                    "stand_im_index", "altbestand_fingerprint", "lade_spiel", "knowledge_pfad",
-                                   "ergaenzung_pfad", "KonfigFehler")
+                                   "ergaenzung_pfad", "KonfigFehler", "bestand_fingerprint", "wissens_dateien",
+                                   "fundstelle")
 
 
 # ---------- reine Helfer (ohne Netz, testbar) ----------
@@ -103,6 +104,11 @@ def fundstellen(hits):
     return FUSSZEILE_START + ", ".join(teile) + "*"
 
 
+def _kennzeichen_buch(h):
+    """Kennzeichnung eines Ergaenzungs-Haeppchens eines Mehr-Buecher-Bestands in der Fusszeile (REQ-ERGMB-10)."""
+    return " Ergänzung" if h.get("herkunft") == "ergaenzung" else ""
+
+
 def fundstellen_spiel(hits, spiel):
     """Fusszeile des Index-Wegs: welches Spiel, welche Seiten -- sichtbar, welches Heft
     geantwortet hat (auch bei STANDARD_SPIEL und im Chat ohne Nennung).
@@ -110,7 +116,8 @@ def fundstellen_spiel(hits, spiel):
     Mehr-Buecher-Bestand: je Treffer seine Fundstelle (Buch, Fassung, Seite, ggf. Hinweis), wie sie
     _suche_spiel mit rag.fundstelle angehaengt hat -- dieselbe Funktion wie Prompt und CLI."""
     if any("fundstelle" in h for h, _ in hits):
-        teile = [f"{h['fundstelle']} ({s:.3f})" for h, s in hits]
+        # jedes Ergaenzungs-Haeppchen als "<Fundstelle> Ergänzung (score)" (Spec ergaenzung-mehrbuch, REQ-ERGMB-10)
+        teile = [f"{h['fundstelle']}{_kennzeichen_buch(h)} ({s:.3f})" for h, s in hits]
         return f"\n\n---\n*Quelle: {spiel} -- Abgerufen: {'; '.join(teile)}*"
     seiten = list(dict.fromkeys(str(h["seite"]) for h, _ in hits))
     # Ergaenzungs-Haeppchen (Spec ergaenzungsdatei, REQ-ERG-9) als "S. n Ergänzung (score)"; die Seitenliste
@@ -387,14 +394,24 @@ class Pipe:
             return self._spiel_cache[key]
         konfig = rag.index_konfig()
         if stand_buecher is not None:
+            if stand_erg is not None:
+                # Bestands-Ergaenzung in einem Mehr-Buecher-Bestand: `rag.py index` lehnt sie ab und nennt den
+                # Uebergang -- nicht still aus dem Index antworten (REQ-ERGMB-4)
+                raise rag.KonfigFehler(
+                    f"Index fuer {spiel_id!r} ist veraltet: neben den Buechern liegt die Ergaenzung {erg}, die nur "
+                    f"fuer Altbestaende gilt. Auf dem Host `CHUNK_SIZE={v.CHUNK_SIZE} CHUNK_OVERLAP={v.CHUNK_OVERLAP} "
+                    f"EMBED_MODEL={v.EMBED_MODEL} python rag.py index {spiel_id}` laufen lassen; es nennt den Weg.")
             stand = rag.stand_im_index(con, spiel_id, konfig)
             if stand and stand[0] != rag.bestand_fingerprint(spiel_id, data_dir, konfig):
                 raise rag.KonfigFehler(
-                    f"Index fuer {spiel_id!r} ist veraltet: eine Buchdatei oder die Deklaration in spiel.json hat "
+                    f"Index fuer {spiel_id!r} ist veraltet: eine Buchdatei, eine Buch-Ergaenzung oder die "
+                    f"Deklaration in spiel.json hat "
                     f"sich seit dem letzten `rag.py index` geaendert. Auf dem Host `CHUNK_SIZE={v.CHUNK_SIZE} "
                     f"CHUNK_OVERLAP={v.CHUNK_OVERLAP} EMBED_MODEL={v.EMBED_MODEL} "
                     f"python rag.py index {spiel_id}` laufen lassen.")
-        if stand_wissen is not None:
+        # Altbestand-Pruefung nur fuer Altbestaende: eine liegen gebliebene knowledge.jsonl eines
+        # Mehr-Buecher-Bestands wirkt nicht (REQ-ERGMB-16), wie in `rag.py index`
+        if stand_buecher is None and stand_wissen is not None:
             stand = rag.stand_im_index(con, spiel_id, konfig)
             if stand and stand[0] != rag.altbestand_fingerprint(spiel_id, data_dir, konfig):
                 raise rag.KonfigFehler(
@@ -414,7 +431,8 @@ class Pipe:
 
     @staticmethod
     def _buchdateien(rag, spiel_id, data_dir):
-        """spiel.json + Buchdateien eines Mehr-Buecher-Bestands neben dem Index, sonst None."""
+        """spiel.json + Buchdateien (mit Buch-Ergaenzungen, REQ-ERGMB-11) eines Mehr-Buecher-Bestands neben dem
+        Index, sonst None."""
         meta_pfad = os.path.join(data_dir, spiel_id, "spiel.json")
         if not hasattr(rag, "wissens_dateien") or not os.path.exists(meta_pfad):
             return None

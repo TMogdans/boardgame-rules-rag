@@ -532,7 +532,6 @@ class PipeBasis(ErgMbBasis):
 # A. Ablage, Pruefung, Uebergang
 # ===================================================================================
 class TestAblage(ErgMbBasis):
-    @unittest.skip("devloop: REQ-ERGMB-1 Buch-Ergaenzung wird unter ihrem Buch indexiert")
     def test_req_ergmb_1_buch_ergaenzung_unter_ihrem_buch(self):
         """[REQ-ERGMB-1] Nur beta-buch hat eine Ergaenzung (mit quelle/fassung/Pfad, ohne typ/fassung/Pfad) -> "neu"; beide Eintraege unter beta-buch, keiner unter alpha-buch."""
         self.standard()
@@ -548,7 +547,6 @@ class TestAblage(ErgMbBasis):
         n_buch = len(rag.buch_stuecke(alpha(), buch(A))) + len(rag.buch_stuecke(beta(), buch(B)))
         self.assertEqual(len(chunks), n_buch + 2)
 
-    @unittest.skip("devloop: REQ-ERGMB-1 weitere Felder ohne Wirkung")
     def test_req_ergmb_1_weitere_felder_ohne_wirkung(self):
         """[REQ-ERGMB-1] (E3) quelle, route, spiel und beliebige Zusatzfelder aendern weder Index-Zeilen noch lade_spiel-Dicts."""
         mit = [ee(B, 901, 12, "Feuer ergzwoelf", quelle="handnotiz", route="vektor", spiel=NAME, notiz={"x": [1]}),
@@ -568,7 +566,6 @@ class TestAblage(ErgMbBasis):
             self.assertFalse({"quelle", "route", "notiz"} & set(c), c)
         self.assertEqual(sum(c.get("herkunft") == "ergaenzung" for c in c1), 2)
 
-    @unittest.skip("devloop: REQ-ERGMB-1 fehlende Ergaenzung ist kein Fehler")
     def test_req_ergmb_1_ohne_datei_kein_fehler(self):
         """[REQ-ERGMB-1] Ohne Buch-Ergaenzung: "neu", keine Zeile mit herkunft, kein Feld herkunft in lade_spiel."""
         self.standard({})
@@ -617,7 +614,6 @@ class TestPruefung(ErgMbBasis):
         self.assertEqual(self.stand_jetzt(), self.vorher, "alter Index-Stand des Bestands wurde veraendert")
         return msg
 
-    @unittest.skip("devloop: REQ-ERGMB-2 Fall 1 kein JSON-Objekt")
     def test_req_ergmb_2_fall_1_kein_json_objekt(self):
         """[REQ-ERGMB-2] Fall 1: Zeile ist kein JSON-Objekt -> KonfigFehler mit Pfad und Zeile; Zeilen und buch_staende unveraendert."""
         for kaputt in ('{"id": 4711, "spiel_id": "testwelt", "buch_id": "beta-buch", "seite": 21, "text": "ab',
@@ -625,42 +621,36 @@ class TestPruefung(ErgMbBasis):
             with self.subTest(kaputt=kaputt):
                 self.bricht_ab(self.datei(kaputt), zeile=3)
 
-    @unittest.skip("devloop: REQ-ERGMB-2 Fall 2 spiel_id")
     def test_req_ergmb_2_fall_2_spiel_id_fehlt_oder_fremd(self):
         """[REQ-ERGMB-2] Fall 2: spiel_id fehlt oder weicht vom Bestandsverzeichnis ab -> KonfigFehler mit Pfad, Zeile, id."""
         for wert in (FEHLT, "anderes-spiel", SID2, None, ""):
             with self.subTest(spiel_id=wert):
                 self.bricht_ab(self.datei(self.mit(spiel_id=wert)), zeile=3, eid=4711)
 
-    @unittest.skip("devloop: REQ-ERGMB-2 Fall 3 seite")
     def test_req_ergmb_2_fall_3_seite_ungueltig(self):
         """[REQ-ERGMB-2] Fall 3: seite fehlt, keine ganze Zahl, < 1 oder Wahrheitswert -> KonfigFehler mit Pfad, Zeile, id."""
         for wert in (FEHLT, "21", 21.5, 0, -3, True, None, [21]):
             with self.subTest(seite=wert):
                 self.bricht_ab(self.datei(self.mit(seite=wert)), zeile=3, eid=4711)
 
-    @unittest.skip("devloop: REQ-ERGMB-2 Fall 4 text")
     def test_req_ergmb_2_fall_4_text_ungueltig(self):
         """[REQ-ERGMB-2] Fall 4: text fehlt, keine Zeichenkette oder nur Leerraum -> KonfigFehler mit Pfad, Zeile, id."""
         for wert in (FEHLT, 17, ["Ein Pfeil"], None, "", "   \t\n  "):
             with self.subTest(text=wert):
                 self.bricht_ab(self.datei(self.mit(text=wert)), zeile=3, eid=4711)
 
-    @unittest.skip("devloop: REQ-ERGMB-2 Fall 5 id keine ganze Zahl")
     def test_req_ergmb_2_fall_5_id_fehlt_oder_keine_ganze_zahl(self):
         """[REQ-ERGMB-2] Fall 5: id fehlt oder ist keine ganze Zahl -> KonfigFehler mit Pfad und Zeile."""
         for wert in (FEHLT, "4711", 47.5, None):
             with self.subTest(id=wert):
                 self.bricht_ab(self.datei(self.mit(id=wert)), zeile=3)
 
-    @unittest.skip("devloop: REQ-ERGMB-2 Fall 5 doppelte id")
     def test_req_ergmb_2_fall_5_doppelte_id_nennt_beide_zeilen(self):
         """[REQ-ERGMB-2] Fall 5: doppelte id innerhalb der Datei -> KonfigFehler nennt beide Zeilen (2 und 4) und die id."""
         inhalt = "\n".join([self.gueltig(501), self.gueltig(4711, 22, "Erster Pfeil."), self.gueltig(503),
                             self.gueltig(4711, 23, "Zweiter Pfeil.")]) + "\n"
         self.bricht_ab(inhalt, eid=4711, weitere=(2, 4))
 
-    @unittest.skip("devloop: REQ-ERGMB-2 Fall 6 typ")
     def test_req_ergmb_2_fall_6_typ_unbekannt(self):
         """[REQ-ERGMB-2] Fall 6: typ gesetzt, aber nicht aus rag.CHUNK_TYPEN -> KonfigFehler mit Pfad, Zeile, id."""
         for wert in ("Regel", "diagramm", "", 3):
@@ -668,35 +658,30 @@ class TestPruefung(ErgMbBasis):
             with self.subTest(typ=wert):
                 self.bricht_ab(self.datei(self.mit(typ=wert)), zeile=3, eid=4711)
 
-    @unittest.skip("devloop: REQ-ERGMB-2 Fall 7 leere Datei")
     def test_req_ergmb_2_fall_7_datei_ohne_eintrag(self):
         """[REQ-ERGMB-2] Fall 7: Datei ohne einen einzigen Eintrag (leer oder nur Leerzeilen) -> KonfigFehler mit Pfad."""
         for inhalt in ("", "\n", "\n\n   \n\t\n"):
             with self.subTest(inhalt=inhalt):
                 self.bricht_ab(inhalt)
 
-    @unittest.skip("devloop: REQ-ERGMB-2 Fall 8 buch_id")
     def test_req_ergmb_2_fall_8_buch_id_fehlt_oder_fremd(self):
         """[REQ-ERGMB-2] Fall 8: buch_id fehlt oder weicht vom Buchverzeichnis ab (auch ein anderes deklariertes Buch) -> KonfigFehler mit Pfad, Zeile, id."""
         for wert in (FEHLT, A, "anderes-buch", None, "", "Beta-Buch", 7):
             with self.subTest(buch_id=wert):
                 self.bricht_ab(self.datei(self.mit(buch_id=wert)), zeile=3, eid=4711)
 
-    @unittest.skip("devloop: REQ-ERGMB-2 Fall 9 abschnittspfad")
     def test_req_ergmb_2_fall_9_abschnittspfad_ungueltig(self):
         """[REQ-ERGMB-2] Fall 9: abschnittspfad gesetzt, aber keine Liste nicht leerer Zeichenketten -> KonfigFehler mit Pfad, Zeile, id."""
         for wert in ("Nachtrag", [""], ["Nachtrag", ""], [1], ["Nachtrag", None], {"a": 1}, 5):
             with self.subTest(abschnittspfad=wert):
                 self.bricht_ab(self.datei(self.mit(abschnittspfad=wert)), zeile=3, eid=4711)
 
-    @unittest.skip("devloop: REQ-ERGMB-2 Fall 10 fassung ungleich")
     def test_req_ergmb_2_fall_10_fassung_ungleich(self):
         """[REQ-ERGMB-2] Fall 10: fassung gesetzt und ungleich der deklarierten (exakt; Nicht-Zeichenkette gilt als ungleich) -> KonfigFehler mit Pfad, Zeile, id."""
         for wert in ("alpha", "Beta", "beta ", "gamma", 7, ["beta"]):
             with self.subTest(fassung=wert):
                 self.bricht_ab(self.datei(self.mit(fassung=wert)), zeile=3, eid=4711)
 
-    @unittest.skip("devloop: REQ-ERGMB-2 Fall 10 mit Wirkung und Gegenfall")
     def test_req_ergmb_2_fall_10_meldung_wirkung_und_gegenfall(self):
         """[REQ-ERGMB-2] Fall 10 (E2): fassung "alpha" an beta-buch -> Meldung mit Pfad, Zeile, id, "alpha" und "beta"; mit "beta" und ohne fassung -> "neu", beide Haeppchen tragen beta."""
         msg = self.bricht_ab(als_jsonl([ee(B, 4711, 12, "Feuer fassungstext", fassung="alpha")]), zeile=1, eid=4711)
@@ -711,7 +696,6 @@ class TestPruefung(ErgMbBasis):
         self.assertEqual(h["Feuer fassungstext"], (B, "ergaenzung", "beta", "de"))
         self.assertEqual(h["Erde ohnefassung"], (B, "ergaenzung", "beta", "de"))
 
-    @unittest.skip("devloop: REQ-ERGMB-2 Fall 10 Buchersatz")
     def test_req_ergmb_2_fall_10_buchersatz(self):
         """[REQ-ERGMB-2] Fall 10: beta-buch auf Fassung delta umgestellt, Eintrag mit fassung "beta" unveraendert -> KonfigFehler (beta und delta); Eintraege ohne fassung gehen mit und tragen delta."""
         self.schreibe_erg(B, [ee(B, 4711, 12, "Feuer fassungstext", fassung="beta"),
@@ -736,7 +720,6 @@ class TestPruefung(ErgMbBasis):
         self.assertEqual(h["Erde ohnefassung"], (B, "ergaenzung", "delta", "de"))
         self.assertNotIn("Feuer fassungstext", h)
 
-    @unittest.skip("devloop: REQ-ERGMB-2 index --alle laeuft weiter")
     def test_req_ergmb_2_alle_indexiert_uebrige_weiter(self):
         """[REQ-ERGMB-2] index --alle: kaputte Buch-Ergaenzung -> alter Stand des ganzen Bestands bleibt, der andere Bestand steht danach auf "neu", Ende mit KonfigFehler."""
         self.schreibe_erg_roh(B, self.datei(self.mit(buch_id=FEHLT)))
@@ -749,7 +732,6 @@ class TestPruefung(ErgMbBasis):
         self.assertEqual(self.stand_jetzt(), self.vorher)
         self.assertIn("Kapitel\nWasser Wasser alphazehn", texte(self.lade(SID2)[0]))
 
-    @unittest.skip("devloop: REQ-ERGMB-2 gleiche id in zwei Ergaenzungen ist kein Fehler")
     def test_req_ergmb_2_gegenprobe_gleiche_id_in_zwei_buechern(self):
         """[REQ-ERGMB-2] Gegenprobe: dieselbe id in den Ergaenzungen zweier Buecher und eine id, die auch in der Buchdatei steht -> kein Fehler, "neu"."""
         self.schreibe_erg(A, [ee(A, 901, 10, "Wasser gleicheid-alpha")])
@@ -762,7 +744,6 @@ class TestPruefung(ErgMbBasis):
         self.assertEqual(h["Feuer gleicheid-beta"][:2], (B, "ergaenzung"))
         self.assertEqual(h["Erde wie-buchdatei"][:2], (B, "ergaenzung"))
 
-    @unittest.skip("devloop: REQ-ERGMB-2 Exit-Code 2 bei index und ask")
     def test_req_ergmb_2_cli_exit_code_2_bei_index_und_ask(self):
         """[REQ-ERGMB-2] `rag.py index <id>`, `index --alle`, `ask --spiel`: Exit-Code 2, Meldung mit Pfad/Zeile/id, keine Antwort, Zeilen unveraendert."""
         self.schreibe_erg_roh(B, self.datei(self.mit(buch_id=FEHLT)))
@@ -778,7 +759,6 @@ class TestPruefung(ErgMbBasis):
 
 
 class TestUndeklariert(ErgMbBasis):
-    @unittest.skip("devloop: REQ-ERGMB-3 Ergaenzung ohne deklariertes Buch")
     def test_req_ergmb_3_ergaenzung_in_undeklariertem_verzeichnis(self):
         """[REQ-ERGMB-3] buecher/alt-buch/ergaenzung.jsonl (gueltig, buch_id alt-buch) bei deklarierten alpha-buch/beta-buch -> KonfigFehler mit Pfad und beiden buch_ids; Zeilen unveraendert."""
         self.standard({})
@@ -799,7 +779,6 @@ class TestUndeklariert(ErgMbBasis):
         with self.assertRaises(rag.KonfigFehler):
             self.ask("Feuer")
 
-    @unittest.skip("devloop: REQ-ERGMB-3 leeres Verzeichnis ohne Datei wie heute")
     def test_req_ergmb_3_leeres_verzeichnis_ohne_datei_wie_heute(self):
         """[REQ-ERGMB-3] Ohne die Datei (das leere Verzeichnis alt-buch bleibt liegen) -> "aktuell", nichts eingebettet, Zeilen unveraendert."""
         self.standard({})
@@ -830,7 +809,6 @@ class TestUebergang(ErgMbBasis):
         for b in buecher:
             self.schreibe_buch(b, {A: alpha(), B: beta()}[b])
 
-    @unittest.skip("devloop: REQ-ERGMB-4 (a) Meldung beim Uebergang")
     def test_req_ergmb_4_a_bestands_ergaenzung_liegen_gelassen(self):
         """[REQ-ERGMB-4] (a) Umgestellt auf zwei Buecher, Bestands-Ergaenzung liegt -> KonfigFehler mit Pfad, beiden Zielpfaden, "buch_id", "nur ... Altbestaende"; Zeilen unveraendert; ask ebenso."""
         vorher = self.altbestand_mit_ergaenzung()
@@ -850,7 +828,6 @@ class TestUebergang(ErgMbBasis):
                 self.assertRegex(msg, r"nur\b[^\n]{0,40}Altbest(?:ä|ae)nd")
                 self.assertEqual((zeilen_hash(self.index, SID), staende(self.index, SID)), vorher)
 
-    @unittest.skip("devloop: REQ-ERGMB-4 (a) keine automatische Zuordnung bei einem Buch")
     def test_req_ergmb_4_a_ein_buch_keine_automatische_zuordnung(self):
         """[REQ-ERGMB-4] (a) Auch bei genau einem deklarierten Buch -> KonfigFehler mit Zielpfad dieses Buchs; keine Zeile mit herkunft, Zeilen unveraendert."""
         vorher = self.altbestand_mit_ergaenzung()
@@ -864,7 +841,6 @@ class TestUebergang(ErgMbBasis):
         self.assertEqual((zeilen_hash(self.index, SID), staende(self.index, SID)), vorher)
         self.assertEqual(zeilen(self.index, SID, "text", "AND buch_id IS NOT NULL"), [])
 
-    @unittest.skip("devloop: REQ-ERGMB-4 (b) verschoben ohne buch_id")
     def test_req_ergmb_4_b_verschoben_ohne_buch_id(self):
         """[REQ-ERGMB-4] (b) Eintraege nach buecher/alpha-buch/ergaenzung.jsonl verschoben, ohne buch_id -> KonfigFehler Fall 8 mit Zeile 1 und deren id; Zeilen unveraendert."""
         vorher = self.altbestand_mit_ergaenzung()
@@ -879,7 +855,6 @@ class TestUebergang(ErgMbBasis):
         self.assertTrue(nennt_id(msg, alt_erg(SID)[0]["id"]), msg)
         self.assertEqual((zeilen_hash(self.index, SID), staende(self.index, SID)), vorher)
 
-    @unittest.skip("devloop: REQ-ERGMB-4 (c) mit buch_id neu")
     def test_req_ergmb_4_c_mit_buch_id_neu(self):
         """[REQ-ERGMB-4] (c) Verschoben und mit buch_id -> "neu", Ergaenzungs-Haeppchen unter dem gewaehlten Buch."""
         self.altbestand_mit_ergaenzung()
@@ -894,7 +869,6 @@ class TestUebergang(ErgMbBasis):
 
 
 class TestUebergangPipe(PipeBasis):
-    @unittest.skip("devloop: REQ-ERGMB-4 (d) Pipe meldet veraltet bei Bestands-Ergaenzung")
     def test_req_ergmb_4_d_pipe_veraltet_bei_bestands_ergaenzung(self):
         """[REQ-ERGMB-4] (d) Mehr-Buecher-Bestand indexiert, danach Bestands-Ergaenzung abgelegt -> "veraltet" und Index-Befehl, kein LLM; Datei entfernt -> normale Antwort."""
         self.standard({})
@@ -920,7 +894,6 @@ class TestUebergangPipe(PipeBasis):
 # B. Indexierung
 # ===================================================================================
 class TestAufnahme(ErgMbBasis):
-    @unittest.skip("devloop: REQ-ERGMB-5 (a) wie Anhaenge-Gegenstueck")
     def test_req_ergmb_5_a_wie_anhaenge_gegenstueck(self):
         """[REQ-ERGMB-5] (a) Zwei Buecher mit Ergaenzung gegen Anhaenge-Gegenstueck: gleiche Folge (buch_id, fassung, seite, seiten, abschnittspfad, inhaltsart, text), gleiche Dicts, bitgleiche Vektoren; nur Ergaenzungs-Haeppchen mit herkunft."""
         buecher = [buch(A), buch(B, inhaltsarten=[(("Nachtrag",), "welt")])]
@@ -952,7 +925,6 @@ class TestAufnahme(ErgMbBasis):
         self.assertIn("Nachtrag\nFeuer ergzwoelf", texte(cx))
         self.assertIn("Feuer Erde ergfuenfzehn", texte(cx))
 
-    @unittest.skip("devloop: REQ-ERGMB-5 (a) Felder der Zeile")
     def test_req_ergmb_5_a_felder_der_zeile(self):
         """[REQ-ERGMB-5] Ergaenzungs-Zeile: buch_id/fassung/sprache des Buchs, seite des Eintrags, seiten = [seite], seite_pdf leer, typ aus dem Eintrag, herkunft "ergaenzung"."""
         self.lege_an([buch(A), buch(B, sprache="en")], {A: alpha(), B: beta()},
@@ -966,7 +938,6 @@ class TestAufnahme(ErgMbBasis):
                           (B, "beta", "en", 15, [15], None, None, [], "Feuer Erde ergfuenfzehn"),
                           (B, "beta", "en", 16, [16], None, "flavor", [], "Erde flavortext")])
 
-    @unittest.skip("devloop: REQ-ERGMB-5 (b) herkunft aus der Zeile")
     def test_req_ergmb_5_b_herkunft_kommt_aus_der_zeile(self):
         """[REQ-ERGMB-5] (b) Nach dem Bau die Ergaenzungsdateien loeschen, lade_spiel direkt -> herkunft bleibt."""
         self.standard({A: erg_alpha(), B: erg_beta()})
@@ -978,7 +949,6 @@ class TestAufnahme(ErgMbBasis):
         self.assertEqual([c.get("herkunft") for c in chunks], vorher)
         self.assertEqual(vorher.count("ergaenzung"), 3)
 
-    @unittest.skip("devloop: REQ-ERGMB-5 (c) Teilung ab Schrittweite")
     def test_req_ergmb_5_c_teilung_ab_schrittweite(self):
         """[REQ-ERGMB-5] (c) 400/150: Eintrag mit 250 Zeichen -> 1 Haeppchen, 251 -> 2, je mit seiner Seite."""
         self.assertEqual((rag.CHUNK_SIZE, rag.CHUNK_OVERLAP), (400, 150))
@@ -992,7 +962,6 @@ class TestAufnahme(ErgMbBasis):
         self.assertEqual(e, [(21, [21], t250)] + [(22, [22], s) for s in rag.zerteile(t251)])
         self.assertIn("      ergaenzung: 3 Haeppchen", ausgabe)
 
-    @unittest.skip("devloop: REQ-ERGMB-5 (d) Inhaltsart nach Praefix")
     def test_req_ergmb_5_d_inhaltsart_nach_praefix(self):
         """[REQ-ERGMB-5] (d) Praefix ["Nachtrag"] -> welt bei Standard regel: Eintrag mit Pfad ["Nachtrag", "X"] traegt welt, ohne Pfad regel."""
         self.lege_an([buch(A), buch(B, inhaltsarten=[(("Nachtrag",), "welt")])], {A: alpha(), B: beta()},
@@ -1002,7 +971,6 @@ class TestAufnahme(ErgMbBasis):
         art = {c["text"]: c["inhaltsart"] for c in self.lade()[0] if c.get("herkunft") == "ergaenzung"}
         self.assertEqual(art, {"Nachtrag › X\nFeuer mitpfad": "welt", "Feuer ohnepfad": "regel"})
 
-    @unittest.skip("devloop: REQ-ERGMB-5 (e) Index-Ausgabe neu und aktuell")
     def test_req_ergmb_5_e_index_ausgabe_neu_und_aktuell(self):
         """[REQ-ERGMB-5] (e) Zeile "      ergaenzung: <n> Haeppchen" direkt unter der Buchzeile, im ersten Lauf ("neu") und im zweiten ("aktuell") gleich; Buchzeile zaehlt beides; ohne Ergaenzung keine Zeile."""
         self.standard()
@@ -1020,7 +988,6 @@ class TestAufnahme(ErgMbBasis):
                 self.assertEqual([z for z in aus if "ergaenzung" in z], [f"      ergaenzung: {n_e} Haeppchen"])
                 self.assertIn(f"  {SID}: {status} ({n_a + n_b} Chunks)", aus)
 
-    @unittest.skip("devloop: REQ-ERGMB-5 (e) Index-Ausgabe bei aktualisiert")
     def test_req_ergmb_5_e_index_ausgabe_aktualisiert(self):
         """[REQ-ERGMB-5] (e) Nur Deklaration geaendert (Sprache) -> Buch "aktualisiert", Zeile ergaenzung darunter, nichts eingebettet; Ergaenzungs-Zeilen tragen die neue Sprache."""
         self.standard()
@@ -1032,7 +999,6 @@ class TestAufnahme(ErgMbBasis):
         self.assertEqual(aus[i + 1], "      ergaenzung: 2 Haeppchen")
         self.assertEqual({r[0] for r in zeilen(self.index, SID, "sprache", "AND herkunft=?", ("ergaenzung",))}, {"en"})
 
-    @unittest.skip("devloop: REQ-ERGMB-5 Wege ueber aktualisiere_index")
     def test_req_ergmb_5_ask_und_eval_indexieren_mit_ergaenzung(self):
         """[REQ-ERGMB-5] ask --spiel und eval indexieren selbst: das Antwortmodell bekommt das Ergaenzungs-Haeppchen mit herkunft."""
         self.standard()
@@ -1058,7 +1024,6 @@ class TestFingerprint(ErgMbBasis):
     def n_buch(self, bid):
         return len(zeilen(self.index, SID, "text", "AND buch_id=?", (bid,)))
 
-    @unittest.skip("devloop: REQ-ERGMB-6 zweiter Lauf bettet nichts ein")
     def test_req_ergmb_6_zweiter_lauf_aktuell(self):
         """[REQ-ERGMB-6] Mit Buch-Ergaenzung: zweiter Lauf "aktuell", 0 Texte eingebettet."""
         self.standard()
@@ -1068,7 +1033,6 @@ class TestFingerprint(ErgMbBasis):
         erg, _, eingebettet = self.baue()
         self.assertEqual((erg[SID][0], eingebettet), ("aktuell", []))
 
-    @unittest.skip("devloop: REQ-ERGMB-6 Byte-Aenderung bettet nur dieses Buch ein")
     def test_req_ergmb_6_byte_aenderung_nur_dieses_buch(self):
         """[REQ-ERGMB-6] Ein Byte in der Ergaenzung von beta-buch hinter dem ersten KiB, gleiche Groesse, alte mtime -> genau die Haeppchenzahl von beta-buch eingebettet, kein Text von alpha-buch."""
         self.standard({B: self.langes_beta()})
@@ -1095,7 +1059,6 @@ class TestFingerprint(ErgMbBasis):
         self.assertNotEqual(buch_fp(self.index, SID, B), fp_b)
         self.assertEqual(buch_fp(self.index, SID, A), fp_a)
 
-    @unittest.skip("devloop: REQ-ERGMB-6 Hinzufuegen und Entfernen")
     def test_req_ergmb_6_hinzufuegen_und_entfernen_nur_dieses_buch(self):
         """[REQ-ERGMB-6] Ergaenzung hinzufuegen bzw. entfernen -> jeweils nur beta-buch eingebettet; danach Zeilen von beta-buch gleich einem Frischbau, Fingerprints wie ohne Ergaenzung."""
         self.standard({})
@@ -1124,7 +1087,6 @@ class TestFingerprint(ErgMbBasis):
         self.assertEqual(buch_staende(self.index, SID), buch_staende(frisch, SID))
         self.assertEqual(staende(self.index, SID), staende(frisch, SID))
 
-    @unittest.skip("devloop: REQ-ERGMB-6 Verschieben ueber die Dateigrenze")
     def test_req_ergmb_6_verschieben_ueber_die_dateigrenze(self):
         """[REQ-ERGMB-6] Letzte Zeile der Buchdatei an den Anfang der Ergaenzung -> anderer Buch-Fingerprint und Bestands-Fingerprint, "neu", Haeppchen wechselt die Herkunft."""
         zb = [json.dumps(x, ensure_ascii=False) + "\n" for x in beta()]
@@ -1148,7 +1110,6 @@ class TestFingerprint(ErgMbBasis):
         verschoben = "Kapitel\n" + beta()[-1]["text"]
         self.assertEqual(herkunft_je_text(self.index, SID)[verschoben][:2], (B, "ergaenzung"))
 
-    @unittest.skip("devloop: REQ-ERGMB-6 Aenderung der Buchdatei mit Ergaenzung")
     def test_req_ergmb_6_aenderung_der_buchdatei_mit_ergaenzung(self):
         """[REQ-ERGMB-6] Mit Ergaenzung aendert auch eine Byte-Aenderung der Buchdatei den Stand -> nur beta-buch eingebettet, Ergaenzung bleibt dabei."""
         self.standard()
@@ -1162,7 +1123,6 @@ class TestFingerprint(ErgMbBasis):
         self.assertFalse([t for t in eingebettet if "alpha" in t], eingebettet)
         self.assertEqual(herkunft_je_text(self.index, SID)["Nachtrag\nFeuer ergzwoelf"][:2], (B, "ergaenzung"))
 
-    @unittest.skip("devloop: REQ-ERGMB-6 ohne Ergaenzung bitgleich zum Stand e1c0672")
     def test_req_ergmb_6_ohne_ergaenzung_gleich_basis(self):
         """[REQ-ERGMB-6] Ohne Buch-Ergaenzung: bestand_fingerprint und alle buch_staende.fingerprint gleich den Werten, die der Code von e1c0672 berechnet."""
         self.standard({})
@@ -1204,7 +1164,6 @@ class TestRueckwaerts(ErgMbBasis):
                      {"id": 2, "frage": "Erde", "typ": "fakt", "erwartet": "-", "keywords": [],
                       "seiten": [{"buch_id": A, "seite": 11}]}])
 
-    @unittest.skip("devloop: REQ-ERGMB-7 gleich dem Code von e1c0672")
     def test_req_ergmb_7_ohne_buch_ergaenzung_gleich_dem_code_vor_der_spec(self):
         """[REQ-ERGMB-7] Altbestand mit/ohne Bestands-Ergaenzung und Mehr-Buecher-Bestand ohne Buch-Ergaenzung: Index-Ausgabe/-Inhalt, Fingerprints, lade_spiel, Retrieval, Prompt, Entscheid-Texte, Fusszeile, ask und eval gleich e1c0672."""
         self.bestaende()
@@ -1267,7 +1226,6 @@ class TestRueckwaerts(ErgMbBasis):
                     s_alt = alt.cmd_eval_spiel(sid)
                 self.assertEqual((p_neu.getvalue(), s_neu), (p_alt.getvalue(), s_alt))
 
-    @unittest.skip("devloop: REQ-ERGMB-7 Migration eines Index vom Stand e1c0672")
     def test_req_ergmb_7_migration_index_vom_stand_e1c0672(self):
         """[REQ-ERGMB-7] Index von e1c0672 (Altbestand mit Ergaenzung, Mehr-Buecher-Bestand ohne): read-only lesbar; index --alle "aktuell", 0 Einbettungen, gleiche Abfrageergebnisse."""
         self.lege_alt_an(SID_ALT, NAME_ALT, alt_wissen(), alt_erg())
@@ -1299,7 +1257,6 @@ class TestRueckwaerts(ErgMbBasis):
             with self.subTest(sid=sid, frage=f):
                 self.assertEqual([(ohne(h, "chunk_id"), s) for h, s in self.suche(f, 3, sid)], erwartet)
 
-    @unittest.skip("devloop: REQ-ERGMB-7 Referenzdateien unveraendert")
     def test_req_ergmb_7_referenzdateien_unveraendert(self):
         """[REQ-ERGMB-7] regression_referenz.json, pipe_referenz.json, pipe_verlauf_referenz.json byte-gleich zu e1c0672."""
         for datei in ("regression_referenz.json", "pipe_referenz.json", "pipe_verlauf_referenz.json"):
@@ -1309,7 +1266,6 @@ class TestRueckwaerts(ErgMbBasis):
 
 
 class TestRueckwaertsPipe(PipeBasis):
-    @unittest.skip("devloop: REQ-ERGMB-7 Pipe gleich e1c0672")
     def test_req_ergmb_7_pipe_ohne_buch_ergaenzung_wie_vor_der_spec(self):
         """[REQ-ERGMB-7] Altbestand mit Bestands-Ergaenzung und Mehr-Buecher-Bestand ohne Buch-Ergaenzung: Pipe-Antwort und LLM-Nachrichten gleich Pipe + rag.py aus e1c0672."""
         self.lege_alt_an(SID_ALT, NAME_ALT, alt_wissen(), alt_erg())
@@ -1336,7 +1292,6 @@ class TestRueckwaertsPipe(PipeBasis):
 
 
 class TestNurLesen(ErgMbBasis):
-    @unittest.skip("devloop: REQ-ERGMB-8 Symlink wird nur gelesen")
     def test_req_ergmb_8_symlink_wird_nur_gelesen(self):
         """[REQ-ERGMB-8] Buch-Ergaenzung als Symlink: nach index, ask, eval Ziel unveraendert (Hash, mtime), keine neue Datei, kein Skript legt eine Ergaenzung an; gelesen wird durch den Symlink."""
         self.standard({})
@@ -1364,7 +1319,6 @@ class TestNurLesen(ErgMbBasis):
         self.assertFalse(os.path.lexists(self.erg_pfad(A)))
         self.assertEqual(herkunft_je_text(self.index, SID)["Nachtrag\nFeuer ergzwoelf"][:2], (B, "ergaenzung"))
 
-    @unittest.skip("devloop: REQ-ERGMB-8 Uebergang verschiebt nichts")
     def test_req_ergmb_8_uebergang_verschiebt_nichts(self):
         """[REQ-ERGMB-8] Uebergangsfall (REQ-ERGMB-4 a): nach index und ask liegt die Bestands-Ergaenzung byte-gleich am alten Ort, unter buecher/ ist keine ergaenzung.jsonl entstanden."""
         self.lege_alt_an(SID, NAME, alt_wissen(SID, NAME), alt_erg(SID))
@@ -1392,7 +1346,6 @@ class TestNurLesen(ErgMbBasis):
 # C. Retrieval, Antwort und Fundstelle
 # ===================================================================================
 class TestGleichbehandlung(PipeBasis):
-    @unittest.skip("devloop: REQ-ERGMB-9 Retrieval wie Anhaenge-Gegenstueck")
     def test_req_ergmb_9_retrieval_und_prompt_wie_anhaenge_gegenstueck(self):
         """[REQ-ERGMB-9] Vektor, HYBRID=1, HYBRID=1 RERANK=1: Top-k gleich in text, buch_id, seite, Reihenfolge, Score; baue_nachrichten byte-gleich, ohne Kennzeichnung."""
         buecher = [buch(A), buch(B)]
@@ -1423,7 +1376,6 @@ class TestGleichbehandlung(PipeBasis):
                         if h["text"] in e_texte:            # Quellenkopf wie beim Buch-Haeppchen
                             self.assertIn(f"[{rag.fundstelle(h)}]\n{h['text']}", nx[-1]["content"])
 
-    @unittest.skip("devloop: REQ-ERGMB-9 Fassungsregel ueber das Buch")
     def test_req_ergmb_9_fassungsregel_wirkt_ueber_das_buch(self):
         """[REQ-ERGMB-9] Regel: massgeblich alpha, gekennzeichnet beta; alle Score 1,0 -> Ergaenzung von gamma-buch in keinem Kandidatenfeld, Ergaenzung von beta-buch mit Hinweistext in Quellenkopf und Fusszeile."""
         regeln = {"regel": {"massgeblich": ["alpha"], "gekennzeichnet": {"beta": HINWEIS}}}
@@ -1469,7 +1421,6 @@ class TestGleichbehandlung(PipeBasis):
         self.assertNotIn("gammaergtext", self.quellen())
         self.assertIn("betaergtext", self.quellen())
 
-    @unittest.skip("devloop: REQ-ERGMB-9 Filter wirkt ueber das Buch")
     def test_req_ergmb_9_filter_buch_id(self):
         """[REQ-ERGMB-9] Filter buch_id = alpha-buch -> keine Ergaenzung von beta-buch unter den Kandidaten (Vektor und Reranker-Feld); ohne Filter ist sie dabei."""
         self.standard({A: erg_alpha(), B: erg_beta()})
@@ -1487,7 +1438,6 @@ class TestGleichbehandlung(PipeBasis):
                     self.suche("Feuer", 10, filter=f)
                 self.assertFalse(beta_erg & {t for _, t in rec.paare})
 
-    @unittest.skip("devloop: REQ-ERGMB-9 DROP_TYPES wirkt nicht")
     def test_req_ergmb_9_drop_types_wirkt_nicht(self):
         """[REQ-ERGMB-9] Ergaenzungs-Eintrag mit typ "flavor" bleibt bei DROP_TYPES=flavor Kandidat (lade_spiel, Suche, Pipe)."""
         self.standard({B: [ee(B, 1, 12, "Feuer flavorerg", typ="flavor")]})
@@ -1516,7 +1466,6 @@ class TestKennzeichnung(PipeBasis):
         super().setUp()
         self.lege_an(self.BUECHER, self.inhalte(), self.ergs())
 
-    @unittest.skip("devloop: REQ-ERGMB-10 Fusszeile kennzeichnet jedes Ergaenzungs-Haeppchen")
     def test_req_ergmb_10_fusszeile_zwei_ergaenzungen_ein_buchhaeppchen(self):
         """[REQ-ERGMB-10] Fusszeile: genau zweimal "<Fundstelle> Ergänzung (" und einmal "<Fundstelle> ("; einzeilig; Folgefrage schickt keinen Fusszeilentext ans LLM; Sprachmodus ohne Fusszeile."""
         self.baue()
@@ -1539,7 +1488,6 @@ class TestKennzeichnung(PipeBasis):
             self.assertNotIn(stueck, gesendet)
         self.assertEqual(self.frage(p, "Feuer", sprache=True), "Antwort")
 
-    @unittest.skip("devloop: REQ-ERGMB-10 ask kennzeichnet nur Ergaenzungs-Haeppchen")
     def test_req_ergmb_10_ask_kennzeichnet_nur_ergaenzungs_haeppchen(self):
         """[REQ-ERGMB-10] `ask --spiel`: Eintraege der Ergaenzungs-Haeppchen "<Fundstelle> Ergänzung (<score>)", uebrige byte-gleich zum Anhaenge-Gegenstueck; Entscheid-Texte unveraendert."""
         data_y, index_y = self.gegenstueck(self.BUECHER, self.inhalte(), self.ergs(), bauen=False)
@@ -1583,7 +1531,6 @@ class TestPipeVeraltet(PipeBasis):
         self.assertEqual(len(self.llm_bekam), n_llm, "das LLM wurde trotz veraltetem Stand gerufen")
         self.assertIn("S. 3 ", self.frage(self.pipe, "Feuer", spiel=NAME_ALT))     # andere Spiele nutzbar
 
-    @unittest.skip("devloop: REQ-ERGMB-11 Ergaenzung hinzugekommen")
     def test_req_ergmb_11_ergaenzung_hinzugekommen(self):
         """[REQ-ERGMB-11] Ergaenzung von beta-buch nach dem Index-Lauf angelegt -> "veraltet" mit Index-Befehl, kein LLM; andere Spiele nutzbar; nach index Ergänzung in der Fusszeile."""
         self.standard({})
@@ -1598,7 +1545,6 @@ class TestPipeVeraltet(PipeBasis):
         self.assertNotIn("veraltet", text)
         self.assertIn(f"{TITEL[B]} ({FASSUNG[B]}), S. 12 {KENNZEICHEN} (", text)
 
-    @unittest.skip("devloop: REQ-ERGMB-11 Ergaenzung geaendert")
     def test_req_ergmb_11_ergaenzung_geaendert(self):
         """[REQ-ERGMB-11] Ergaenzung geaendert (Cache schon gefuellt) -> "veraltet", kein LLM; nach index ohne Neustart der neue Text."""
         self.standard()
@@ -1612,7 +1558,6 @@ class TestPipeVeraltet(PipeBasis):
         self.assertIn(f"S. 12 {KENNZEICHEN} (", text)
         self.assertIn("ergzwoelfneu", self.quellen())
 
-    @unittest.skip("devloop: REQ-ERGMB-11 Ergaenzung entfernt")
     def test_req_ergmb_11_ergaenzung_entfernt(self):
         """[REQ-ERGMB-11] Ergaenzung entfernt -> "veraltet", kein LLM; nach index verschwindet Ergänzung aus der Fusszeile."""
         self.standard()
@@ -1626,7 +1571,6 @@ class TestPipeVeraltet(PipeBasis):
         self.assertNotIn("veraltet", text)
         self.assertNotIn(KENNZEICHEN, text)
 
-    @unittest.skip("devloop: REQ-ERGMB-11 unveraenderte Ergaenzung")
     def test_req_ergmb_11_unveraendert_normale_antwort(self):
         """[REQ-ERGMB-11] Unveraenderte Ergaenzungen -> normale Antwort aus dem Index, auch beim Cache-Treffer."""
         self.standard({A: erg_alpha(), B: erg_beta()})
@@ -1639,7 +1583,6 @@ class TestPipeVeraltet(PipeBasis):
 
 
 class TestSchnittstelle(PipeBasis):
-    @unittest.skip("devloop: REQ-ERGMB-12 rag.py von e1c0672 wird abgelehnt")
     def test_req_ergmb_12_rag_vor_der_spec_wird_abgelehnt(self):
         """[REQ-ERGMB-12] Pipe mit rag.py aus e1c0672 und vorhandener Buch-Ergaenzung -> sichtbarer Schnittstellen-Fehler mit Version, kein LLM-Aufruf."""
         self.standard()
@@ -1652,7 +1595,6 @@ class TestSchnittstelle(PipeBasis):
         self.assertNotIn("Abgerufen", text)
         self.assertEqual(self.llm_bekam, [])
 
-    @unittest.skip("devloop: REQ-ERGMB-12 alte Schnittstellennummer wird abgelehnt")
     def test_req_ergmb_12_alte_schnittstellennummer_wird_abgelehnt(self):
         """[REQ-ERGMB-12] Aktuelles rag.py mit der Schnittstellennummer von e1c0672 -> Schnittstellen-Fehler mit Version, kein LLM-Aufruf."""
         alt_version = basis_schnittstelle()
@@ -1670,7 +1612,6 @@ class TestSchnittstelle(PipeBasis):
 
 
 class TestLiegenGeblieben(PipeBasis):
-    @unittest.skip("devloop: REQ-ERGMB-16 liegen gebliebene knowledge.jsonl ohne Wirkung")
     def test_req_ergmb_16_liegen_gebliebene_wissensbasis(self):
         """[REQ-ERGMB-16] Altbestand indexiert, auf zwei Buecher umgestellt, knowledge.jsonl liegen gelassen, index gelaufen -> Pipe antwortet normal mit Buch-Fundstellen; danach Buchdatei geaendert -> "veraltet"."""
         self.lege_alt_an(SID, NAME, alt_wissen(SID, NAME))
@@ -1695,7 +1636,6 @@ class TestLiegenGeblieben(PipeBasis):
         self.assertIn(f"rag.py index {SID}", text)
         self.assertEqual(len(self.llm_bekam), n + 1)
 
-    @unittest.skip("devloop: REQ-ERGMB-16 Gegenprobe Altbestand")
     def test_req_ergmb_16_gegenprobe_altbestand(self):
         """[REQ-ERGMB-16] Gegenprobe Altbestand: knowledge.jsonl nach index geaendert -> "veraltet" wie heute, kein LLM."""
         self.lege_alt_an(SID_ALT, NAME_ALT, alt_wissen())
@@ -1751,7 +1691,6 @@ class TestMessprotokoll(ErgMbBasis):
         with open(os.path.join(aus, "antworten.jsonl"), encoding="utf-8") as f:
             return f.read().splitlines(), [s["kategorie"] for s in saetze]
 
-    @unittest.skip("devloop: REQ-ERGMB-13 herkunft im Messprotokoll")
     def test_req_ergmb_13_herkunft_und_wertung_je_buch(self):
         """[REQ-ERGMB-13] Ergaenzungs-Treffer (beta-buch, 12): bei Erwartung (beta-buch, 12) getroffen mit herkunft, bei (alpha-buch, 12) verfehlt; Zeile ohne Ergaenzungs-Treffer byte-gleich zum Anhaenge-Gegenstueck."""
         self.lege_an(self.BUECHER, self.inhalte(), self.ergs())
@@ -1818,7 +1757,6 @@ class TestDatenStattCode(ErgMbBasis):
         return {"ausgabe": [neutral(z) for z in ausgabe], "geladen": geladen, "embs": embs.tobytes(), "suche": suche,
                 "ask": neutral(aus)}
 
-    @unittest.skip("devloop: REQ-ERGMB-14 Umbenennen aendert kein Ergebnis")
     def test_req_ergmb_14_umbenennen_aendert_kein_ergebnis(self):
         """[REQ-ERGMB-14] Gleicher Inhalt unter anderen spiel_id, buch_ids, Titeln und Fassungen: gleiche Index-Ausgabe, Haeppchen, Herkunft, Vektoren, Treffer und ask-Ausgabe (Namen durch Platzhalter ersetzt)."""
         a = self.szenario(self.NAMEN_A, "namen-a")
@@ -1830,7 +1768,6 @@ class TestDatenStattCode(ErgMbBasis):
             with self.subTest(teil=schluessel):
                 self.assertEqual(a[schluessel], b[schluessel])
 
-    @unittest.skip("devloop: REQ-ERGMB-14 eine Pruefung fuer Buch- und Bestands-Ergaenzung")
     def test_req_ergmb_14_eine_pruefung_fuer_beide_ergaenzungen(self):
         """[REQ-ERGMB-14] (auch REQ-ERGMB-2 Mutationsprobe) Jede Mutation ERG2a..ERG2h an der gemeinsamen Pruefung (test_mutationen) laesst auch den Fehler in der Buch-Ergaenzung durch -- kein zweiter Pruefweg."""
         import test_mutationen
@@ -1942,7 +1879,6 @@ class TestPerformance(ErgMbBasis):
             gc.enable()
         return ta, tb
 
-    @unittest.skip("devloop: REQ-ERGMB-15 typisch 15 ms, Maximum 45 ms mit Ergaenzungen")
     def test_req_ergmb_15_mit_ergaenzung_typisch_15_max_45_ms(self):
         """[REQ-ERGMB-15] 5 Buecher, 3.000 Haeppchen davon 300 aus Ergaenzungen (3 Buecher), 1.024 Dim., Filter + Fassungsregel: typisch <= 15 ms, Maximum <= 45 ms."""
         self.lege_messbestand_an(True)
@@ -1962,7 +1898,6 @@ class TestPerformance(ErgMbBasis):
         self.assertLessEqual(typ, 15.0)
         self.assertLessEqual(mx, 45.0)
 
-    @unittest.skip("devloop: REQ-ERGMB-15 ohne Ergaenzung nicht langsamer als e1c0672")
     def test_req_ergmb_15_ohne_ergaenzung_hoechstens_20_prozent_ueber_e1c0672(self):
         """[REQ-ERGMB-15] Mehr-Buecher-Bestand ohne Ergaenzung (3.000 Haeppchen): typisch <= 1,2 x e1c0672; Median der 5 Maxima <= 1,2 x Median der Basis."""
         self.lege_messbestand_an(False)

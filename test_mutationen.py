@@ -964,7 +964,7 @@ MUTATIONEN = [
      '    if False:'),
     ('MBB6c CLI nennt keine Fundstellen (Altbestand-Ausgabe)',
      'rag.py',
-     '        print("\\nAbgerufen: " + "; ".join(f"{fundstelle(h)} ({s:.3f})" for h, s in hits))\n        return\n',
+     '        print("\\nAbgerufen: " + "; ".join(f"{fundstelle(h)}{ergaenzungs_zusatz(h)} ({s:.3f})" for h, s in hits))\n        return\n',
      '        pass\n'),
     ('MBB6d C-Text nennt nur Seiten (ohne Buch)',
      'rag.py',
@@ -1505,12 +1505,81 @@ MUTATIONEN = [
      "stand[0] != rag.fingerprint(wissen, konfig):"),
     # REQ-ERG-11
     ("ERG11 MIN_SCHNITTSTELLE zieht nicht nach",
-     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 9 ", "MIN_SCHNITTSTELLE = 8 "),
+     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 10 ", "MIN_SCHNITTSTELLE = 8 "),
     # REQ-ERG-12
     ("ERG12a Messprotokoll ohne herkunft",
      "messung/lauf.py", '        if any(h.get("herkunft") == "ergaenzung" for h, _ in erg["hits"]):', "        if False:"),
     ("ERG12b herkunft auch in Zeilen ohne Ergaenzungs-Treffer",
      "messung/lauf.py", '        if any(h.get("herkunft") == "ergaenzung" for h, _ in erg["hits"]):', "        if True:"),
+    # ---- Ergaenzung im Mehr-Buecher-Bestand (Spec ergaenzung-mehrbuch, test_ergaenzung_mehrbuch.py) ----
+    # REQ-ERGMB-2: die drei neuen Pruefungen einzeln entfernt (die sieben gemeinsamen sind ERG2a..ERG2h)
+    ("ERGMB2a Pruefung 8: buch_id der Buch-Ergaenzung nicht geprueft",
+     "rag.py", '    if d.get("buch_id") != buch["buch_id"]:', "    if False:"),
+    ("ERGMB2b Pruefung 9: abschnittspfad der Buch-Ergaenzung nicht geprueft",
+     "rag.py", '    if "abschnittspfad" in d and not (isinstance(d["abschnittspfad"], list) and all(',
+     '    if False and not (isinstance(d["abschnittspfad"], list) and all('),
+    ("ERGMB2c Pruefung 10: fassung des Eintrags nicht gegen das Buch geprueft",
+     "rag.py", '    if "fassung" in d and d["fassung"] != buch["fassung"]:', "    if False:"),
+    ("ERGMB2d Buch-Ergaenzung wird gar nicht gelesen",
+     "rag.py", '        erg = pruefe_ergaenzung(buch_ergaenzung_pfad(spiel_id, b["buch_id"], data_dir), spiel_id, b)',
+     "        erg = None"),
+    # REQ-ERGMB-3
+    ("ERGMB3 Ergaenzung in nicht deklariertem Buchverzeichnis faellt still weg",
+     "rag.py", "        if name not in ids and os.path.lexists(pfad):", "        if False:"),
+    # REQ-ERGMB-4
+    ("ERGMB4a Uebergangsmeldung ohne Zielpfade der Buecher",
+     "rag.py", "                               f\"({', '.join(ziele)}), in jedem Eintrag das Feld buch_id ergaenzen und seite als \"",
+     "                               \"in jedem Eintrag das Feld buch_id ergaenzen und seite als \""),
+    ("ERGMB4b Pipe antwortet trotz Bestands-Ergaenzung im Mehr-Buecher-Bestand",
+     "openwebui_pipe.py", "            if stand_erg is not None:\n                # Bestands-Ergaenzung",
+     "            if False:\n                # Bestands-Ergaenzung"),
+    # REQ-ERGMB-5
+    ("ERGMB5a Ergaenzungs-Haeppchen vor statt hinter den Buch-Haeppchen",
+     "rag.py", "        stuecke += ergaenzungs_stuecke(erg, b)", "        stuecke[:0] = ergaenzungs_stuecke(erg, b)"),
+    ("ERGMB5b Herkunft der Buch-Ergaenzung nicht in der Zeile",
+     "rag.py", "    return [dict(s, herkunft=HERKUNFT_ERGAENZUNG) for s in buch_stuecke(roh, buch, size, overlap)]",
+     "    return buch_stuecke(roh, buch, size, overlap)"),
+    ("ERGMB5c lade_spiel (Mehr-Buecher) uebergeht die Herkunft",
+     "rag.py", "        if z[13] is not None:\n            chunks[-1][\"herkunft\"] = z[13]",
+     "        if False:\n            chunks[-1][\"herkunft\"] = z[13]"),
+    ("ERGMB5d Index-Ausgabe ohne Zeile zur Buch-Ergaenzung",
+     "rag.py", '    if n:\n        meldungen.append(f"      ergaenzung: {n} Haeppchen")',
+     '    if False:\n        meldungen.append(f"      ergaenzung: {n} Haeppchen")'),
+    # REQ-ERGMB-6
+    ("ERGMB6a Buch-Ergaenzung geht nicht in den Buch-Fingerprint ein",
+     "rag.py", "    if not os.path.exists(erg):\n        return fingerprint(pfad, konfig)",
+     "    if True:\n        return fingerprint(pfad, konfig)"),
+    ("ERGMB6b Buchdatei und Ergaenzung ohne Trennung verkettet",
+     "rag.py", "    for teil in (pfad, erg):\n        h.update(fingerprint(teil, konfig).encode() + b\"\\0\")\n",
+     "    for teil in (pfad, erg):\n        with open(teil, \"rb\") as f:\n            h.update(f.read())\n"
+     "    h.update(konfig.encode())\n"),
+    ("ERGMB6c Aenderung einer Ergaenzung bettet alle Buecher neu ein",
+     "rag.py", '        daten.append((b, roh, buch_fingerprint(spiel_id, b["buch_id"], data_dir, konfig), _buch_deklaration(b),',
+     '        daten.append((b, roh, bestand_fingerprint(spiel_id, data_dir, konfig), _buch_deklaration(b),'),
+    # REQ-ERGMB-10: Kennzeichnung entfernt / an jedem Haeppchen / nur der erste Ergaenzungs-Treffer
+    ("ERGMB10a Pipe-Fusszeile (Mehr-Buecher) ohne Kennzeichnung der Ergaenzung",
+     "openwebui_pipe.py", '    return " Ergänzung" if h.get("herkunft") == "ergaenzung" else ""', '    return ""'),
+    ("ERGMB10b Pipe-Fusszeile (Mehr-Buecher) kennzeichnet jedes Haeppchen",
+     "openwebui_pipe.py", '    return " Ergänzung" if h.get("herkunft") == "ergaenzung" else ""', '    return " Ergänzung"'),
+    ("ERGMB10c Pipe-Fusszeile (Mehr-Buecher) kennzeichnet nur den ersten Ergaenzungs-Treffer",
+     "openwebui_pipe.py", "        teile = [f\"{h['fundstelle']}{_kennzeichen_buch(h)} ({s:.3f})\" for h, s in hits]",
+     "        erst = next((i for i, (h, _) in enumerate(hits) if _kennzeichen_buch(h)), None)\n"
+     "        teile = [f\"{h['fundstelle']}{_kennzeichen_buch(h) if i == erst else ''} ({s:.3f})\"\n"
+     "                 for i, (h, s) in enumerate(hits)]"),
+    ("ERGMB10d ask (Mehr-Buecher) ohne Kennzeichnung der Ergaenzung",
+     "rag.py", '    return f" {ERGAENZUNG_KENNZEICHEN}" if chunk.get("herkunft") == HERKUNFT_ERGAENZUNG else ""', '    return ""'),
+    ("ERGMB10e ask (Mehr-Buecher) kennzeichnet jedes Haeppchen",
+     "rag.py", '    return f" {ERGAENZUNG_KENNZEICHEN}" if chunk.get("herkunft") == HERKUNFT_ERGAENZUNG else ""',
+     '    return f" {ERGAENZUNG_KENNZEICHEN}"'),
+    # REQ-ERGMB-11
+    ("ERGMB11a Buch-Ergaenzungen nicht im Cache-Schluessel der Pipe",
+     "rag.py", "        if os.path.lexists(erg):\n            dateien.append(erg)", "        if False:\n            dateien.append(erg)"),
+    # REQ-ERGMB-12
+    ("ERGMB12 MIN_SCHNITTSTELLE bleibt beim Stand vor der Buch-Ergaenzung",
+     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 10 ", "MIN_SCHNITTSTELLE = 9 "),
+    # REQ-ERGMB-16
+    ("ERGMB16 Altbestand-Pruefung im Mehr-Buecher-Zweig wieder eingeschaltet",
+     "openwebui_pipe.py", "        if stand_buecher is None and stand_wissen is not None:", "        if stand_wissen is not None:"),
 ]
 
 

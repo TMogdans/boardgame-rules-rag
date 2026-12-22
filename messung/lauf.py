@@ -150,7 +150,8 @@ def fuehre_aus(ausgabe, args=("--alle",), data_dir=None, ueberschreiben=False, e
         zeile = {"spiel_id": akt["spiel"], "frage_id": f["id"], "frage": f["frage"], "antwort": erg["antwort"],
                  "abgerufen": _abgerufen(erg["hits"])}
         # Ergaenzungs-Treffer (Spec ergaenzungsdatei, REQ-ERG-12): Herkunft je Treffer parallel zu "abgerufen";
-        # Zeilen ohne Ergaenzungs-Treffer bleiben byte-gleich
+        # Zeilen ohne Ergaenzungs-Treffer bleiben byte-gleich. Im Mehr-Buecher-Bestand traegt lade_spiel das Feld
+        # herkunft fuer Haeppchen einer Buch-Ergaenzung ebenso (Spec ergaenzung-mehrbuch, REQ-ERGMB-13)
         if any(h.get("herkunft") == "ergaenzung" for h, _ in erg["hits"]):
             zeile["herkunft"] = ["ergaenzung" if h.get("herkunft") == "ergaenzung" else "knowledge"
                                  for h, _ in erg["hits"]]

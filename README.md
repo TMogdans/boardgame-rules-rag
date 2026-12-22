@@ -298,7 +298,8 @@ JSON Lines, ein Eintrag je Zeile:
   auch bei `ask --spiel`). Der alte Index-Stand bleibt; `index --alle` indexiert die uebrigen
   Bestaende weiter. Es wird nichts uebersprungen oder umgedeutet.
 - Nur Altbestaende: Liegt die Datei in einem Bestand mit `buecher` in `spiel.json`, bricht die
-  Indexierung mit "Ergaenzungen gelten nur fuer Altbestaende" ab.
+  Indexierung mit "Ergaenzungen gelten nur fuer Altbestaende" ab; die Meldung nennt den Weg zur
+  Buch-Ergaenzung (Abschnitt "Ergaenzung je Buch" unten).
 
 Die Ergaenzungs-Haeppchen stehen im Index hinter denen der Wissensbasis, geschnitten wie sie
 (`CHUNK_SIZE`/`CHUNK_OVERLAP`; geteilt wird ab der Schrittweite `CHUNK_SIZE - CHUNK_OVERLAP`),
@@ -392,6 +393,50 @@ Abschnittsgrenze; jeder Haeppchentext beginnt mit seinem Abschnittspfad (`K1 ›
 `retrieve(..., filter={"buch_id"|"fassung"|"sprache"|"inhaltsart": wert})` filtert vor dem
 Ranking. Golden Sets eines solchen Bestands nennen `"seiten": [{"buch_id": ..., "seite": n}]`.
 
+#### Ergaenzung je Buch (Errata, FAQ, Diagrammwissen)
+
+Im Mehr-Buecher-Bestand hat jedes Buch hoechstens eine eigene Ergaenzung neben seiner Buchdatei:
+`data/<spiel_id>/buecher/<buch_id>/ergaenzung.jsonl` (Spec
+`.specify/specs/ergaenzung-mehrbuch/spec.md`). Ihre Eintraege beziehen sich auf dieses Buch, seine
+Fassung und seine **gedruckten** Seiten (dieselbe Zaehlung wie die Fundstellen des Buchs). Eintraege
+aus mehreren Quellen (Verlags-FAQ, Original-Errata) stehen in derselben Datei; eine Quelle, die
+mehrere Buecher betrifft, wird auf deren Dateien verteilt.
+
+```json
+{"id": 1001, "spiel_id": "testwelt", "buch_id": "grundregeln", "seite": 62, "text": "Korrektur: ...", "fassung": "v3", "quelle": "Verlags-FAQ"}
+```
+
+- Pflicht wie bei der Ergaenzungsdatei oben, dazu `buch_id` (= Buchverzeichnis). Optional `typ`
+  (geprueft, aber ohne Wirkung: `DROP_TYPES` gilt nur fuer Altbestaende), `abschnittspfad` (Liste
+  nicht leerer Zeichenketten; ergibt Titelvorsatz und Inhaltsart wie bei Buch-Haeppchen) und
+  `fassung`: gesetzt muss sie exakt der deklarierten Fassung des Buchs gleichen, sonst Abbruch mit
+  beiden Fassungen -- so bleibt ein Erratum nach dem Ersetzen des Buchs durch einen neuen Druck
+  nicht still haengen. Ohne `fassung` erbt der Eintrag die Fassung des Buchs. Weitere Felder
+  (`quelle` ...) sind ohne Wirkung.
+- Jeder Verstoss bricht die Indexierung des ganzen Bestands ab (Datei, Zeile, id; Exit-Code 2), der
+  alte Stand aller seiner Buecher bleibt. Eine `ergaenzung.jsonl` in einem Verzeichnis unter
+  `buecher/`, das kein deklariertes Buch ist (etwa nach dem Umbenennen einer `buch_id`), ist ebenfalls
+  ein Fehler.
+- Die Ergaenzungs-Haeppchen stehen hinter den Buch-Haeppchen desselben Buchs und tragen Buch,
+  Fassung, Sprache und Fassungsregel ihres Buchs (Filter und Fassungsregel wirken ueber das Buch).
+  Prompt und Quellenkopf behandeln sie wie Buch-Haeppchen; sichtbar sind sie nur in Pipe-Fusszeile
+  und `ask` als `Titel (Fassung), S. 62 Ergänzung (0.812)` und in `herkunft` im Messprotokoll.
+- `rag.py index` nennt unter der Zeile des Buchs `      ergaenzung: <n> Haeppchen`. Der Stand eines
+  Buchs haengt von Buchdatei und Ergaenzung ab (ohne Ergaenzung unveraendert); aendert sich nur die
+  Ergaenzung eines Buchs, wird nur dieses Buch neu eingebettet.
+
+**Uebergang vom Altbestand mit Ergaenzung:** `spiel.json` auf `buecher` umstellen und die
+Buchdateien anlegen. Solange `data/<spiel_id>/ergaenzung.jsonl` liegt, bricht `rag.py index` ab und
+nennt je Buch den Zielpfad; nichts wird automatisch zugeordnet oder verschoben. Die Eintraege von
+Hand in die Ergaenzung des passenden Buchs verschieben, je Eintrag `buch_id` ergaenzen und `seite`
+als gedruckte Seite dieses Buchs pruefen, dann `rag.py index <spiel_id>`. Bis dahin meldet die Pipe
+den Bestand als "veraltet". Eine liegen gebliebene alte `data/<spiel_id>/knowledge.jsonl` wirkt im
+Mehr-Buecher-Bestand nicht (weder im Index noch in der Veraltet-Pruefung der Pipe).
+
+**Ausrollen:** `rag.SCHNITTSTELLE` ist dafuer auf 10 gestiegen -- erst den `rag.py`-Clone
+aktualisieren, dann die Pipe. Neue, geaenderte oder entfernte Buch-Ergaenzungen meldet die Pipe bis
+zum naechsten `rag.py index` als "veraltet".
+
 **Bewerten und Eichen brauchen die Deklaration.** Der Judge erkennt den festen Verweigerungssatz
 eines Mehr-Buecher-Bestands ("... Naechste Fundstellen: Titel (Fassung), S. n") nur mit dessen
 `spiel.json`. `messung/bewerte.py` nimmt sie aus `--golden` (Datenverzeichnis-Layout); bei einer
@@ -468,6 +513,7 @@ python test_messung_lauf.py        # messung/: Antwortprotokoll und meta.json
 python test_messung_retrieval.py   # messung/: Trefferquote, Verzeichnis-Anteil
 python test_mehrbuch.py      # Mehr-Buecher-Bestand: Datenmodell, Filter, Fassungsregel, Fundstelle, Laufzeit
 python test_ergaenzung.py    # Ergaenzungsdatei: Pruefung, Index, Fingerprint, Herkunft in Fusszeile/ask/Messprotokoll
+python test_ergaenzung_mehrbuch.py  # Ergaenzung je Buch: Pruefung, Uebergang, Fingerprint je Buch, Fusszeile/ask, Pipe
 python test_einlesen_reparatur.py  # einlesen.py: Trennungen, Ueberschriften-Liste, Layout, Rand, Seiten, Versionen
 python test_zerschneiden.py  # Abschnittsgrenzen, Titelvorsatz, Seiten ueber Seitengrenzen
 python test_pdf_schrift.py   # pdfplumber-Zeichen -> Zeilen (synthetisches PDF per reportlab)
@@ -697,9 +743,9 @@ noch die Frage ein. Dann gilt:
   unvollstaendiges `-journal` (abgebrochener `rag.py index`), nennt die Meldung den
   Handlungsschritt (`python rag.py index --alle` auf dem Host) statt
   "attempt to write a readonly database".
-- Passen die Valves nicht zu einem Stand im Index oder hat sich eine `knowledge.jsonl` oder
-  eine `ergaenzung.jsonl` (auch neu abgelegt oder entfernt) seit dem letzten `rag.py index`
-  geaendert, erscheint das als Fehlertext mit dem
+- Passen die Valves nicht zu einem Stand im Index oder hat sich eine `knowledge.jsonl`, eine
+  Buchdatei oder eine `ergaenzung.jsonl` (auch neu abgelegt oder entfernt, auch die eines Buchs)
+  seit dem letzten `rag.py index` geaendert, erscheint das als Fehlertext mit dem
   passenden `rag.py index`-Befehl -- keine stille Antwort aus altem Material.
 - `HYBRID` gibt es als Valve (Default aus), nie aus der Container-Umgebung.
 - `PROMPT_VERSION` gibt es als Valve (Default `v1`); es gilt auf dem alten wie auf dem Index-Weg und
