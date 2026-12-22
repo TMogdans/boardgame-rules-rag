@@ -76,13 +76,13 @@ TESTS = ("test_classify.py", "test_ingest_seite.py", "test_wertung.py", "test_op
          "test_messung_vergleiche.py", "test_messung_bewerte.py", "test_messung_lauf.py",
          "test_messung_retrieval.py", "test_ketten.py",
          "test_mehrbuch.py", "test_einlesen_reparatur.py", "test_zerschneiden.py", "test_pdf_schrift.py",
-         "test_kritiker_luecken.py", "test_ergaenzung.py")
+         "test_kritiker_luecken.py", "test_ergaenzung.py", "test_ergaenzung_mehrbuch.py")
 # Tests des Mehr-Buecher-Bestands (Mutationen MBB* an einlesen.py -- nur diese Tests benutzen es)
 MBT = ("test_mehrbuch.py", "test_einlesen_reparatur.py", "test_zerschneiden.py", "test_pdf_schrift.py",
        "test_kritiker_luecken.py")
 # Zeittests zaehlen nicht als Fang (Spec mehrbuch-bestand REQ-MB-19, F7-6): eine Mutation gilt nur als
 # gefangen, wenn ein Test ausserhalb der Zeitmessung rot wird.
-ZEITTESTS = ("test_mehrbuch.py::test_req_mb_19_",)
+ZEITTESTS = ("test_mehrbuch.py::test_req_mb_19_", "test_ergaenzung_mehrbuch.py::test_req_ergmb_15_")
 
 
 def ist_zeittest(rot):
