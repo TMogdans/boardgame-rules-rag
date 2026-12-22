@@ -7,26 +7,197 @@
       "blocker": 1,
       "offeneEntscheidungen": 6,
       "befunde": [
-        {"nr": 1, "kategorie": "widerspruch", "schwere": "blocker", "req": "REQ-INGB-12", "text": "Issue nennt drei Varianten fuer flavor/meta, die alle die Suche wie live halten; REQ-INGB-12 setzt eine vierte (mitschreiben ohne Wirkung) als Standard, empfiehlt D, schreibt A."},
-        {"nr": 2, "kategorie": "offene_entscheidung", "schwere": "hinweis", "req": "REQ-INGB-2", "text": "O1: Fall neues Spiel ohne Bestand fehlt (Option C); ob JSON von Hand 'keine Handarbeit' ist, muss der Mensch sagen."},
-        {"nr": 3, "kategorie": "offene_entscheidung", "schwere": "hinweis", "req": "REQ-INGB-8", "text": "O2: Variante Schalter (benannte Faltung) fehlt; REQ-INGB-8 zwingt echte Querformat-Einzelseiten in eine Liste."},
-        {"nr": 4, "kategorie": "offene_entscheidung", "schwere": "hinweis", "req": "REQ-INGB-12", "text": "O3: Optionen sollten die drei aus dem Issue sein."},
-        {"nr": 5, "kategorie": "offene_entscheidung", "schwere": "hinweis", "req": "REQ-INGB-2", "text": "O5: Folge fuer die Abnahme fehlt (zwei Aenderungsquellen); Grundspiel-Buchdatei aus der Live-Kopie behalten."},
-        {"nr": 6, "kategorie": "offene_entscheidung", "schwere": "hinweis", "req": "REQ-INGB-10", "text": "Ohne gedruckte Seitenzahlen bleibt eine falsche, gueltige Seitenfolge bei Exit 0 nur eine Konsolenzeile; wie laut ist Produktentscheidung."},
-        {"nr": 7, "kategorie": "offene_entscheidung", "schwere": "hinweis", "req": null, "text": "Smoke 6: Toleranz der Abnahme nicht als Entscheidung ausgewiesen."},
-        {"nr": 8, "kategorie": "luecke", "schwere": "hinweis", "req": "REQ-INGB-6", "text": "Unklar, ob 'Element ohne Lage' = kein prov oder prov ohne bbox."}
+        {
+          "nr": 1,
+          "kategorie": "widerspruch",
+          "schwere": "blocker",
+          "req": "REQ-INGB-12",
+          "text": "Issue nennt drei Varianten fuer flavor/meta, die alle die Suche wie live halten; REQ-INGB-12 setzt eine vierte (mitschreiben ohne Wirkung) als Standard, empfiehlt D, schreibt A."
+        },
+        {
+          "nr": 2,
+          "kategorie": "offene_entscheidung",
+          "schwere": "hinweis",
+          "req": "REQ-INGB-2",
+          "text": "O1: Fall neues Spiel ohne Bestand fehlt (Option C); ob JSON von Hand 'keine Handarbeit' ist, muss der Mensch sagen."
+        },
+        {
+          "nr": 3,
+          "kategorie": "offene_entscheidung",
+          "schwere": "hinweis",
+          "req": "REQ-INGB-8",
+          "text": "O2: Variante Schalter (benannte Faltung) fehlt; REQ-INGB-8 zwingt echte Querformat-Einzelseiten in eine Liste."
+        },
+        {
+          "nr": 4,
+          "kategorie": "offene_entscheidung",
+          "schwere": "hinweis",
+          "req": "REQ-INGB-12",
+          "text": "O3: Optionen sollten die drei aus dem Issue sein."
+        },
+        {
+          "nr": 5,
+          "kategorie": "offene_entscheidung",
+          "schwere": "hinweis",
+          "req": "REQ-INGB-2",
+          "text": "O5: Folge fuer die Abnahme fehlt (zwei Aenderungsquellen); Grundspiel-Buchdatei aus der Live-Kopie behalten."
+        },
+        {
+          "nr": 6,
+          "kategorie": "offene_entscheidung",
+          "schwere": "hinweis",
+          "req": "REQ-INGB-10",
+          "text": "Ohne gedruckte Seitenzahlen bleibt eine falsche, gueltige Seitenfolge bei Exit 0 nur eine Konsolenzeile; wie laut ist Produktentscheidung."
+        },
+        {
+          "nr": 7,
+          "kategorie": "offene_entscheidung",
+          "schwere": "hinweis",
+          "req": null,
+          "text": "Smoke 6: Toleranz der Abnahme nicht als Entscheidung ausgewiesen."
+        },
+        {
+          "nr": 8,
+          "kategorie": "luecke",
+          "schwere": "hinweis",
+          "req": "REQ-INGB-6",
+          "text": "Unklar, ob 'Element ohne Lage' = kein prov oder prov ohne bbox."
+        }
+      ]
+    },
+    {
+      "runde": 2,
+      "blocker": 1,
+      "offeneEntscheidungen": 5,
+      "befunde": [
+        {
+          "nr": 1,
+          "kategorie": "widerspruch",
+          "schwere": "blocker",
+          "req": null,
+          "text": "A18/Smoke 6: Abnahme des Issues verlangt Stonesaga ueber die neue Strecke; Fassung 2 misst Grundspiel aus der Live-Kopie, Smoke 4 ungemessen."
+        },
+        {
+          "nr": 2,
+          "kategorie": "widerspruch",
+          "schwere": "hinweis",
+          "req": "REQ-INGB-11",
+          "text": "REQ-INGB-11 aendert classify.py <spiel_id> fuer Mehr-Buecher-Bestaende, REQ-INGB-13 verlangt Gleichheit; liegen gebliebene knowledge.jsonl ungeklaert."
+        },
+        {
+          "nr": 3,
+          "kategorie": "luecke",
+          "schwere": "hinweis",
+          "req": null,
+          "text": "O2 B wuerde A6 und F3 aendern; Abhaengigkeit nicht sichtbar."
+        }
       ]
     }
   ],
   "rueckkanten": [
-    {"datum": "2026-12-22", "req": "REQ-INGB-12", "kritikerHatteEsGenannt": true, "befund": "runde 1 #1", "grund": "Default 'typ ohne Wirkung' war keine Variante des Issues und widersprach 'Suche bleibt gleich'.", "aenderung": "REQ-INGB-12 schreibt die gemeinsame Wirkung fest (flavor/meta des Buchs keine Kandidaten unter Live-Konfiguration, einlesen-Buecher ohne typ unveraendert); Mechanismus in O3. REQ-INGB-11: Eintragszahl haengt an O3."},
-    {"datum": "2026-12-22", "req": "REQ-INGB-12", "kritikerHatteEsGenannt": true, "befund": "runde 1 #4", "grund": "Optionen deckten sich nicht mit dem Issue.", "aenderung": "O3 hat jetzt genau die drei Varianten des Issues (A verwerfen, B DROP_TYPES wirkt, C je Buchdeklaration; Empfehlung C)."},
-    {"datum": "2026-12-22", "req": "REQ-INGB-2", "kritikerHatteEsGenannt": true, "befund": "runde 1 #2", "grund": "Option fuer neuen Bestand fehlte.", "aenderung": "O1 um Option C (neuen Mehr-Buecher-Bestand anlegen) erweitert, Frage 'Handarbeit' ausdruecklich benannt."},
-    {"datum": "2026-12-22", "req": "REQ-INGB-8", "kritikerHatteEsGenannt": true, "befund": "runde 1 #3", "grund": "Schalter-Variante des Issues fehlte.", "aenderung": "O2 Option B Schalter 'faltung' (umschlag-vorn|fortlaufend|einzelseiten), Liste als Ausweg; Empfehlung B; REQ-INGB-8 verweist auf den Ausweg."},
-    {"datum": "2026-12-22", "req": "REQ-INGB-2", "kritikerHatteEsGenannt": true, "befund": "runde 1 #5", "grund": "Abnahme haette zwei Aenderungsquellen gemischt.", "aenderung": "O5 nennt die Folge; A18 und Smoke: Messung mit Grundspiel-Buchdatei aus der Live-Kopie, Grundspiel-Einlesen als eigener ungemessener Schritt."},
-    {"datum": "2026-12-22", "req": "REQ-INGB-10", "kritikerHatteEsGenannt": true, "befund": "runde 1 #6", "grund": "Lautstaerke ohne gedruckte Seitenzahlen ist Produktentscheidung.", "aenderung": "Neue O6 (A nur Ausgabe, B Abbruch ohne zuordnung_beleg, C Exit != 0; Empfehlung B); REQ-INGB-10 haengt an O6."},
-    {"datum": "2026-12-22", "req": "REQ-INGB-9", "kritikerHatteEsGenannt": false, "befund": "runde 1 #6", "grund": "Um unter 6 offenen Entscheidungen zu bleiben, nur echte Produktfragen offen lassen; Abbruch bei widersprechender Seitenzahl folgt aus dem Issue-Ziel 'laut statt still'.", "aenderung": "Frueheres O4 als Annahme A16 aufgeloest."},
-    {"datum": "2026-12-22", "req": null, "kritikerHatteEsGenannt": true, "befund": "runde 1 #7", "grund": "Toleranz der Abnahme war gesetzt, ohne Entscheidung.", "aenderung": "Keine feste Toleranz mehr: Smoke 6 berichtet Zahlen neben dem Live-Stand, Abnahme durch den Menschen am End-PR (A18)."},
-    {"datum": "2026-12-22", "req": "REQ-INGB-6", "kritikerHatteEsGenannt": true, "befund": "runde 1 #8", "grund": "Technische Unklarheit.", "aenderung": "Ohne Lage = prov mit page_no ohne bbox (Abbruch); ohne prov wie heute uebersprungen (A17), Detektor ergaenzt."}
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-INGB-12",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #1",
+      "grund": "Default 'typ ohne Wirkung' war keine Variante des Issues und widersprach 'Suche bleibt gleich'.",
+      "aenderung": "REQ-INGB-12 schreibt die gemeinsame Wirkung fest (flavor/meta des Buchs keine Kandidaten unter Live-Konfiguration, einlesen-Buecher ohne typ unveraendert); Mechanismus in O3. REQ-INGB-11: Eintragszahl haengt an O3."
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-INGB-12",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #4",
+      "grund": "Optionen deckten sich nicht mit dem Issue.",
+      "aenderung": "O3 hat jetzt genau die drei Varianten des Issues (A verwerfen, B DROP_TYPES wirkt, C je Buchdeklaration; Empfehlung C)."
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-INGB-2",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #2",
+      "grund": "Option fuer neuen Bestand fehlte.",
+      "aenderung": "O1 um Option C (neuen Mehr-Buecher-Bestand anlegen) erweitert, Frage 'Handarbeit' ausdruecklich benannt."
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-INGB-8",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #3",
+      "grund": "Schalter-Variante des Issues fehlte.",
+      "aenderung": "O2 Option B Schalter 'faltung' (umschlag-vorn|fortlaufend|einzelseiten), Liste als Ausweg; Empfehlung B; REQ-INGB-8 verweist auf den Ausweg."
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-INGB-2",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #5",
+      "grund": "Abnahme haette zwei Aenderungsquellen gemischt.",
+      "aenderung": "O5 nennt die Folge; A18 und Smoke: Messung mit Grundspiel-Buchdatei aus der Live-Kopie, Grundspiel-Einlesen als eigener ungemessener Schritt."
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-INGB-10",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #6",
+      "grund": "Lautstaerke ohne gedruckte Seitenzahlen ist Produktentscheidung.",
+      "aenderung": "Neue O6 (A nur Ausgabe, B Abbruch ohne zuordnung_beleg, C Exit != 0; Empfehlung B); REQ-INGB-10 haengt an O6."
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-INGB-9",
+      "kritikerHatteEsGenannt": false,
+      "befund": "runde 1 #6",
+      "grund": "Um unter 6 offenen Entscheidungen zu bleiben, nur echte Produktfragen offen lassen; Abbruch bei widersprechender Seitenzahl folgt aus dem Issue-Ziel 'laut statt still'.",
+      "aenderung": "Frueheres O4 als Annahme A16 aufgeloest."
+    },
+    {
+      "datum": "2026-12-22",
+      "req": null,
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #7",
+      "grund": "Toleranz der Abnahme war gesetzt, ohne Entscheidung.",
+      "aenderung": "Keine feste Toleranz mehr: Smoke 6 berichtet Zahlen neben dem Live-Stand, Abnahme durch den Menschen am End-PR (A18)."
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-INGB-6",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #8",
+      "grund": "Technische Unklarheit.",
+      "aenderung": "Ohne Lage = prov mit page_no ohne bbox (Abbruch); ohne prov wie heute uebersprungen (A17), Detektor ergaenzt."
+    },
+    {
+      "datum": "2026-12-22",
+      "req": null,
+      "kritikerHatteEsGenannt": false,
+      "befund": "runde 2 #1",
+      "grund": "Isolierte Messung allein erfuellt die Abnahme des Issues nicht.",
+      "aenderung": "A18: zwei Messreihen (vollstaendig: alle drei Buecher ueber den Buch-Weg, Kopie B; isoliert: Kopie A), beide in den PR-Body; Smoke 4/5/6 angepasst."
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-INGB-11",
+      "kritikerHatteEsGenannt": false,
+      "befund": "runde 2 #2",
+      "grund": "Widerspruch zu REQ-INGB-13, Fall liegen gebliebene knowledge.jsonl offen.",
+      "aenderung": "A19: Mehr-Buecher-Bestand ohne buch_id bricht immer ab (auch mit liegen gebliebener knowledge.jsonl); Detektor ergaenzt."
+    },
+    {
+      "datum": "2026-12-22",
+      "req": "REQ-INGB-13",
+      "kritikerHatteEsGenannt": false,
+      "befund": "runde 2 #2",
+      "grund": "Siehe REQ-INGB-11.",
+      "aenderung": "Einzige Ausnahme classify.py <spiel_id> im Mehr-Buecher-Bestand ausdruecklich benannt."
+    },
+    {
+      "datum": "2026-12-22",
+      "req": null,
+      "kritikerHatteEsGenannt": false,
+      "befund": "runde 2 #3",
+      "grund": "Abhaengigkeit von O2 unsichtbar.",
+      "aenderung": "A6 und F3 nennen die Folge von O2 B/C."
+    }
   ]
 }

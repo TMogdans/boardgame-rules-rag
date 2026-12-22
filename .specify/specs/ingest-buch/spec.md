@@ -6,6 +6,10 @@
 - **Status:** Fassung 2 (2026-12-22), nicht abgenommen. Fünf offene Produktentscheidungen O1, O2,
   O3, O5, O6 (Abschnitt „Offene Entscheidungen“); die Anforderungen sind in der **engsten Lesart**
   geschrieben, jede betroffene Stelle trägt den Verweis „(hängt an On)“.
+  - Fassung 3 arbeitet Runde 2 ein: Die Abnahme misst zusätzlich alle drei Bücher über den
+    Buch-Weg (Smoke 4 und 6, A18); `classify.py <spiel_id>` im Mehr-Bücher-Bestand ist als
+    Ausnahme von REQ-INGB-13 benannt, auch mit liegen gebliebener `knowledge.jsonl` (A19);
+    Abhängigkeit von A6/F3 von O2 sichtbar gemacht.
   - Fassung 2 arbeitet Runde 1 des Spec-Kritikers ein (`spec-kritik.json`): REQ-INGB-12 schreibt
     jetzt die Wirkung fest, die alle drei Varianten des Issues gemeinsam haben (flavor/meta des
     Buchs sind wie live keine Kandidaten); der Mechanismus ist O3 mit genau den drei Varianten des
@@ -270,14 +274,18 @@ REQ-ERGMB-14).
   ein Symlink, wird nicht geschrieben (`rag.pruefe_schreibziel`, wie heute). Ist das Buch nicht
   deklariert, der Bestand ein Altbestand oder die Buchdatei nicht vorhanden, bricht der Aufruf ab,
   **bevor** das Modell gerufen wird, mit einer Meldung, die den Grund nennt. `classify.py
-  <spiel_id>` und `classify.py` ohne Argument verhalten sich wie heute; für einen
-  Mehr-Bücher-Bestand ohne `<buch_id>` bricht der Aufruf ab und nennt die deklarierten
-  `buch_id`s (statt „knowledge.jsonl fehlt“).
+  <spiel_id>` für einen Altbestand und `classify.py` ohne Argument verhalten sich wie heute
+  (REQ-INGB-13). Für einen **Mehr-Bücher-Bestand** ohne `<buch_id>` bricht der Aufruf vor jedem
+  Modellaufruf ab und nennt die deklarierten `buch_id`s, und zwar **auch dann, wenn** eine liegen
+  gebliebene `data/<spiel_id>/knowledge.jsonl` existiert (heute würde sie getaggt; A19). Ohne
+  diese Datei ersetzt die neue Meldung die heutige „knowledge.jsonl fehlt“.
   *Detektor:* Klassifikations-Attrappe (`classify.classify` ersetzt, liefert für jeden Text
   `regel`); Buchdatei von `beta-buch` mit Feldern aus REQ-INGB-1 → danach je Eintrag `typ` und
   `typ_antwort` gesetzt, alle anderen Felder gleich (Vergleich je Eintrag ohne diese zwei
   Schlüssel); Hashes aller anderen Dateien unter `data/testwelt/` gleich. Fehlerfälle: Attrappe
-  zählt 0 Aufrufe. Symlink-Fall: Ziel byte-gleich, Abbruch.
+  zählt 0 Aufrufe. Symlink-Fall: Ziel byte-gleich, Abbruch. Mehr-Bücher-Bestand mit liegen
+  gebliebener `knowledge.jsonl`, Aufruf `classify.py testwelt` → Abbruch mit „alpha-buch“ und
+  „beta-buch“, Attrappe 0 Aufrufe, `knowledge.jsonl` byte-gleich.
   *Mutationsprobe:* Pfad auf `knowledge_pfad(spiel_id)` statt Buchdatei → Test rot; Felder beim
   Zurückschreiben verworfen → Feldvergleich rot.
 
@@ -308,7 +316,10 @@ REQ-ERGMB-14).
   Wenn `auto_ingest.py` ohne `--buch-id` oder `classify.py` ohne `<buch_id>` läuft, dann sind
   geschriebene Dateien (`knowledge.jsonl`, `spiel.json`), Konsolenausgabe, Abbrüche und
   Modellaufrufe **gleich zum Stand main `bdc308f`**, auch bei PDF-Seiten im Querformat (kein
-  Abbruch nach REQ-INGB-8, keine Prüfung nach REQ-INGB-9 auf diesen Wegen). Alle bestehenden
+  Abbruch nach REQ-INGB-8, keine Prüfung nach REQ-INGB-9 auf diesen Wegen). **Einzige
+  Ausnahme:** `classify.py <spiel_id>`, wenn `spiel.json` dieses Bestands `buecher` deklariert;
+  dafür gilt REQ-INGB-11 (Abbruch mit den `buch_id`s, A19). Für Altbestände und den
+  Einzeldatei-Weg gilt die Gleichheit ohne Ausnahme. Alle bestehenden
   Tests (insbesondere `TestAutoIngest` in `test_spiele.py`, `test_classify.py`,
   `test_ingest_seite.py`) und `test_mutationen.py` bleiben ohne Änderung ihrer Sollwerte grün;
   die Mutationen S1, S2, S13 (auto_ingest) und M12 (classify) werden weiter gefangen. Erlaubt ist
@@ -431,7 +442,9 @@ siehe A16; die Nummern der übrigen bleiben stabil.)
   der Rangfolge entscheidet die Position, `rag.rangfolge`); Heftreihenfolge ist die lesbare.
 - **A6 Seitenfolge in der Buchdeklaration unter `seitenzahlen`:** als dritte `quelle` neben
   `labels` und `versatz`, weil sie dieselbe Frage beantwortet (welche gedruckte Seite). Ein
-  eigenes Format „Faltung“ als Abkürzung ist Folge-Issue F3.
+  eigenes Format „Faltung“ als Abkürzung ist Folge-Issue F3. **Hängt an O2:** Mit O2 B wird
+  `faltung` Teil dieser Spec (Schlüssel neben `seitenfolge`, mit eigener REQ und den Prüfungen
+  aus REQ-INGB-7/-8), und F3 entfällt; mit O2 C kommt die Erkennung hinzu.
 - **A7 `einlesen.py` bleibt unverändert:** `auto_ingest.py` ruft `einlesen._seitenzahlen` nur auf.
   `einlesen.py` kennt `seitenfolge` nicht und bricht dort mit seiner heutigen Meldung „quelle …
   unbekannt (labels oder versatz)“ ab (G4). Grund: Konfliktrisiko mit Spec 2 (A9) und keine
@@ -468,12 +481,19 @@ siehe A16; die Nummern der übrigen bleiben stabil.)
   ohne `prov` überspringt `auto_ingest.py` schon heute (`auto_ingest.py:113–115`), sie gehören zu
   keiner Seite; daran ändert sich nichts. Docling liefert für Seitenelemente immer eine `bbox`,
   der Abbruch ist ein Schutz gegen eine geänderte Docling-Ausgabe, kein Regelfall.
-- **A18 Abnahme misst nur die neue Heft-Strecke:** Die Messung (Smoke 6) nimmt die
-  Grundspiel-Buchdatei aus der Live-Kopie und liest nur die beiden Hefte neu ein, damit
-  Unterschiede der neuen Strecke zuzuordnen sind (Verbalisierung und Vision sind nicht
-  deterministisch, G6). Das Grundspiel über den Buch-Weg ist ein eigener Smoke-Schritt ohne
-  Golden-Messung. Eine Toleranz legt die Spec nicht fest: Der Smoke berichtet die Zahlen je Lauf
-  neben dem Live-Stand, die Abnahme entscheidet der Mensch am End-PR.
+- **A18 Abnahme mit zwei Messreihen:** Die Abnahme des Issues („Stonesaga noch einmal über die
+  neue Strecke … Golden 22 … je 2 Läufe“) misst **alle drei Bücher über den Buch-Weg** (Reihe
+  „vollständig“, Kopie B aus Smoke 4). Zusätzlich misst eine Reihe „isoliert“ (Kopie A) mit der
+  Grundspiel-Buchdatei aus der Live-Kopie und nur den neu eingelesenen Heften, damit Unterschiede
+  der Heft-Strecke vom nicht deterministischen Neu-Einlesen des Grundspiels (G6) zu trennen sind.
+  Beide Reihen gehen in den PR-Body. Eine Toleranz legt die Spec nicht fest: Der Smoke berichtet
+  die Zahlen je Lauf neben dem Live-Stand, die Abnahme entscheidet der Mensch am End-PR.
+- **A19 `classify.py <spiel_id>` im Mehr-Bücher-Bestand bricht ab:** Eine liegen gebliebene
+  `data/<spiel_id>/knowledge.jsonl` hat im Mehr-Bücher-Bestand keine Wirkung (REQ-ERGMB-16, der
+  Index liest sie nicht). Sie zu taggen kostet einen LLM-Lauf über die ganze Datei und erweckt den
+  Eindruck, die Suche ändere sich. Der Abbruch mit den `buch_id`s zeigt den richtigen Aufruf. Das
+  ist die einzige Verhaltensänderung auf einem Weg ohne `<buch_id>` (REQ-INGB-13); sie betrifft nur
+  Bestände, die `buecher` deklarieren, die es vor Spec 1 nicht gab.
 
 ## Abgrenzung (nicht in dieser Spec)
 
@@ -512,7 +532,7 @@ siehe A16; die Nummern der übrigen bleiben stabil.)
   Golden Sets auf `buch_id` (Spec 4 F2).
 - **F2** `seitenfolge` auch in `einlesen.py` (nach dem Merge von Spec 2).
 - **F3** Abkürzung für Standardfaltungen in der Deklaration (z. B. `"faltung": "umschlag-vorn"`),
-  falls Doppelseiten-Hefte häufig werden.
+  falls Doppelseiten-Hefte häufig werden. Entfällt bei O2 B (dann Teil dieser Spec, A6).
 
 ## Berührte Pfade
 
@@ -580,18 +600,22 @@ Filterangabe in allen drei Buchdeklarationen). Deklaration: Grundspiel `seitenza
    `text-roh` denen der Live-Buchdatei derselben Heftseite (G6: `table`/`vision` nur nach
    Augenschein). Kein Text der linken Hälfte eines Bogens steht in Einträgen der rechten (Probe:
    je Bogen ein markanter Satz je Hälfte). Abweichung → Befund für das Review.
-4. **Grundspiel (eigene zweite Kopie, nicht gemessen):** über den Buch-Weg mit `versatz: 0`
-   einlesen; Zahl der Einheiten 108, `seite` = `seite_pdf` für jeden Eintrag, `rag.py index`
-   läuft ohne Fehler. (O5 A: Neu-Einlesen ist der Weg; dauert einen LLM-Lauf.)
-5. **Index:** `DATA_DIR=<kopie>/data INDEX_PATH=<kopie>/data/index.sqlite python rag.py index
+4. **Grundspiel über den Buch-Weg (Kopie B):** zweite Kopie wie Kopie A (Schritte 1–3), darin
+   zusätzlich die Grundspiel-Buchdatei gelöscht und über den Buch-Weg mit `versatz: 0` neu
+   eingelesen, dann `classify.py stonesaga <grundspiel>`. Zahl der Einheiten 108, `seite` =
+   `seite_pdf` für jeden Eintrag, Zahl der Einträge und der ausgeschlossenen flavor/meta-Einträge
+   neben den Live-Zahlen. (O5 A: Neu-Einlesen ist der Weg; dauert einen LLM-Lauf.)
+5. **Index (Kopie A und B):** `DATA_DIR=<kopie>/data INDEX_PATH=<kopie>/data/index.sqlite python rag.py index
    stonesaga` → drei Buchzeilen „neu“ mit je `ergaenzung: <n> Haeppchen` (n wie live: 107, 7, 1).
    Ein zweiter Lauf meldet „aktuell“.
-6. **Messung (Abnahme aus dem Issue):** Golden 22 (`GOLDEN_DATEI=golden_set_buecher.json`), je 2
-   Läufe über `messung/lauf.py <ausgabe> stonesaga` mit `DATA_DIR`/`INDEX_PATH` der Kopie,
-   Haiku-Urteil wie live. Bericht je Lauf neben dem Live-Stand (alte Fragen 1–12 7/7, Errata
+6. **Messung (Abnahme aus dem Issue, A18):** Golden 22 (`GOLDEN_DATEI=golden_set_buecher.json`),
+   je 2 Läufe über `messung/lauf.py <ausgabe> stonesaga` mit `DATA_DIR`/`INDEX_PATH` der
+   jeweiligen Kopie, Haiku-Urteil wie live, für **beide Reihen**: „vollständig“ (Kopie B, alle drei
+   Bücher über den Buch-Weg) und „isoliert“ (Kopie A, Grundspiel aus der Live-Kopie). Bericht je Lauf neben dem Live-Stand (alte Fragen 1–12 7/7, Errata
    201–204 4/4, Erweiterungen 301–306 5/4 von 6), dazu je Heft die Zahl der Einträge und der
    ausgeschlossenen flavor/meta-Einträge neben den Live-Zahlen (36 von 38, 20 von 21). Keine
-   feste Toleranz (A18): Die Zahlen gehen in den PR-Body, die Abnahme entscheidet der Mensch.
+   feste Toleranz (A18): Beide Zahlenreihen gehen in den PR-Body, die Abnahme entscheidet der
+   Mensch.
 7. **Unverändert:** Der Altbestand-Weg auf einem anderen Spiel der Kopie (beliebiges kleines
    Heft) mit `--spiel-id <spiel> --ueberschreiben` erzeugt dieselbe Zahl Einträge und dieselben
    Seiten wie die vorhandene `knowledge.jsonl` (Texte der Route `text-roh` gleich); eine
