@@ -7,7 +7,12 @@ So laesst sich Flavor-/Meta-Rauschen beim Retrieval ausfiltern
 lieber eine Regel behalten als faelschlich verwerfen.
 
     python classify.py food-chain-magnate     # data/food-chain-magnate/knowledge.jsonl
+    python classify.py stonesaga grundspiel   # Buch eines Mehr-Buecher-Bestands:
+                                              # data/<spiel_id>/buecher/<buch_id>/knowledge.jsonl
     python classify.py                        # alte Einzeldatei knowledge.jsonl
+
+Ein Mehr-Buecher-Bestand wird je Buch getaggt; ohne <buch_id> bricht der Aufruf dort ab
+(die knowledge.jsonl daneben liest der Index nicht).
 
 Neben dem Tag 'typ' wird die rohe Modellantwort als 'typ_antwort' mitgeschrieben.
 Erst damit ist am fertigen Lauf pruefbar, ob das MODELL einen Chunk als flavor
@@ -127,15 +132,53 @@ def classify(text):
     return auswerten(roh), roh.strip()
 
 
+def _buch_ziel(rag, spiel_id, buch_id):
+    """Buchdatei eines deklarierten Buchs (REQ-INGB-11); jeder Fehler vor dem ersten Modellaufruf."""
+    meta = rag.lies_spiel(spiel_id)
+    if not rag.ist_mehrbuch(meta):
+        raise SystemExit(f"{spiel_id}: spiel.json deklariert keine 'buecher' (Altbestand) -- ohne <buch_id> "
+                         f"aufrufen: classify.py {spiel_id}")
+    ids = [b["buch_id"] for b in rag.pruefe_buecher(meta)]
+    if buch_id not in ids:
+        raise SystemExit(f"{spiel_id}: Buch {buch_id!r} ist in spiel.json nicht deklariert; deklariert: "
+                         f"{', '.join(ids)}.")
+    pfad = rag.buch_pfad(spiel_id, buch_id)
+    if not os.path.exists(pfad):
+        raise SystemExit(f"{pfad} fehlt -- erst einlesen (auto_ingest.py --spiel-id {spiel_id} --buch-id {buch_id}).")
+    rag.pruefe_schreibziel(pfad)           # Symlink: abbrechen, bevor das Modell laeuft
+    return pfad
+
+
+def _kein_mehrbuch(pfad, spiel_id):
+    """Mehr-Buecher-Bestand ohne <buch_id>: Abbruch mit den buch_ids, auch wenn eine liegen gebliebene
+    knowledge.jsonl daneben liegt (sie wirkt im Index nicht, REQ-INGB-11/A19)."""
+    meta_pfad = os.path.join(os.path.dirname(pfad), "spiel.json")
+    if not os.path.exists(meta_pfad):
+        return
+    try:
+        with open(meta_pfad, encoding="utf-8") as f:
+            meta = json.load(f)
+    except (OSError, ValueError):
+        return
+    if isinstance(meta, dict) and isinstance(meta.get("buecher"), list):
+        ids = [str(b.get("buch_id")) for b in meta["buecher"] if isinstance(b, dict)]
+        raise SystemExit(f"{spiel_id} ist ein Mehr-Buecher-Bestand -- je Buch taggen: classify.py {spiel_id} "
+                         f"<buch_id> (deklariert: {', '.join(ids)}).")
+
+
 def ziel(argv):
-    """Pfad der zu taggenden Wissensbasis: data/<spiel_id>/knowledge.jsonl oder KNOW."""
+    """Pfad der zu taggenden Wissensbasis: data/<spiel_id>/knowledge.jsonl, die Buchdatei
+    data/<spiel_id>/buecher/<buch_id>/knowledge.jsonl oder KNOW."""
     rest = [a for a in argv if a.strip()]
     if not rest:
         return KNOW
     if BASE not in sys.path:
         sys.path.insert(0, BASE)
     import rag
+    if len(rest) >= 2:
+        return _buch_ziel(rag, rest[0], rest[1])
     pfad = rag.knowledge_pfad(rest[0])
+    _kein_mehrbuch(pfad, rest[0])
     if not os.path.exists(pfad):
         raise SystemExit(f"{pfad} fehlt -- erst einlesen (auto_ingest.py --spiel ...).")
     return pfad
