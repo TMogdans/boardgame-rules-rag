@@ -127,6 +127,27 @@
           "text": "O3 reine Namensnachricht."
         }
       ]
+    },
+    {
+      "runde": 3,
+      "blocker": 0,
+      "offeneEntscheidungen": 1,
+      "befunde": [
+        {
+          "nr": 1,
+          "kategorie": "offene_entscheidung",
+          "schwere": "hinweis",
+          "req": "REQ-SPF-7",
+          "text": "Markiertes Brass: Birmingham und unmarkiertes Brass: Lancashire teilen 'Brass': Freitext waehlt Birmingham, 'Spiel: Brass' fragt nach D' nach; A24 beruft sich auf REQ-SPF-7, das nur markierte Spiele zaehlt."
+        },
+        {
+          "nr": 2,
+          "kategorie": "luecke",
+          "schwere": "hinweis",
+          "req": "REQ-SPF-16",
+          "text": "Budget-Luft ~1,2 nur am Prototyp belegt; Nachweis an rag.chat_nennungen/spiel_im_chat verlangen."
+        }
+      ]
     }
   ],
   "rueckkanten": [
@@ -213,6 +234,48 @@
       "req": "REQ-SPF-16",
       "kritikerHatteEsGenannt": true,
       "befund": "runde 2 #3"
+    },
+    {
+      "datum": "2026-12-23",
+      "req": "REQ-SPF-5",
+      "kritikerHatteEsGenannt": false,
+      "befund": "code-kritik runde 2 (major, ueber die echte Pipe gemessen): unmarkierter Titel, der eine markierte Schreibweise enthaelt (Brass: Lancashire / Brass), wird dem markierten zugeordnet; Fassung 4: E5, REQ-SPF-18"
+    },
+    {
+      "datum": "2026-12-23",
+      "req": "REQ-SPF-18",
+      "kritikerHatteEsGenannt": false,
+      "befund": "code-kritik runde 2: neues REQ aus E5 ('mach A'); G8/F2 aufgeloest"
+    },
+    {
+      "datum": "2026-12-23",
+      "req": "REQ-SPF-7",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 3 #1"
+    },
+    {
+      "datum": "2026-12-23",
+      "req": "REQ-SPF-10",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 3 #1"
+    },
+    {
+      "datum": "2026-12-23",
+      "req": "REQ-SPF-18",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 3 #1"
+    },
+    {
+      "datum": "2026-12-23",
+      "req": "REQ-SPF-16",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 3 #2"
+    },
+    {
+      "datum": "2026-12-23",
+      "req": "REQ-SPF-18",
+      "kritikerHatteEsGenannt": false,
+      "befund": "fassung 4a: eigene Nachmessung vorabmessung.e5(), 'Brass Birmingham' mit gemeinsamem Alias ergab Rueckfrage -> A28"
     }
   ],
   "entscheidungen": {
@@ -223,5 +286,23 @@
       "E3",
       "E4"
     ]
-  }
+  },
+  "entscheidungen_weitere": [
+    {
+      "datum": "2026-12-23",
+      "antwort": "mach A",
+      "eingetragen": [
+        "E5"
+      ],
+      "quelle": "code-kritik runde 2"
+    },
+    {
+      "datum": "2026-12-23",
+      "antwort": "B",
+      "eingetragen": [
+        "E6"
+      ],
+      "quelle": "spec-kritik runde 3"
+    }
+  ]
 }
