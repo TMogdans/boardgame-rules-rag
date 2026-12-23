@@ -276,6 +276,55 @@
       "req": "REQ-SPF-18",
       "kritikerHatteEsGenannt": false,
       "befund": "fassung 4a: eigene Nachmessung vorabmessung.e5(), 'Brass Birmingham' mit gemeinsamem Alias ergab Rueckfrage -> A28"
+    },
+    {
+      "datum": "2026-12-23",
+      "req": "REQ-SPF-4",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 2 #1",
+      "quelle": "code-kritik runde 3"
+    },
+    {
+      "datum": "2026-12-23",
+      "req": "REQ-SPF-5",
+      "kritikerHatteEsGenannt": false,
+      "befund": "code-kritik runde 3: Sperre liess falsch geschriebene markierte Titel nie unscharf treffen; gestrichen mit E7",
+      "quelle": "code-kritik runde 3"
+    },
+    {
+      "datum": "2026-12-23",
+      "req": "REQ-SPF-7",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 3 #1",
+      "quelle": "code-kritik runde 3"
+    },
+    {
+      "datum": "2026-12-23",
+      "req": "REQ-SPF-9",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 2 #5",
+      "quelle": "code-kritik runde 3"
+    },
+    {
+      "datum": "2026-12-23",
+      "req": "REQ-SPF-15",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #3",
+      "quelle": "code-kritik runde 3"
+    },
+    {
+      "datum": "2026-12-23",
+      "req": "REQ-SPF-16",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 3 #2",
+      "quelle": "code-kritik runde 3"
+    },
+    {
+      "datum": "2026-12-23",
+      "req": "REQ-SPF-18",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 3 #1",
+      "quelle": "code-kritik runde 3"
     }
   ],
   "entscheidungen": {
@@ -303,6 +352,15 @@
         "E6"
       ],
       "quelle": "spec-kritik runde 3"
+    },
+    {
+      "datum": "2026-12-23",
+      "antwort": "A",
+      "eingetragen": [
+        "E7"
+      ],
+      "quelle": "code-kritik runde 3",
+      "inhalt": "Im Freitext nur exakte Nennungen, keine Tippfehler-Toleranz; ausdrueckliche Wahl bleibt wie D'"
     }
   ]
 }
