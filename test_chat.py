@@ -569,33 +569,40 @@ def json_wert(erg):
 
 
 class TestFreitextNennung(unittest.TestCase):
-    """REQ-SPF-4 und -5: was als Nennung zaehlt (am Ergebnis von spiel_im_chat als erste Nachricht)."""
+    """REQ-SPF-4: was als Nennung zaehlt -- nur exakt (E7), am Ergebnis von spiel_im_chat als erste Nachricht.
+    REQ-SPF-5 ist in Fassung 5 gestrichen (die Sperre hatte ohne unscharfe Nennungen keinen Gegenstand)."""
 
-    def test_req_spf_4_nennung_exakt_unscharf_und_wortgrenzen(self):
-        """[REQ-SPF-4] Felsensaga (markiert, erfunden) wird exakt, gebeugt, mit Bindestrich, getrennt und mit
-        Tippfehler genannt; das nicht markierte "Das Spiel" und das Teilwort "Felsen" nennen nichts."""
+    @unittest.skip("devloop: REQ-SPF-4 (1) nur exakte Nennung, Wortgrenzen; Tippfehler und Beugung nennen nichts")
+    def test_req_spf_4_nennung_nur_exakt_und_wortgrenzen(self):
+        """[REQ-SPF-4] (1) Felsensaga (markiert, erfunden) wird exakt, mit Bindestrich, getrennt geschrieben und in
+        Grossbuchstaben genannt; Tippfehler ("Felsensage") und Beugung ("Felsensagas") nennen nichts (E7), ebenso
+        das nicht markierte "Das Spiel" und das Teilwort "Felsen"."""
         wb = wb_markiert([("Felsensaga", []), ("Das Spiel", [])], {"Felsensaga"})
-        for q in ("Wie funktioniert Angeln in Felsensage?", "Felsensagas Angelregel?", "Felsensaga-Regeln zum Angeln?",
-                  "Wie geht Angeln bei felsen saga?"):
+        for q in ("Wie funktioniert Angeln in Felsensaga?", "Felsensaga-Regeln zum Angeln?", "Wie geht Angeln bei felsen saga?",
+                  "Wie geht Angeln bei FELSENSAGA?"):
             with self.subTest(q=q):
                 self.assertEqual(wahl_in(wb, q), ("frage", "Felsensaga", 0, None))
-        for q in ("Wie endet das Spiel?", "Was ist ein Felsen?"):
+        for q in ("Wie funktioniert Angeln in Felsensage?", "Felsensagas Angelregel?", "Wie endet das Spiel?",
+                  "Was ist ein Felsen?"):
             with self.subTest(q=q):
                 self.assertEqual(wahl_in(wb, q), ("frage", None, 0, None))
 
-    def test_req_spf_4_laengenregel_mit_einem_markierten_spiel(self):
-        """[REQ-SPF-4] Laengenregel auch bei genau einem markierten Spiel: "Kingdom" nennt Kingdomino nicht,
-        "Stones" nennt Stonesago nicht -- beide laegen ohne Laengenregel ueber der Schwelle."""
-        # Gegenprobe: der Fall liegt wirklich nur an der Laengenregel
-        self.assertGreaterEqual(rag._treffer_wert("kingdom", "kingdomino", 0.8, laengenregel=False), 0.8)
-        self.assertGreaterEqual(rag._treffer_wert("stones", "stonesago", 0.8, laengenregel=False), 0.8)
+    @unittest.skip("devloop: REQ-SPF-4 (2) Tippfehler und fremde Titel ergeben keine Nennung")
+    def test_req_spf_4_tippfehler_und_fremde_titel_keine_nennung(self):
+        """[REQ-SPF-4] (2) Tippfehler und fremde Titel, je als erste Nachricht -> ("frage", None, 0, None):
+        "Domiinon" mit Markierung M (Fassung 4a: Kingdomino), "Stone Age" (nicht im Index) und "Stonesage" bei
+        markiertem Stonesago, "Kingdom" (nur Kingdomino markiert), "Stones" (nur Stonesago markiert). Gegenprobe:
+        die exakten Namen treffen."""
+        self.assertEqual(wahl_in(wb_markiert(SPIELE, M), "Kann ich wie in Domiinon Karten kaufen?"), ("frage", None, 0, None))
         wb = wb_markiert(SPIELE, {"Kingdomino"})
         self.assertEqual(wahl_in(wb, "Wie groß ist mein Kingdom?"), ("frage", None, 0, None))
         self.assertEqual(wahl_in(wb, "Wie geht Kingdomino?"), ("frage", "Kingdomino", 0, None))
         for spiele in ([("Stonesago", [])], [("Stonesago", []), ("Das Spiel", [])], SPIELE + [("Stonesago", [])]):
             with self.subTest(spiele=len(spiele)):
                 wb = wb_markiert(spiele, {"Stonesago"})
-                self.assertEqual(wahl_in(wb, "Wie viele Stones?"), ("frage", None, 0, None))
+                for q in ("Wie geht Angeln bei Stone Age?", "Wie geht Angeln in Stonesage?", "Wie viele Stones?"):
+                    with self.subTest(q=q):
+                        self.assertEqual(wahl_in(wb, q), ("frage", None, 0, None))
                 self.assertEqual(wahl_in(wb, "Wie viele Steine in Stonesago?"), ("frage", "Stonesago", 0, None))
 
     def test_req_spf_4_gemeinsamer_alias_nennt_beide(self):
@@ -608,18 +615,6 @@ class TestFreitextNennung(unittest.TestCase):
         self.assertEqual(erg[0], "mehrdeutig", erg)
         self.assertEqual(sorted(erg[1]), ["Brass: Birmingham", "Brass: Lancashire"])
         self.assertIsNone(gewaehlt(erg))
-
-    def test_req_spf_5_exakter_name_sperrt_ueberlappende_unscharfe_nennung(self):
-        """[REQ-SPF-5] "in Dominion" trifft Kingdomino unscharf -- gesperrt, weil "Dominion" ein Spiel im Index
-        exakt nennt; ohne Dominion im Katalog traefe es (Gegenprobe). Die Sperre gilt nur fuer Wortfolgen mit
-        "Dominion"."""
-        q = "Kann ich wie in Dominion Karten kaufen?"
-        self.assertEqual(wahl_in(wb_markiert(SPIELE, M), q), ("frage", None, 0, None))
-        ohne_dominion = [(n, a) for n, a in SPIELE if n != "Dominion"]
-        self.assertEqual(len(ohne_dominion), len(SPIELE) - 1)
-        self.assertEqual(wahl_in(wb_markiert(ohne_dominion, M), q), ("frage", "Kingdomino", 0, None))
-        self.assertEqual(wahl_in(wb_markiert(SPIELE, M), "Spielt man Dominion wie Kingdomio?"),
-                         ("frage", "Kingdomino", 0, None))
 
 
 class TestFreitextImChat(unittest.TestCase):
@@ -655,14 +650,15 @@ class TestFreitextImChat(unittest.TestCase):
         self.assertEqual(wahl_in(wb, "Wie wertet man Wiesen in Carcassonne?", "A.", "Wie endet Carcassonne?"),
                          ("frage", "Carcassonne", 2, None))
 
+    @unittest.skip("devloop: REQ-SPF-9 Wechsel nur bei exakter Nennung, Tippfehler bleibt im Spiel")
     def test_req_spf_9_wechsel_auf_anderes_markiertes_spiel(self):
         """[REQ-SPF-9] Ein anderes markiertes Spiel in einer Frage wechselt (auch von einem ausdruecklich
-        gewaehlten, nicht markierten Spiel, auch per Tippfehler); die Ansage-Zeile im Verlauf aendert nichts
-        und ist keine Rueckfrage."""
+        gewaehlten, nicht markierten Spiel), nur bei exakter Nennung: ein Tippfehler bleibt im bisherigen Spiel
+        (E7); die Ansage-Zeile im Verlauf aendert nichts und ist keine Rueckfrage."""
         wb = wb_markiert(SPIELE, M)
         start = ("Spiel: Azul", "Ok, ab jetzt Azul.")
         self.assertEqual(wahl_in(wb, *start, "Wie wertet man Wiesen in Carcassonne?"), ("frage", "Carcassonne", 2, None))
-        self.assertEqual(wahl_in(wb, *start, "Wie in Carcasonne?"), ("frage", "Carcassonne", 2, None))
+        self.assertEqual(wahl_in(wb, *start, "Wie in Carcasonne?"), ("frage", "Azul", 2, None))
         self.assertEqual(wahl_in(wb, "Wer beginnt bei FCM?", "A.", "Wie endet Concordia?"), ("frage", "Concordia", 2, None))
         # nicht markiertes Spiel genannt: kein Wechsel (D')
         self.assertEqual(wahl_in(wb, "Wer beginnt bei FCM?", "A.", "Ist das wie bei Azul?"),
@@ -787,14 +783,12 @@ class TestTestkatalogMitMarkierung(unittest.TestCase):
                ("Wie viele Eier bei Fluegelschlag?", "Flügelschlag"), ("Was ist Wingspan im Deutschen?", "Flügelschlag"),
                ("Wie baut man Gehege in Arche Nova?", "Arche Nova"), ("Wie funktioniert Ark Nova solo?", "Arche Nova"),
                ("Was macht die Kreuzspinne bei Quacksalber?", "Die Quacksalber von Quedlinburg"),
-               ("Kingdomino: wer beginnt?", "Kingdomino"), ("Wie endet Concordia?", "Concordia")]
-    LISTE_B = [("Wie funktioniert Angeln in Food Chain Magnat?", "Food Chain Magnate"),
-               ("Was kostet Werbung bei Food-Chain-Magnate?", "Food Chain Magnate"), ("Wie in Carcasonne?", "Carcassonne"),
-               ("Wie viele Karten in Terraformin Mars?", "Terraforming Mars"), ("Was ist Spirit Iland?", "Spirit Island"),
-               ("Gehege in Arche Nowa?", "Arche Nova"), ("Wie geht Kingdomio?", "Kingdomino"),
-               ("Concordias Ende?", "Concordia"), ("Wer gewinnt in Codename?", "Codenames"),
-               ("Fluegelschlags Eier?", "Flügelschlag"),
-               ("Wann explodiert der Kessel bei den Quacksalbern von Quedlinburg?", "Die Quacksalber von Quedlinburg")]
+               ("Kingdomino: wer beginnt?", "Kingdomino"), ("Wie endet Concordia?", "Concordia"),
+               ("Was kostet Werbung bei Food-Chain-Magnate?", "Food Chain Magnate"),
+               ("Wie funktioniert Angeln in Food Chain Magnat?", "Food Chain Magnate")]
+    LISTE_B = ["Wie in Carcasonne?", "Wie viele Karten in Terraformin Mars?", "Was ist Spirit Iland?", "Gehege in Arche Nowa?",
+               "Wie geht Kingdomio?", "Concordias Ende?", "Wer gewinnt in Codename?", "Fluegelschlags Eier?",
+               "Wann explodiert der Kessel bei den Quacksalbern von Quedlinburg?"]
     GEGENFAELLE = ["Carcassonneregeln?", "Kann ich wie in Dominion Karten kaufen?", "Wie viel Mars-Geld?",
                    "Ist das Konkordanz?", "Welche Nova?", "Code?"]
     TREFFER_ERSTE = {"Wie in Carcassonne, oder?": "Carcassonne", "Hat das was mit Codenames zu tun?": "Codenames"}
@@ -806,11 +800,12 @@ class TestTestkatalogMitMarkierung(unittest.TestCase):
         return self._wb
 
     def test_req_spf_15_listen_wie_in_der_spec(self):
-        """[REQ-SPF-15] Die Listen stehen woertlich in der Spec (A18); Laengen und Markierung M gegen den Katalog."""
-        self.assertEqual((len(self.LISTE_A), len(self.LISTE_B), len(self.GEGENFAELLE)), (16, 11, 6))
+        """[REQ-SPF-15] Die Listen stehen woertlich in der Spec (A18, Fassung 5): Liste A 18, Liste B 9 (ohne
+        Soll-Spiel), 6 Gegenfaelle; Markierung M gegen den Katalog."""
+        self.assertEqual((len(self.LISTE_A), len(self.LISTE_B), len(self.GEGENFAELLE)), (18, 9, 6))
         self.assertEqual(len(M), 10)
         self.assertTrue(M <= set(KATALOG))
-        self.assertTrue({s for _, s in self.LISTE_A + self.LISTE_B} <= M)
+        self.assertTrue({s for _, s in self.LISTE_A} <= M)
         self.assertTrue(set(self.TREFFER_ERSTE) <= set(FRAGEN))
         self.assertIn("Kann ich wie in Dominion Karten kaufen?", FRAGEN)
 
@@ -834,15 +829,17 @@ class TestTestkatalogMitMarkierung(unittest.TestCase):
             with self.subTest(start=start):
                 self.assertEqual(falsch, [])
 
+    @unittest.skip("devloop: REQ-SPF-15 Punkt 3 Liste A 18/18 Treffer, Liste B 9/9 ohne Nennung, Gegenfaelle")
     def test_req_spf_15_trefferlisten(self):
-        """[REQ-SPF-15] Punkt 3: Liste A trifft vollstaendig, Gegenfaelle waehlen kein Spiel, keine Frage waehlt
-        ein anderes als das genannte Spiel; Liste B ist ein Messwert ("Treffer x/11")."""
+        """[REQ-SPF-15] Punkt 3: Liste A trifft vollstaendig (18), Liste B ergibt je ("frage", None, 0, None)
+        (Tippfehler und Beugungen, E7; Ausgabe "ohne Nennung x/9"), Gegenfaelle waehlen kein Spiel, keine Frage
+        waehlt ein anderes als das genannte Spiel."""
         fehl = []
-        for q, s in self.LISTE_A + self.LISTE_B:
+        for q, s in self.LISTE_A:
             g = gewaehlt(wahl_in(self.wb, q))
             if g is not None and g != s:
                 fehl.append((q, s, g))
-        for q in self.GEGENFAELLE:
+        for q in self.LISTE_B + self.GEGENFAELLE:
             g = gewaehlt(wahl_in(self.wb, q))
             if g is not None:
                 fehl.append((q, None, g))
@@ -852,9 +849,11 @@ class TestTestkatalogMitMarkierung(unittest.TestCase):
         for q in self.GEGENFAELLE:
             with self.subTest(gegen=q):
                 self.assertEqual(wahl_in(self.wb, q), ("frage", None, 0, None))
-        verfehlt = [q for q, s in self.LISTE_B if gewaehlt(wahl_in(self.wb, q)) != s]
-        print(f"\n  REQ-SPF-15 Liste B: Treffer {len(self.LISTE_B) - len(verfehlt)}/{len(self.LISTE_B)}"
-              + "".join(f"\n    verfehlt: {q}" for q in verfehlt))
+        b = [(q, wahl_in(self.wb, q)) for q in self.LISTE_B]
+        genannt = [(q, r) for q, r in b if r != ("frage", None, 0, None)]
+        print(f"\n  REQ-SPF-15 Liste B: ohne Nennung {len(b) - len(genannt)}/{len(b)}"
+              + "".join(f"\n    genannt: {q} -> {r}" for q, r in genannt))
+        self.assertEqual(genannt, [])
 
 
 class TestLaufzeitMitMarkierung(unittest.TestCase):
@@ -882,17 +881,18 @@ class TestLaufzeitMitMarkierung(unittest.TestCase):
 
     def test_req_spf_16_zehn_markiert_100_nachrichten(self):
         """[REQ-SPF-16] Fall 2: 250 Spiele, 10 markiert, 50 Nutzer-Nachrichten (die erste eine ausdrueckliche
-        Wahl), max ueber 5 Laeufe unter 100 ms."""
+        Wahl), max ueber 5 Laeufe unter 50 ms (Fassung 5; bis Fassung 4a 100 ms)."""
         n, zeiten = self.messe(10, 48)
         self.assertEqual(n, 50)
-        self.assertLess(max(zeiten), 0.100, f"max {max(zeiten) * 1000:.1f} ms")
+        self.assertLess(max(zeiten), 0.050, f"max {max(zeiten) * 1000:.1f} ms")
 
+    @unittest.skip("devloop: REQ-SPF-16 Fall 3 Budget 100 ms (Fassung 5)")
     def test_req_spf_16_zwanzig_markiert_500_nachrichten(self):
         """[REQ-SPF-16] Fall 3: 250 Spiele, 20 markiert, "500 Nachrichten" genau wie TestLaufzeit (501 Nachrichten,
-        251 Nutzer-Nachrichten), max unter 1000 ms."""
+        251 Nutzer-Nachrichten), max unter 100 ms (Fassung 5; bis Fassung 4a 1000 ms)."""
         n, zeiten = self.messe(20, 249)
         self.assertEqual(n, 251)
-        self.assertLess(max(zeiten), 1.0, f"max {max(zeiten) * 1000:.1f} ms")
+        self.assertLess(max(zeiten), 0.100, f"max {max(zeiten) * 1000:.1f} ms")
 
 
 # ---------- Fassung 4a: laengster Titel gewinnt (E5, REQ-SPF-18), gemeinsame Schreibweise (E6) ----------
@@ -963,6 +963,17 @@ class TestLaengsterTitel(unittest.TestCase):
         self.assertEqual(wahl_in(wb_e5([(BB, ["Brass"])], [BB]), q), ("frage", BB, 0, None))
 
 
+class TestTippfehlerImLaengerenTitel(unittest.TestCase):
+    def test_req_spf_18_tippfehler_im_laengeren_titel_verdraengt_nicht(self):
+        """[REQ-SPF-18] (7) Tippfehler im laengeren Titel verdraengt nicht (A29, G12): nur Brass: Birmingham (Alias
+        "Brass") markiert, Lancashire ohne den Alias: "Brass Lancashir" -> Brass: Birmingham (exakte Nennung
+        "Brass"); mit gemeinsamem Alias "Brass" -> beide genannt, Rueckfrage (E6)."""
+        q = "Wie viel Geld gibt es bei Brass Lancashir?"
+        self.assertEqual(wahl_in(wb_e5([(BB, ["Brass"]), (BL, [])], [BB]), q), ("frage", BB, 0, None))
+        erg = wahl_in(wb_e5([(BB, ["Brass"]), (BL, ["Brass"])], [BB]), q)
+        self.assertEqual((erg[0], sorted(erg[1]), erg[2:]), ("mehrdeutig", [BB, BL], (None, None)))
+
+
 class TestLaengsterTitelOhneMarkierung(unittest.TestCase):
     def test_req_spf_18_ohne_markierung_wie_d_strich(self):
         """[REQ-SPF-18] (6) Ohne Markierung aendert die Verdraengung nichts: jeder Eintrag aus chat_referenz.json
@@ -1020,19 +1031,25 @@ class TestGemeinsameSchreibweise(unittest.TestCase):
         self.assertEqual(wahl_in(wb, "Wie viel Geld gibt es bei Lanca?"), ("frage", None, 0, None))
         self.assertEqual(wahl_in(wb, "Wie viel Geld gibt es bei Brass?"), ("frage", BB, 0, None))
 
+    @unittest.skip("devloop: REQ-SPF-7 E6 gemeinsame Schreibweise -> Rueckfrage; Tippfehler Bras keine Nennung (E7)")
     def test_req_spf_7_e6_gemeinsamer_alias(self):
         """[REQ-SPF-7] E6: "Brass" (Birmingham markiert, Lancashire nicht, beide Alias "Brass") -> mehrdeutig, auch
-        unscharf ("Bras", A27) und im laufenden Chat (kein Wechsel, das alte Spiel bleibt); "Brass Birmingham"
-        bleibt eindeutig (A28); ohne gemeinsamen Alias -> Birmingham; die Antwort auf die Rueckfrage beantwortet
-        die Frage (D' (d))."""
+        im laufenden Chat (kein Wechsel, das alte Spiel bleibt); "Brass Birmingham" bleibt eindeutig (A28); ohne
+        gemeinsamen Alias -> Birmingham; die Antwort auf die Rueckfrage beantwortet die Frage (D' (d)). Der
+        Tippfehler "Bras" ist keine Nennung (E7): neuer Chat ohne Wahl, im FCM-Chat FCM -- mit und ohne
+        gemeinsamen Alias."""
         wb = self.wb()
         q = "Wie viel Geld gibt es bei Brass?"
-        for text in (q, "Wie viel Geld gibt es bei Bras?"):
-            with self.subTest(text=text):
-                erg = wahl_in(wb, text)
-                self.assertEqual((erg[0], sorted(erg[1]), erg[2:]), ("mehrdeutig", [BB, BL], (None, None)))
-                erg = wahl_in(wb, "Spiel: Food Chain Magnate", "Ok, ab jetzt Food Chain Magnate.", text)
-                self.assertEqual((erg[0], sorted(erg[1])), ("mehrdeutig", [BB, BL]))
+        erg = wahl_in(wb, q)
+        self.assertEqual((erg[0], sorted(erg[1]), erg[2:]), ("mehrdeutig", [BB, BL], (None, None)))
+        erg = wahl_in(wb, "Spiel: Food Chain Magnate", "Ok, ab jetzt Food Chain Magnate.", q)
+        self.assertEqual((erg[0], sorted(erg[1])), ("mehrdeutig", [BB, BL]))
+        bras = "Wie viel Geld gibt es bei Bras?"
+        for w in (wb, self.wb(alias_l=())):
+            with self.subTest(bras=sorted(w)):
+                self.assertEqual(wahl_in(w, bras), ("frage", None, 0, None))
+                self.assertEqual(wahl_in(w, "Spiel: Food Chain Magnate", "Ok, ab jetzt Food Chain Magnate.", bras),
+                                 ("frage", "Food Chain Magnate", 2, None))
         rm = r_mehrdeutig([BB, BL])
         self.assertEqual(wahl_in(wb, q, rm, "Brass: Lancashire"), ("frage", BL, 0, None))
         self.assertEqual(wahl_in(wb, "Spiel: Food Chain Magnate", "Ok.", q, rm, "Und die Kette?"),
@@ -1041,7 +1058,16 @@ class TestGemeinsameSchreibweise(unittest.TestCase):
         self.assertEqual(wahl_in(wb, "Spiel: Food Chain Magnate", "Ok.", "Wie viel Geld gibt es bei Brass Birmingham?"),
                          ("frage", BB, 2, None))
         self.assertEqual(wahl_in(self.wb(alias_l=()), q), ("frage", BB, 0, None))
-        self.assertEqual(wahl_in(self.wb(alias_l=()), "Wie viel Geld gibt es bei Bras?"), ("frage", BB, 0, None))
+
+    @unittest.skip("devloop: REQ-SPF-10 Tippfehler Bras ist keine Namensnachricht (E7)")
+    def test_req_spf_10_tippfehler_keine_namensnachricht(self):
+        """[REQ-SPF-10] Namensnachricht nur exakt (E7): "Bras" allein als erste Nachricht (nur Birmingham markiert,
+        ohne Lancashire) ist wie nach D' eine Frage ohne Wahl; im FCM-Chat eine Frage in FCM. Gegenprobe: "Brass"
+        ist die Namensnachricht."""
+        wb = wb_e5([(BB, ["Brass"]), ("Food Chain Magnate", ["FCM"])], [BB, "Food Chain Magnate"])
+        self.assertEqual(wahl_in(wb, "Bras"), ("frage", None, 0, None))
+        self.assertEqual(wahl_in(wb, "Spiel: Food Chain Magnate", "Ok.", "Bras"), ("frage", "Food Chain Magnate", 2, None))
+        self.assertEqual(wahl_in(wb, "Brass"), ("gewechselt", BB, None, None))
 
     def test_req_spf_10_e6_namensnachricht_mehrdeutig(self):
         """[REQ-SPF-10] E6: "Brass" ergibt dasselbe wie "Spiel: Brass" in diesem Index (mehrdeutig); danach

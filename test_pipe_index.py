@@ -613,12 +613,19 @@ class TestFreitextPipe(FreitextBasis):
     FRAGE_FCM = "Wie verdiene ich Geld in Food Chain Magnate?"
     START = ("Spiel: Food Chain Magnate", "Ok, ab jetzt Food Chain Magnate.")
 
+    @unittest.skip("devloop: REQ-SPF-6 eindeutige Nennung nur exakt, Fod Chian Magnet -> Rueckfrage")
     def test_req_spf_6_eindeutige_nennung_ohne_wahl(self):
-        """[REQ-SPF-6] Ohne Wahl waehlt eine eindeutige Nennung (exakt oder unscharf) das markierte Spiel und
-        beantwortet die Nachricht mit ihrem unveraenderten Text; ist das genannte Spiel nicht markiert: Rueckfrage."""
+        """[REQ-SPF-6] Ohne Wahl waehlt eine eindeutige Nennung (nur exakt, E7) das markierte Spiel und beantwortet
+        die Nachricht mit ihrem unveraenderten Text; ein Tippfehler ("Fod Chian Magnet") nennt nichts -> Rueckfrage;
+        ist das genannte Spiel nicht markiert: Rueckfrage."""
         self.assertEqual(self.markierung_im_index(), {A: True, B: True})
-        # "Food Chain Magnet" enthaelt den Alias "Food Chain" (exakt); "Fod Chain Magnate" trifft nur unscharf
-        for q in (self.FRAGE_FCM, "Wie verdiene ich Geld in Food Chain Magnet?", "Wie verdiene ich Geld in Fod Chain Magnate?"):
+        n = len(self.llm_bekam)
+        text = self.chat("Wie verdiene ich Geld in Fod Chian Magnet?")
+        self.assertTrue(text.startswith(RUECKFRAGE_TEXT), text)
+        self.assertEqual(self.neue_llm_aufrufe(n), 0)
+        self.assertEqual(self.frage_embeds(), [])
+        # "Food Chain Magnet" enthaelt den Alias "Food Chain" (exakt)
+        for q in (self.FRAGE_FCM, "Wie verdiene ich Geld in Food Chain Magnet?"):
             with self.subTest(q=q):
                 self.post_mock.reset_mock()
                 text = self.chat(q)
@@ -634,6 +641,40 @@ class TestFreitextPipe(FreitextBasis):
         self.assertTrue(text.startswith(RUECKFRAGE_TEXT), text)
         self.assertEqual(self.neue_llm_aufrufe(n), 0)
         self.assertEqual(self.frage_embeds(), [])
+
+    @unittest.skip("devloop: REQ-SPF-4 (3) Tippfehler nennt nichts, Pipe laeuft nach D'")
+    def test_req_spf_4_tippfehler_pipe(self):
+        """[REQ-SPF-4] (3) Beide markiert: neuer Chat "Bras Birmingam" -> Rueckfrage, 0 Embedding-, 0 LLM-Aufrufe;
+        im FCM-Chat dieselbe Frage -> Antwort aus FCM ("S. 11 ") ohne Ansage; neuer Chat "Fod Chian Magnet" ->
+        Rueckfrage."""
+        q = "Wie viel Geld gibt es bei Bras Birmingam?"
+        text = self.chat(q)
+        self.assertTrue(text.startswith(RUECKFRAGE_TEXT), text)
+        self.assertEqual(self.frage_embeds(), [])
+        self.assertEqual(self.llm_bekam, [])
+        text = self.chat(*self.START, q)
+        self.assertIn("S. 11 ", text)
+        self.assertIn("*Quelle: Food Chain Magnate,", text)
+        self.assertNotIn("Gewechselt zu", text)
+        self.assertEqual(self.frage_embeds(), [[q]])
+        n = len(self.llm_bekam)
+        text = self.chat("Wie verdiene ich Geld in Fod Chian Magnet?")
+        self.assertTrue(text.startswith(RUECKFRAGE_TEXT), text)
+        self.assertEqual(self.neue_llm_aufrufe(n), 0)
+
+    @unittest.skip("devloop: REQ-SPF-10 Tippfehler Bras ist keine Namensnachricht (Pipe)")
+    def test_req_spf_10_tippfehler_pipe(self):
+        """[REQ-SPF-10] Nur Brass: Birmingham markiert, ohne Lancashire: "Bras" allein als erste Nachricht ist
+        keine Namensnachricht (E7), sondern wie nach D' eine Frage ohne Wahl -> Rueckfrage, 0 LLM-Aufrufe, kein
+        "Ok, ab jetzt". Gegenprobe: "Brass" -> "Ok, ab jetzt Brass: Birmingham."."""
+        self.markiere(A, wert=False)
+        self.assertEqual(self.markierung_im_index(), {A: False, B: True})
+        text = self.chat("Bras")
+        self.assertTrue(text.startswith(RUECKFRAGE_TEXT), text)
+        self.assertNotIn("Ok, ab jetzt", text)
+        self.assertEqual(self.llm_bekam, [])
+        self.assertEqual(self.frage_embeds(), [])
+        self.assertEqual(self.chat("Brass"), "Ok, ab jetzt Brass: Birmingham.")
 
     def test_req_spf_7_zwei_nennungen_rueckfrage(self):
         """[REQ-SPF-7] Zwei markierte Spiele in einer Frage: Rueckfrage mit beiden Namen und "Spiel: <erstes>",
@@ -671,10 +712,18 @@ class TestFreitextPipe(FreitextBasis):
         self.assertIn("*Quelle: Food Chain Magnate,", self.chat(self.FRAGE_FCM, a1, "Und wie endet das Spiel?", a2,
                                                                 "Wie baue ich die Kette in Food Chain Magnate?"))
 
+    @unittest.skip("devloop: REQ-SPF-9 Wechsel nur bei exakter Nennung, Bras Birmingam bleibt in FCM")
     def test_req_spf_9_wechsel_mit_ansage(self):
-        """[REQ-SPF-9] Im FCM-Chat nennt eine Frage Brass (exakt oder per Tippfehler): Antwort aus Brass, erste
-        Zeile die Ansage, dann Leerzeile, Fusszeile Brass; die Frage wird unveraendert gesucht."""
-        for q in ("Wie viel Geld gibt es bei Brass Birmingham?", "Wie viel Geld gibt es bei Bras Birmingam?"):
+        """[REQ-SPF-9] Im FCM-Chat nennt eine Frage Brass exakt: Antwort aus Brass, erste Zeile die Ansage, dann
+        Leerzeile, Fusszeile Brass; die Frage wird unveraendert gesucht. Mit Tippfehler ("Bras Birmingam") kein
+        Wechsel: Antwort aus FCM ohne Ansage (E7)."""
+        self.post_mock.reset_mock()
+        text = self.chat(*self.START, "Wie viel Geld gibt es bei Bras Birmingam?")
+        self.assertIn("S. 11 ", text)
+        self.assertIn("*Quelle: Food Chain Magnate,", text)
+        self.assertNotIn("S. 41 ", text)
+        self.assertNotIn("Gewechselt zu", text)
+        for q in ("Wie viel Geld gibt es bei Brass Birmingham?",):
             with self.subTest(q=q):
                 self.post_mock.reset_mock()
                 text = self.chat(*self.START, q)
@@ -926,10 +975,12 @@ class TestFassung4aPipe(FreitextBasis):
         text = self.chat(q)
         self.assertIn("*Quelle: Brass: Birmingham,", text)
 
+    @unittest.skip("devloop: REQ-SPF-7 E6 Pipe; Tippfehler Bras ohne Nennung (E7)")
     def test_req_spf_7_e6_pipe(self):
         """[REQ-SPF-7] E6: "Brass" -> Rueckfrage mit beiden, keine Suche, kein LLM; "Brass: Lancashire" darauf
         beantwortet die Frage aus Lancashire; im FCM-Chat dieselbe Rueckfrage ohne Ansage, danach "Und die
-        Kette?" in FCM; "Bras" ebenso (A27); "Brass Birmingham" eindeutig (A28)."""
+        Kette?" in FCM; "Brass Birmingham" eindeutig (A28). Der Tippfehler "Bras" ist keine Nennung (E7): neuer
+        Chat -> die Rueckfrage wie ohne Nennung (ohne "Meintest du"), im FCM-Chat Antwort aus FCM ohne Ansage."""
         q = "Wie viel Geld gibt es bei Brass?"
         r = self.chat(q)
         self.assertTrue(r.startswith(RUECKFRAGE_TEXT), r)
@@ -947,9 +998,16 @@ class TestFassung4aPipe(FreitextBasis):
         self.assertNotIn("Gewechselt zu", r2)
         self.assertEqual(self.neue_llm_aufrufe(n), 0)
         self.assertIn("*Quelle: Food Chain Magnate,", self.chat(*self.START, q, r2, "Und die Kette?"))
-        r3 = self.chat("Wie viel Geld gibt es bei Bras?")
+        bras = "Wie viel Geld gibt es bei Bras?"
+        r3 = self.chat(bras)
         self.assertTrue(r3.startswith(RUECKFRAGE_TEXT), r3)
-        self.assertIn(MEINTEST_BRASS, r3)
+        self.assertNotIn("Meintest du", r3)
+        self.assertEqual(r3, self.chat("Wie viel Geld gibt es?"))                 # wie eine Frage ohne Nennung (D')
+        self.post_mock.reset_mock()
+        text = self.chat(*self.START, bras)
+        self.assertIn("*Quelle: Food Chain Magnate,", text)
+        self.assertNotIn("Gewechselt zu", text)
+        self.assertEqual(self.frage_embeds(), [[bras]])
         text = self.chat("Wie viel Geld gibt es bei Brass Birmingham?")
         self.assertIn("S. 41 ", text)
         self.assertIn("*Quelle: Brass: Birmingham,", text)
