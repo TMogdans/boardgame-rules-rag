@@ -3,8 +3,18 @@
 - **Spec-ID:** spiel-freitext
 - **Kontext-Kürzel:** SPF
 - **Tier:** T3 (vorläufig, siehe Abschnitt „Tier“)
-- **Status:** Fassung 1 (2026-12-23), nicht abgenommen. Drei offene Produktentscheidungen
+- **Status:** Fassung 2 (2026-12-23), nicht abgenommen. Drei offene Produktentscheidungen
   (O1 bis O3); die Anforderungen folgen jeweils der engsten Lesart (Option A).
+  - Fassung 2 arbeitet Runde 1 des Spec-Kritikers ein (`spec-kritik.json`): Der Detektor von
+    REQ-SPF-14 prüft jetzt die Wirkung gegen eine eingefrorene D'-Referenz statt eines
+    `git diff` (Blocker: er widersprach den verlangten Docstring-Änderungen); DW1 bekommt eine
+    neue Pflicht-Fassung „jedes Spiel gilt als markiert“. REQ-SPF-15 Punkt 3 nennt die Listen
+    wörtlich; Tippfehler und Beugungen sind ein Messwert, kein Pflichttreffer. REQ-SPF-16 ist mit
+    einem optimierten Prototyp belegt. REQ-SPF-12 (6) neu: Sprachmodus ohne `spiel` ohne
+    Freitext-Erkennung (A16). REQ-SPF-5 korrigiert: Die Vorabprobe traf „in Dominion“, nicht
+    „Dominion“; die Regel gilt jetzt für jede Wortfolge, die mit einer exakten Schreibweise
+    eines anderen Spiels überlappt. Was nur Annahme ist, steht in den REQ-Titeln als „(Annahme
+    A…)“. O1 zeigt den klaren Wechsel als Beispiel in jeder Option.
   - Fassung 1: Entwurf der Station `specify`.
 - **Grundlage:**
   - Issue #10 „Spiel im Chat aus dem Freitext erkennen“ (Anlass, Ziel, Vorschlag, vier offene
@@ -29,10 +39,19 @@
     markierten Titeln (Markierung M aus REQ-SPF-15). Von den 100 Fragen nennen zwei ein
     markiertes Spiel exakt („Wie in Carcassonne, oder?“, „Hat das was mit Codenames zu tun?“), und
     eine trifft **unscharf ein markiertes Spiel über den Namen eines nicht markierten**:
-    „Kann ich wie in Dominion Karten kaufen?“ → „Kingdomino“ (difflib 0,800, Länge 8/10 = 0,8,
-    beides genau auf der Schwelle). Daraus REQ-SPF-5. Laufzeit der naiven Umsetzung bei 250
-    Spielen, davon 20 markiert, 250 Nutzer-Nachrichten à 25 Wörter: 1,54 bis 1,59 s je Aufruf
-    (3 Läufe); daraus die Budgets in REQ-SPF-16.
+    „Kann ich wie in Dominion Karten kaufen?“ → „Kingdomino“. Der Treffer kommt von der
+    Wortfolge „in Dominion“ („indominion“ gegen „kingdomino“: difflib 0,800, Länge 10/10), also
+    über die Wortgrenze hinweg; eine Sperre nur für die Wortfolge „Dominion“ selbst fängt ihn
+    nicht (gemessen in Fassung 2). Daraus REQ-SPF-5 in der Überlappungsform. Mit dieser Regel
+    ergeben die Listen aus REQ-SPF-15 Punkt 3 im Prototyp: Liste A 16/16, Liste B 11/11,
+    Gegenfälle 0 Treffer.
+  - Laufzeit (Prototyp, Mac des Betreibers, Python 3, Median/Maximum über 5 Läufe):
+    | Fall (REQ-SPF-16) | naiv | optimiert (Längenfilter, Zeichen-Multiset-Schranke vor difflib, Wortfolgen-Abbruch nach Länge) |
+    |---|---|---|
+    | 2: 250 Spiele, 10 markiert, 50 Nutzer-Nachrichten | 155 / 157 ms | 70 / 71 ms |
+    | 3: 250 Spiele, 20 markiert, 250 Nutzer-Nachrichten | 1579 / 1583 ms | 706 / 727 ms |
+    Die synthetischen Titel („Spiel Nummer i Deluxe Edition“) sind gleich lang und damit der
+    ungünstige Fall für den Längenfilter.
   - Live-Stand (Drachenhort, nur als Verweis): Pipe `brettspiel_rag`, `INDEX_PATH`
     `/rag/code/data/index.sqlite`, `STANDARD_SPIEL` leer, sechs Spiele im Index (Aeon's End,
     Cozy Stickerville, Food Chain Magnate, Schrecken der Meere, Star Trek Ascendancy, Stonesaga).
@@ -75,7 +94,7 @@ liest Quelltext.
 
 ### A. Markierung und Index
 
-- **REQ-SPF-1** — *Where, Markierung je Spiel in `spiel.json`*
+- **REQ-SPF-1** — *Where, Markierung je Spiel in `spiel.json`* (Typprüfung: Annahme A1)
   Wo `spiel.json` eines Spiels das Feld `im_freitext` trägt, gilt: `true` markiert das Spiel,
   `false` oder ein fehlendes Feld markiert es nicht. Jeder andere Wert (Zeichenkette, Zahl,
   `null`, Liste) ist ein `KonfigFehler` in `rag.py index` für dieses Spiel; die Meldung nennt den
@@ -90,7 +109,7 @@ liest Quelltext.
   mit `"im_freitext": true` → das Feld steht danach unverändert in der Datei.
   *Mutationsprobe:* Typprüfung entfernt (jeder wahre Wert markiert) → `"ja"`-Fall rot.
 
-- **REQ-SPF-2** — *When, Übernahme in den Index ohne Neu-Einbetten*
+- **REQ-SPF-2** — *When, Übernahme in den Index ohne Neu-Einbetten* (Ausgabezeile: Annahme A3)
   Wenn `rag.py index` ein Spiel bearbeitet, dann übernimmt es die Markierung in den Index, für
   Altbestände wie für Mehr-Bücher-Bestände, auch wenn der Stand „aktuell“ ist. Eine geänderte
   Markierung bettet nichts neu ein, ändert keinen gespeicherten Fingerprint und lässt die Pipe
@@ -123,7 +142,7 @@ liest Quelltext.
 
 ### B. Erkennung im Freitext
 
-- **REQ-SPF-4** — *Contract, was als Nennung zählt*
+- **REQ-SPF-4** — *Contract, was als Nennung zählt* (Längenregel bei einem markierten Spiel: Annahme A4)
   Eine Wortfolge nennt ein markiertes Spiel, wenn sie eine seiner Schreibweisen exakt trifft
   (nach `chat_norm`) oder unscharf mit denselben Schwellen wie `ordne_spiel` bei mehreren
   Spielen: difflib-Ratio ≥ 0,8 **und** Längenverhältnis ≥ `MIN_LAENGENVERHAELTNIS` (0,8), und
@@ -142,14 +161,16 @@ liest Quelltext.
   *Mutationsprobe:* Längenregel bei einem markierten Spiel aus → „Fuji“-Fall rot; Schwelle
   0,7 → Gegenfälle aus REQ-SPF-15 rot; nicht markierte Spiele mit erkannt → DW1 (REQ-SPF-14) rot.
 
-- **REQ-SPF-5** — *If/Then, exakte Schreibweise eines anderen Spiels geht vor*
-  Wenn eine Wortfolge die Schreibweise eines Spiels im Index exakt trifft (markiert oder
-  nicht), dann zählt sie nicht als unscharfe Nennung eines **anderen** Spiels.
+- **REQ-SPF-5** — *If/Then, exakte Schreibweise eines anderen Spiels geht vor* (Annahme A5)
+  Wenn Wörter einer Nachricht die Schreibweise eines Spiels im Index exakt bilden (markiert
+  oder nicht), dann zählt keine Wortfolge, die eines dieser Wörter enthält, als **unscharfe**
+  Nennung eines **anderen** Spiels. Exakte Nennungen bleiben davon unberührt.
   *Detektor:* Katalog aus `test_chat.py` mit Markierung M (REQ-SPF-15): „Kann ich wie in
-  Dominion Karten kaufen?“ → keine Nennung (ohne die Regel: „Kingdomino“, gemessen 0,800 auf der
-  Schwelle). Gegenprobe: dieselbe Frage mit „Dominion“ aus dem Katalog entfernt → Nennung
-  „Kingdomino“ (zeigt, dass der Test den Fall wirklich erreicht).
-  *Mutationsprobe:* Regel entfernt → Dominion-Fall rot.
+  Dominion Karten kaufen?“ → keine Nennung. Gegenprobe: dieselbe Frage mit „Dominion“ aus dem
+  Katalog entfernt → Nennung „Kingdomino“ (zeigt, dass der Test den Fall erreicht). „Spielt man
+  Dominion wie Kingdomio?“ → Kingdomino (die Sperre gilt nur für Wortfolgen mit „Dominion“).
+  *Mutationsprobe:* Sperre nur für die exakt passende Wortfolge selbst (nicht für
+  überlappende) → Dominion-Fall rot; Regel ganz entfernt → ebenso.
 
 - **REQ-SPF-6** — *When, eindeutige Nennung ohne gewähltes Spiel*
   Wenn kein Spiel gewählt ist und die letzte Nutzer-Nachricht eine Frage-Nachricht mit
@@ -246,16 +267,20 @@ liest Quelltext.
   `<Frage>` hinter `Spiel: X:`) wirken nicht. (3) `STANDARD_SPIEL` greift nur, wenn weder eine
   Wahl im Verlauf noch eine Nennung vorliegt. (4) Mit genau einem Spiel im Index bleibt es beim
   heutigen Verhalten (dieses Spiel, keine Rückfrage). (5) Der alte Weg ohne `INDEX_PATH` ist
-  unberührt.
+  unberührt. (6) Wenn der Aufruf `regelfrage.sprache` wahr setzt, aber kein `spiel` nennt
+  (Sprachmodus ohne Fußzeile), dann wird der Freitext nicht ausgewertet; es gilt D' (Annahme
+  A16: ohne Fußzeile wäre die Wahl unsichtbar).
   *Detektor:* (1) Pipe-Test mit `regelfrage.spiel="Brass"` und Nachricht „Wie verdiene ich
   Geld in Food Chain Magnate?“ (beide markiert) → „S. 41 “; `test_regelfrage_feld_hat_vorrang`
   unverändert grün. (2) „Spiel: Brass: Ist das wie Food Chain Magnate?“ → Brass, keine
   Rückfrage. (3) `STANDARD_SPIEL = brass-birmingham`, Nachricht nennt FCM (markiert) → FCM;
   ohne Nennung → Brass (`test_standard_spiel_steht_in_der_fusszeile` unverändert).
   (5) `test_pipe_alt.py` unverändert grün, `pipe_referenz.json` und
-  `pipe_verlauf_referenz.json` unverändert.
+  `pipe_verlauf_referenz.json` unverändert. (6) Pipe-Test mit `regelfrage={"sprache": True}`
+  ohne `spiel`, beide Spiele markiert: „Wie verdiene ich Geld in Food Chain Magnate?“ →
+  Rückfrage wie heute, 0 LLM-Aufrufe.
   *Mutationsprobe:* Freitext auch bei `regelfrage.spiel` → (1) rot; Freitext vor
-  `STANDARD_SPIEL`-Prüfung vergessen → (3) rot.
+  `STANDARD_SPIEL`-Prüfung vergessen → (3) rot; Freitext auch im Sprachmodus → (6) rot.
 
 - **REQ-SPF-13** — *Architektur, Gedächtnis nur im Verlauf*
   Das gewählte Spiel ergibt sich allein aus den Nachrichten des Aufrufs und dem Katalog des
@@ -280,24 +305,30 @@ liest Quelltext.
 
 - **REQ-SPF-14** — *If/Then, ohne Markierung bleibt D'*
   Wenn kein Spiel markiert ist, dann ist jedes Ergebnis von `spiel_im_chat` und jede Antwort der
-  Pipe gleich zum Stand `1e3a5c0`. Alle bestehenden Tests behalten ihre Sollwerte und bleiben
-  grün, insbesondere `TestKeineErkennungImFreitext` (alle drei Tests), `TestExpliziteWahl`,
-  `TestRueckfrage`, `TestLaufzeit` in `test_chat.py` sowie `test_spielname_im_freitext_legt_nichts_fest`,
-  `test_nur_ein_name_ohne_rueckfrage`, `test_wahl_gilt_bis_zur_naechsten` in
-  `test_pipe_index.py`; ihre Kataloge bleiben unmarkiert. Die Mutationen DW1 bis DW9 und KR25
-  werden weiter gefangen. DW1 („automatische Erkennung von Spielnamen im Freitext wieder an“)
-  bedeutet künftig „Erkennung auch für **nicht markierte** Spiele“; verschiebt die Umsetzung
-  seine Zielzeile, wird nur das Suchmuster nachgezogen, Erwartung unverändert (gefangen von
-  `TestKeineErkennungImFreitext`). Der Commit nennt jede nachgezogene Mutation einzeln.
-  *Detektor:* bestehende Suite unverändert grün; `git diff 1e3a5c0 -- test_chat.py
-  test_pipe_index.py` zeigt nur hinzugefügte Tests und Klassen und als einzige geänderte
-  bestehende Zeilen die Suchmuster von `test_zu_alte_schnittstelle` und
-  `test_fehlende_funktion` (sie ersetzen Text im kopierten `rag.py`: `"SCHNITTSTELLE = 10"`
-  wird `"SCHNITTSTELLE = 11"`, die Signatur von `spiel_im_chat` nur falls sie sich ändert;
-  Assertions unverändert, REQ-SPF-17); `test_mutationen.py` meldet DW1 bis DW9 und KR25 als
-  gefangen, keine als `PATCH-VERALTET`.
-  *Mutationsprobe:* Markierungsprüfung umgangen (jedes Spiel gilt als markiert) → DW1-Tests
-  rot (das ist DW1 in neuer Form).
+  Pipe gleich zum Stand `1e3a5c0`. Die bestehenden Tests in `test_chat.py` und
+  `test_pipe_index.py` laufen mit unmarkierten Katalogen weiter grün, insbesondere
+  `TestKeineErkennungImFreitext`, `TestExpliziteWahl`, `TestRueckfrage`, `TestLaufzeit`,
+  `test_spielname_im_freitext_legt_nichts_fest`, `test_nur_ein_name_ohne_rueckfrage`,
+  `test_wahl_gilt_bis_zur_naechsten`. Docstrings und Kommentare, die „nie im Freitext“ sagen,
+  werden angepasst (Abschnitt D); die Suchmuster von `test_zu_alte_schnittstelle` und
+  `test_fehlende_funktion` dürfen nachgezogen werden (REQ-SPF-17). Die Mutationen DW1 bis DW9
+  und KR25 werden weiter gefangen; verschiebt die Umsetzung eine Zielzeile, wird nur das
+  Suchmuster nachgezogen und im Commit einzeln genannt. **Neu und verbindlich:** eine Mutation
+  **DW1m „jedes Spiel gilt als markiert“** (die Markierung wird beim Lesen ignoriert, alle
+  Spiele zählen im Freitext); sie muss gefangen werden.
+  *Detektor:* (a) **D'-Referenz:** eine Referenzdatei `chat_referenz.json` hält die Ergebnisse
+  von `spiel_im_chat` am Stand `1e3a5c0` fest, erzeugt einmal mit dem Code dieses Stands (der
+  Commit nennt das, Erzeuger-Skript wie `pipe_referenz.py --erzeuge`; die Datei enthält
+  Eingaben und Ergebnisse, der Test erzeugt keine Eingaben neu): Katalog aus
+  `test_chat.py` unmarkiert; jede der 100 Fragen als erste Nachricht und im laufenden Chat nach
+  den drei Starts aus `test_laufender_chat_wechselt_nie_ueber_freitext`; dazu die 500 Chats
+  des Eigenschaftstests aus REQ-SPF-13 (fester Seed), jeweils jedes Präfix, das auf eine
+  Nutzer-Nachricht endet. Der neue Code ergibt mit unmarkiertem Katalog für jeden Eintrag
+  denselben Wert; die Testausgabe nennt die Zahl der verglichenen Einträge. (b) Die bestehende
+  Suite ist grün. (c) `test_mutationen.py` meldet DW1m, DW1 bis DW9 und KR25 als gefangen,
+  keine als `PATCH-VERALTET`. Dass bestehende Assertions nicht geändert wurden, prüft das
+  Review des End-PR.
+  *Mutationsprobe:* DW1m → (a) und `TestKeineErkennungImFreitext` rot.
 
 - **REQ-SPF-15** — *Performance/Messung, Testkatalog mit Opt-in*
   Mit dem Katalog aus `test_chat.py` (52 Titel) und der Markierung **M** = {Food Chain Magnate,
@@ -312,17 +343,39 @@ liest Quelltext.
   2. Im laufenden Chat (Start „Spiel: Food Chain Magnate“, „Spiel: Azul“, „Wechsel zu
      Everdell“): die beiden Carcassonne-/Codenames-Fragen ergeben die Rückfrage nach REQ-SPF-9,
      alle übrigen dasselbe wie in `test_laufender_chat_wechselt_nie_ueber_freitext`.
-  3. Trefferquote markierter Spiele: eine im Test festgehaltene Liste von mindestens
-     20 Fragen, die je ein Spiel aus M nennen (exakt, mit Tippfehler, gebeugt, mit Bindestrich,
-     über einen Alias, mitten im Satz und am Satzende), ergibt je das genannte Spiel. Die
-     Testausgabe nennt „Treffer x/y“; eine Frage der Liste, die nicht trifft, ist ein roter
-     Test, kein Messwert. Fragen, die bewusst nicht treffen sollen (zusammengeschrieben wie
-     „Carcassonneregeln“, G3), stehen getrennt als Gegenfälle.
+  3. Trefferquote markierter Spiele, je als erste Nachricht, mit den hier festgeschriebenen
+     Listen (vor der Implementierung festgelegt; Änderungen sind eine Spec-Änderung):
+     - **Liste A, Pflicht** (exakt, Alias, Umlaut, Bindestrich; folgt aus REQ-SPF-4 und -6, jede
+       muss treffen): „Wie punktet man in Food Chain Magnate?“, „Wer beginnt bei FCM?“, „Wie
+       geht der Marketingteil in Food Chain?“ → Food Chain Magnate; „Spirit-Island-Regeln zur
+       Angst?“ → Spirit Island; „Wie viele Karten in Terraforming Mars?“, „Was kostet ein Projekt
+       bei Terraforming?“ → Terraforming Mars; „Wie wertet man Wiesen in Carcassonne?“ →
+       Carcassonne; „Wer gibt in Codenames die Hinweise?“ → Codenames; „Wie viele Eier legt man
+       in Flügelschlag?“, „Wie viele Eier bei Fluegelschlag?“, „Was ist Wingspan im Deutschen?“
+       → Flügelschlag; „Wie baut man Gehege in Arche Nova?“, „Wie funktioniert Ark Nova solo?“
+       → Arche Nova; „Was macht die Kreuzspinne bei Quacksalber?“ → Die Quacksalber von
+       Quedlinburg; „Kingdomino: wer beginnt?“ → Kingdomino; „Wie endet Concordia?“ → Concordia
+       (16 Fragen).
+     - **Liste B, Messwert** (Tippfehler, Beugung): „Wie funktioniert Angeln in Food Chain
+       Magnat?“, „Was kostet Werbung bei Food-Chain-Magnate?“ → Food Chain Magnate; „Wie in
+       Carcasonne?“ → Carcassonne; „Wie viele Karten in Terraformin Mars?“ → Terraforming Mars;
+       „Was ist Spirit Iland?“ → Spirit Island; „Gehege in Arche Nowa?“ → Arche Nova; „Wie geht
+       Kingdomio?“ → Kingdomino; „Concordias Ende?“ → Concordia; „Wer gewinnt in Codename?“ →
+       Codenames; „Fluegelschlags Eier?“ → Flügelschlag; „Wann explodiert der Kessel bei den
+       Quacksalbern von Quedlinburg?“ → Die Quacksalber von Quedlinburg (11 Fragen). Die
+       Testausgabe nennt „Treffer x/11“ und jede verfehlte Frage; README nennt den Wert.
+       Eine verfehlte Frage (kein Spiel) ist kein roter Test; Vorabwert des Prototyps 11/11.
+     - **Gegenfälle, Pflicht** (kein Spiel): „Carcassonneregeln?“ (G3), „Kann ich wie in Dominion
+       Karten kaufen?“ (REQ-SPF-5), „Wie viel Mars-Geld?“, „Ist das Konkordanz?“, „Welche Nova?“,
+       „Code?“.
+     Für alle drei Listen gilt hart: keine Frage wählt ein **anderes** als das genannte Spiel
+     (Fehlzuordnung = roter Test).
   *Detektor:* neue Testklasse in `test_chat.py` mit den Soll-Listen 1 bis 3.
-  *Mutationsprobe:* Schwelle 0,7 → Punkt 1 rot (zusätzliche Treffer); Nennung nur exakt
-  (unscharf aus) → Punkt 3 rot (Tippfehlerfälle).
+  *Mutationsprobe:* Schwelle 0,7 → Punkt 1 oder Gegenfälle rot (zusätzliche Treffer); Nennung
+  nur exakt (unscharf aus) → Ausgabe „Treffer 0/11“ (Messwert, kein Rot), aber die
+  Pflichtfälle „Stonesage“ (REQ-SPF-4) und „Food Chain Magnet“ (REQ-SPF-6) werden rot.
 
-- **REQ-SPF-16** — *Performance, Laufzeit der Auswertung*
+- **REQ-SPF-16** — *Performance, Laufzeit der Auswertung* (Budgets: Annahme A14)
   Gemessen wird `spiel_im_chat` (bzw. die Funktion, die es ersetzt) ohne Netz, Maximum über
   5 Läufe:
   1. ohne Markierung: `TestLaufzeit.test_250_spiele_500_nachrichten` unverändert, < 50 ms;
@@ -333,8 +386,12 @@ liest Quelltext.
   Die README nennt für 2 und 3 „typisch“ und „max“.
   *Detektor:* Laufzeittests in `test_chat.py` mit `assertLess(max(zeiten), …)` und Ausgabe von
   typisch/max.
-  *Mutationsprobe:* keine (Laufzeit); die Vorabprobe (Grundlage) zeigt, dass die naive Umsetzung
-  Fall 3 mit 1,54 s verfehlt.
+  Beleg der Budgets: Ein optimierter Prototyp (Grundlage) braucht im Maximum 71 ms (Fall 2) und
+  727 ms (Fall 3) auf dem Mac des Betreibers, die naive Umsetzung 157 ms und 1583 ms. Die
+  Budgets lassen dem Prototyp etwa den Faktor 1,4 Luft und schließen die naive Umsetzung aus.
+  Gemessen wird auf dem Rechner, auf dem die Suite läuft; liegt er deutlich unter dem Mac,
+  nennt der PR die Zahlen beider Prototypen dort.
+  *Mutationsprobe:* keine (Laufzeit).
 
 - **REQ-SPF-17** — *Architektur, Schnittstelle und Testdaten*
   Die Pipe verlangt ein `rag.py`, das die Markierung kennt: `rag.SCHNITTSTELLE` und
@@ -346,7 +403,8 @@ liest Quelltext.
   öffentlichen Titeln des `test_chat.py`-Katalogs, den Spielen der bestehenden Pipe-Fixtures
   (Food Chain Magnate, Brass) oder erfundenen Titeln.
   *Detektor:* `test_zu_alte_schnittstelle`, `test_fehlende_funktion` (bestehend, nur
-  Suchmuster nachgezogen, REQ-SPF-14) grün; neuer Test: Kopie von `rag.py` mit
+  Suchmuster nachgezogen: `"SCHNITTSTELLE = 10"` wird `"SCHNITTSTELLE = 11"`, die Signatur von
+  `spiel_im_chat` nur falls sie sich ändert; Assertions unverändert) grün; neuer Test: Kopie von `rag.py` mit
   `SCHNITTSTELLE = 10` → Meldung „passt nicht zu dieser Pipe“ mit „Schnittstelle 10“, kein
   `AttributeError`. Suite grün mit `OLLAMA_URL=http://127.0.0.1:9`. Herkunft der Testdaten prüft das Review.
   *Mutationsprobe:* `MIN_SCHNITTSTELLE` bleibt 10 → Test mit `SCHNITTSTELLE = 10` rot.
@@ -366,8 +424,8 @@ und Mutationen festhalten:
 | `SCHNITTSTELLE = 10` (`rag.py:881`, `openwebui_pipe.py:49`) | 11 (REQ-SPF-17) | — |
 
 Unverändert und weiter verbindlich: alle bestehenden Tests in `test_chat.py` und
-`test_pipe_index.py` mit ihren Sollwerten (REQ-SPF-14), DW1 bis DW9 und KR25 (DW1 neu gelesen
-als „auch nicht markierte“). Zu ändern sind Kommentarblock `rag.py:858–880`, Docstring
+`test_pipe_index.py` mit ihren Sollwerten (REQ-SPF-14, Wirkung über die D'-Referenz
+`chat_referenz.json`), DW1 bis DW9 und KR25; neu DW1m „jedes Spiel gilt als markiert“. Zu ändern sind Kommentarblock `rag.py:858–880`, Docstring
 `_spiel_aus_verlauf` (`openwebui_pipe.py:522–527`), Docstring von `test_chat.py` und von
 `TestChatVerlauf` und der README-Abschnitt (`README.md:750–785`): Sie sagen heute „nie im
 Freitext“ und müssen die Markierung nennen.
@@ -379,17 +437,22 @@ Drei Produktentscheidungen; die Anforderungen oben folgen jeweils der **engsten 
 
 - **O1 Anderes markiertes Spiel mitten im Chat (Vergleichsfrage)** (REQ-SPF-9; Issue, offener
   Punkt 1)
-  - **A (engste Lesart, Empfehlung):** Rückfrage, die das genannte und das bisherige Spiel
-    vorschlägt; die Antwort wählt, und die Frage wird im gewählten Spiel beantwortet. Folge:
-    nie still gewechselt und nie still im falschen Heft geblieben; kostet bei jedem echten
-    Wechsel per Freitext („Wie funktioniert Angeln in Stonesaga?“ im FCM-Chat) eine Runde.
-  - **B:** wechseln. Folge: ein echter Wechsel braucht keine Runde, aber „Ist das wie bei Food
-    Chain Magnate?“ im Stonesaga-Chat wird aus dem FCM-Heft beantwortet, und alle Folgefragen
-    bleiben dann in FCM; sichtbar nur an der Fußzeile.
-  - **C:** nicht wechseln, solange ein Spiel gewählt ist (Freitext wirkt nur ohne Wahl). Folge:
-    Vergleichsfragen bleiben richtig im aktuellen Heft, aber eine Frage zu einem anderen
-    markierten Spiel wird still aus dem falschen Heft beantwortet (wie heute nach D'); Wechsel
-    nur mit `Wechsel zu X`.
+  Zwei Beispiele, an denen sich die Optionen unterscheiden: (V) Vergleich „Ist das wie bei Food
+  Chain Magnate?“ im Stonesaga-Chat; (W) klarer Wechsel „Wie funktioniert Angeln in
+  Stonesaga?“ im FCM-Chat. Die Pipe kann (V) und (W) nicht unterscheiden; jede Option behandelt
+  beide gleich.
+  - **A (engste Lesart, Empfehlung):** Rückfrage bei **jeder** Nennung eines anderen
+    markierten Spiels, die das genannte und das bisherige Spiel vorschlägt; die Antwort wählt,
+    und die Frage wird im gewählten Spiel beantwortet. (V): Rückfrage, Antwort „Stonesaga“ →
+    Antwort aus Stonesaga. (W): ebenfalls Rückfrage, obwohl der Wechsel klar ist; Antwort
+    „Stonesaga“ → Antwort aus Stonesaga, der Chat bleibt danach dort. Folge: nie still
+    gewechselt und nie still im falschen Heft geblieben; jeder Wechsel per Freitext kostet eine
+    Runde (oder `Wechsel zu X` vorab).
+  - **B:** wechseln. (W): sofort richtig aus Stonesaga. (V): aus dem FCM-Heft beantwortet, und
+    alle Folgefragen bleiben in FCM; sichtbar nur an der Fußzeile.
+  - **C:** nicht wechseln, solange ein Spiel gewählt ist (Freitext wirkt nur ohne Wahl). (V):
+    richtig im Stonesaga-Heft. (W): still aus dem FCM-Heft beantwortet (wie heute nach D');
+    Wechsel nur mit `Wechsel zu X`.
 - **O2 Name im Freitext nach einer Rückfrage** (REQ-SPF-11; Issue, offener Punkt 2)
   - **A (engste Lesart, Empfehlung):** D' (a)–(d) gelten zuerst; der Freitext wirkt nur auf eine
     Nachricht, die D' als neue Frage (c) einordnet, und dann wird **diese** neue Frage
@@ -429,18 +492,22 @@ Drei Produktentscheidungen; die Anforderungen oben folgen jeweils der **engsten 
   heute nur aus dem Index (`spiele_im_index`), und ein Betrieb mit nur der Indexdatei ist
   getestet. Die Markierung folgt demselben Weg (neue Spalte über `_NEUE_SPALTEN`). Folge: wirksam
   erst nach `rag.py index` (G1), wie ein neuer Alias heute.
-- **A3 Markierung je Spiel, nicht je Schreibweise:** Das Issue spricht von „Name/Aliase“ eines
-  markierten Spiels. Ein Spiel mit einem Allerweltsalias wird entweder nicht markiert oder der
-  Alias wird entfernt; die Ausgabe von `rag.py index` zeigt alle wirksamen Schreibweisen
-  (REQ-SPF-2), der Smoke prüft sie.
+- **A3 Markierung je Spiel, nicht je Schreibweise; Ausgabezeile in `rag.py index`:** Das Issue
+  spricht von „Name/Aliase“ eines markierten Spiels. Ein Spiel mit einem Allerweltsalias wird
+  entweder nicht markiert oder der Alias wird entfernt. Die Ausgabezeile „im Freitext“ mit allen
+  wirksamen Schreibweisen (REQ-SPF-2) verlangt das Issue nicht; sie ist die Stelle, an der der
+  Betreiber einen gefährlichen Alias sieht, bevor er im Chat wirkt, und kostet eine Zeile je
+  markiertem Spiel. Der Smoke prüft sie.
 - **A4 Längenregel immer:** `ordne_spiel` verzichtet bei genau einem Spiel im Katalog auf die
   Längenregel (Entscheidung zu ed36f99: dort ist die Eingabe eine Spielangabe, „Food Chain
   Magnate Regeln“ soll treffen). Im Freitext ist jede Wortfolge ein Kandidat; ohne Längenregel
   würde ein kurzes Wort einen langen Namen treffen, sobald nur ein Spiel markiert ist. Die
   Zahl der markierten Spiele darf das Verhalten nicht umschalten.
-- **A5 Exakt vor unscharf, über alle Spiele:** gemessen (Grundlage): „Dominion“ trifft
-  „Kingdomino“ genau auf der Schwelle. Ein Wort, das ein anderes Spiel exakt benennt, meint
-  dieses; da jenes nicht markiert ist, entsteht keine Nennung (REQ-SPF-5).
+- **A5 Exakt vor unscharf, über alle Spiele, mit Überlappung:** gemessen (Grundlage): die
+  Wortfolge „in Dominion“ trifft „Kingdomino“ genau auf der Schwelle. Wörter, die ein anderes
+  Spiel exakt benennen, meinen dieses; jede unscharfe Wortfolge, die sie enthält, wäre ein
+  Treffer über einen fremden Namen hinweg. Eine Sperre nur für die exakt passende Wortfolge
+  fängt den gemessenen Fall nicht (REQ-SPF-5).
 - **A6 Nicht markierte Nennungen zählen nicht, auch neben einer markierten:** „Wie endet das
   Spiel in Stonesaga?“ nennt das nicht markierte „Das Spiel“ und das markierte Stonesaga; zählte
   das nicht markierte mit, käme eine Rückfrage, und das Opt-in schützte nicht mehr vor den
@@ -467,10 +534,22 @@ Drei Produktentscheidungen; die Anforderungen oben folgen jeweils der **engsten 
   abgedeckt, für die D' mindestens sieben Kritikrunden gebraucht hat (`rag.py:859`: „präzisiert in Runde 6 und 7“). Fester Seed, damit rot
   reproduzierbar ist.
 - **A14 Budgets REQ-SPF-16:** Fall 2 entspricht einem langen echten Chat mit mehr markierten
-  Spielen als live (6 im Index); Fall 3 ist die Grenzlast aus `TestLaufzeit`. Die Pipe wartet
-  danach Sekunden auf das LLM; 1 s im Grenzfall ist spürbar, aber kein Ausfall.
+  Spielen als live (6 im Index); Fall 3 ist die Grenzlast aus `TestLaufzeit`. Die Zahlen sind
+  am optimierten Prototyp belegt (Grundlage), nicht aus einer Umsetzung abgeleitet. Die Pipe
+  wartet danach Sekunden auf das LLM; 1 s im Grenzfall ist spürbar, aber kein Ausfall.
 - **A15 Keine Kommandozeilen-Option zum Markieren:** Markiert wird von Hand in `spiel.json` (wie
   `buecher`, `fassungsregeln`); eine Option für `rag.py migriere` ist nicht verlangt.
+- **A16 Sprachmodus ohne `spiel` ohne Freitext:** `regelfrage.sprache` lässt die Fußzeile weg
+  (`README.md:703`); eine Wahl aus dem Freitext wäre dort unsichtbar, das Issue verlangt aber
+  „Sichtbar: Die Fußzeile zeigt …“. Der Sprachweg bleibt deshalb bei D'. Der dokumentierte
+  Aufruf von außen (`README.md:697`) nennt `spiel` immer; dann gilt ohnehin REQ-SPF-12 (1).
+- **A17 D'-Referenz als Datei:** Tests laufen ohne git (`test_pipe_alt.py`), der Stand
+  `1e3a5c0` ist zur Testzeit also nicht ausführbar. Wie `pipe_referenz.json` wird er einmal
+  erzeugt und eingecheckt; der Vergleich prüft die Wirkung, nicht den Quelltext der Tests.
+- **A18 Listen in der Spec:** Die Listen aus REQ-SPF-15 Punkt 3 stehen wörtlich hier, damit die
+  Umsetzung sie nicht passend wählen kann. Pflicht sind nur exakte Nennungen (folgen aus
+  REQ-SPF-4/-6) und die Gegenfälle; Tippfehler und Beugungen sind der Messwert, den das Issue
+  verlangt („die Trefferquote bei markierten wird gemessen“).
 
 ## Abgrenzung (nicht in dieser Spec)
 
@@ -493,9 +572,11 @@ Drei Produktentscheidungen; die Anforderungen oben folgen jeweils der **engsten 
   Das gilt für Aliase schon heute.
 - **G3** Zusammengeschriebene Komposita („Stonesagaregeln“) werden nicht erkannt; gebeugte
   Formen meist unscharf („Stonesagas“, 0,95).
-- **G4** Unscharfe Treffer auf Wörter, die einer markierten Schreibweise ähneln, bleiben
-  möglich (≥ 0,8, Länge ≥ 0,8). Schutz ist allein die Auswahl der markierten Spiele und ihrer
-  Aliase; der Smoke misst das für die Live-Markierung.
+- **G4** Unscharfe Treffer auf Wörter oder Wortfolgen, die einer markierten Schreibweise
+  ähneln, bleiben möglich (≥ 0,8, Länge ≥ 0,8), auch über Wortgrenzen hinweg („in Dominion“ ~
+  „Kingdomino“, nur durch REQ-SPF-5 gesperrt, weil „Dominion“ selbst ein Spiel im Index ist).
+  Schutz ist die Auswahl der markierten Spiele und ihrer Aliase; der Smoke misst das für die
+  Live-Markierung.
 - **G5** Eine Vergleichsfrage mit zwei markierten Spielen bekommt eine Rückfrage; beantwortet
   wird sie nur aus einem Heft.
 - **G6** Ein neuer Chat kennt das Spiel des vorigen nicht (E1); die erste allgemeine Frage
@@ -523,8 +604,10 @@ Drei Produktentscheidungen; die Anforderungen oben folgen jeweils der **engsten 
   Spalte, Schnittstelle 11); bestehende Tests unverändert außer dem Sollwert der Schnittstelle
 - `test_index.py` oder `test_mehrbuch.py`: Übernahme der Markierung ohne Neu-Einbetten,
   Typprüfung (REQ-SPF-1, -2)
-- `test_mutationen.py`: neue Mutationen zu REQ-SPF-1 bis -15, eingereiht beim Block
-  „Chat, Spec D'“ (`test_mutationen.py:434`), nachgezogene Suchmuster (DW1 u. a.)
+- `test_mutationen.py`: neue Mutationen zu REQ-SPF-1 bis -15 und DW1m, eingereiht beim Block
+  „Chat, Spec D'“ (`test_mutationen.py:434`), nachgezogene Suchmuster (DW1 u. a.);
+  `chat_referenz.json` in `KOPIEREN` (`test_mutationen.py:30`)
+- `chat_referenz.json`, `chat_referenz.py` (neu): D'-Referenz und ihr Erzeuger (REQ-SPF-14, A17)
 - `README.md`: Abschnitt „Viele Spiele (Index-Weg)“, Chat-Teil (`README.md:750–785`),
   `spiel.json`-Felder, Laufzeitzahlen
 - `.specify/specs/spiel-freitext/spec.md`: diese Spec
@@ -540,7 +623,9 @@ Textnah ist `_aktualisiere_buecher`: Diese Spec ändert dort das Einfügen in `s
 (`rag.py:1518`), Spec 2 die Meldezeilen wenige Zeilen danach; ein Konflikt dort ist klein und
 von Hand lösbar. `test_mutationen.py` ändert Spec 2 am Tupel `TESTS` (`:72ff`) und am **Ende** von
 `MUTATIONEN`; neue Mutationen dieser Spec deshalb beim D'-Block einreihen und neue Tests in die
-bestehenden Testdateien legen (kein neuer Eintrag in `TESTS`). Der Zwei-Punkt-Diff gegen main
+bestehenden Testdateien legen (kein neuer Eintrag in `TESTS`). Der neue Eintrag
+`chat_referenz.json` in `KOPIEREN` (`:30`) liegt im selben Hunk wie eine Änderung von Spec 2
+(`@@ -29,7 +29,8`); dort ist ein kleiner Konflikt zu erwarten. Der Zwei-Punkt-Diff gegen main
 zeigt mehr (auch `openwebui_pipe.py`), weil der Branch 32 Commits hinter main liegt; das sind
 Änderungen von main, nicht von Spec 2.
 
