@@ -811,6 +811,20 @@ noch die Frage ein. Dann gilt:
       Erweiterungen, Vorgaenger), gegen `rag.spiel_im_chat` mit dem Live-Katalog durchspielen
       und bei einem Treffer das Spiel nicht markieren oder den Alias aendern. Der Smoke der
       Spec (100 Fragen) findet solche Faelle nicht. Spec G4, Folge-Issue F3.
+    - **Laengster Titel gewinnt** (Spec E5): Liegt eine exakte Nennung ganz in einer
+      laengeren exakten Schreibweise eines anderen Spiels im Index (markiert oder nicht),
+      faellt sie weg. Brass: Birmingham markiert (Alias "Brass"), Brass: Lancashire nicht:
+      "Wie viel Geld gibt es bei Brass: Lancashire?" nennt Birmingham nicht (neuer Chat:
+      Rueckfrage; im Lancashire-Chat Antwort aus Lancashire). Ebenso waehlt "Wie geht
+      Everdell: Pearlbrook?" die Erweiterung, wenn Grundspiel und Erweiterung markiert sind.
+      Nur ganz enthaltene Titel werden verdraengt, teilweise Ueberlappung nicht; der laengere
+      Titel muss exakt geschrieben sein (Tippfehler darin: Spec G12).
+    - **Gemeinsame Schreibweise** (Spec E6): Teilt ein nicht markiertes Spiel die getroffene
+      Schreibweise (beide haben den Alias "Brass"), zaehlt es mit: "Wie viel Geld gibt es bei
+      Brass?" (auch "Bras") ergibt die Rueckfrage "Meintest du Brass: Birmingham oder Brass:
+      Lancashire?", auch im laufenden Chat (kein Wechsel, das gewaehlte Spiel bleibt). "Brass
+      Birmingham" bleibt eindeutig. Soll "Brass" allein das markierte Spiel waehlen: den
+      **gemeinsamen Alias beim nicht markierten Spiel entfernen** und neu indexieren.
     - Genau ein markiertes Spiel genannt und noch keines gewaehlt: es wird gewaehlt, diese
       Frage wird mit ihrem unveraenderten Text beantwortet, die Fusszeile nennt das Spiel.
       Folgefragen ohne Nennung bleiben in diesem Spiel.
@@ -827,7 +841,9 @@ noch die Frage ein. Dann gilt:
     - Nur der Name eines markierten Spiels ("Brass", "Brass bitte", auch mit Tippfehler)
       ohne Rueckfrage davor: Wahl ohne Frage wie `Spiel: X` ("Ok, ab jetzt X."), auch im
       laufenden Chat. Direkt nach einer Rueckfrage gelten (a)/(b) unveraendert ("Brass
-      natuerlich" -> Vorschlag).
+      natuerlich" -> Vorschlag). Gehoert der Name auch einem nicht markierten Spiel (E6),
+      wirkt die Nachricht wie `Spiel: Brass` in diesem Index: Rueckfrage mit beiden, danach
+      "Brass: Lancashire" -> "Ok, ab jetzt Brass: Lancashire.".
     - Nicht im Freitext: mit `regelfrage.spiel` (das Feld gilt) und im Sprachmodus
       (`regelfrage.sprache` ohne `spiel`: ohne Fusszeile waere die Wahl unsichtbar).
     - Gemessen mit dem Katalog aus `test_chat.py` (52 Titel, zehn markiert): Tippfehler und

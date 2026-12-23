@@ -907,7 +907,6 @@ def wb_e5(spiele, markiert):
 class TestLaengsterTitel(unittest.TestCase):
     """REQ-SPF-18 Detektoren (2) bis (5) am Ergebnis von spiel_im_chat."""
 
-    @unittest.skip("devloop: REQ-SPF-18 (2) nicht markierter laengerer Titel verdraengt die enthaltene Nennung")
     def test_req_spf_18_unmarkierter_laengerer_titel_verdraengt(self):
         """[REQ-SPF-18] (2) "Food Chain Island" (nicht markiert) enthaelt den Alias "Food Chain" des markierten
         FCM: keine Nennung; im Chat nach "Spiel: Food Chain Island" kein Wechsel. Gegenprobe ohne Food Chain
@@ -922,7 +921,6 @@ class TestLaengsterTitel(unittest.TestCase):
         # im FCM-Chat: kein Wechsel, kein Verbleib ueber die Nennung -- FCM bleibt als gewaehltes Spiel (D')
         self.assertEqual(wahl_in(wb, "Spiel: Food Chain Magnate", "Ok.", q), ("frage", "Food Chain Magnate", 2, None))
 
-    @unittest.skip("devloop: REQ-SPF-18 (3) Erweiterung neben markiertem Grundspiel")
     def test_req_spf_18_erweiterung_gewinnt(self):
         """[REQ-SPF-18] (3) Everdell und Everdell: Pearlbrook beide markiert: "Everdell: Pearlbrook" waehlt die
         Erweiterung ohne Rueckfrage (G8 aufgeloest) -- im kleinen Katalog und im Katalog aus test_chat.py."""
@@ -934,7 +932,6 @@ class TestLaengsterTitel(unittest.TestCase):
                 self.assertEqual(wahl_in(wb, "Spiel: Everdell", "Ok.", "Wie geht Everdell: Pearlbrook?"),
                                  ("frage", "Everdell: Pearlbrook", 2, None))
 
-    @unittest.skip("devloop: REQ-SPF-18 (4) nicht markierte Erweiterung verdraengt markiertes Grundspiel")
     def test_req_spf_18_unmarkierte_erweiterung(self):
         """[REQ-SPF-18] (4) 7 Wonders markiert, 7 Wonders: Duel nicht: "Wer beginnt bei 7 Wonders Duel?" nennt
         nichts; "Wer beginnt bei 7 Wonders?" nennt 7 Wonders (Gegenprobe)."""
@@ -944,14 +941,12 @@ class TestLaengsterTitel(unittest.TestCase):
                 self.assertEqual(wahl_in(wb, "Wer beginnt bei 7 Wonders Duel?"), ("frage", None, 0, None))
                 self.assertEqual(wahl_in(wb, "Wer beginnt bei 7 Wonders?"), ("frage", "7 Wonders", 0, None))
 
-    @unittest.skip("devloop: REQ-SPF-18 (5) teilweise Ueberlappung verdraengt nicht")
     def test_req_spf_18_teilweise_ueberlappung(self):
         """[REQ-SPF-18] (5) "Food Chain Magnate" markiert, erfundenes "Magnate Island" nicht: "Ist Food Chain
         Magnate Island ein Spiel?" nennt Food Chain Magnate (keiner der Titel liegt ganz im anderen)."""
         wb = wb_e5([("Food Chain Magnate", []), ("Magnate Island", [])], ["Food Chain Magnate"])
         self.assertEqual(wahl_in(wb, "Ist Food Chain Magnate Island ein Spiel?"), ("frage", "Food Chain Magnate", 0, None))
 
-    @unittest.skip("devloop: REQ-SPF-18 (1) Brass: Lancashire verdraengt den Alias Brass, nur als spiel_im_chat")
     def test_req_spf_18_brass_lancashire(self):
         """[REQ-SPF-18] (1) als spiel_im_chat, vorabmessung.e5(): "Brass: Lancashire" (nicht markiert) verdraengt
         "Brass" (Birmingham, markiert) -- mit und ohne gemeinsamen Alias; ohne Lancashire im Katalog trifft
@@ -969,7 +964,6 @@ class TestLaengsterTitel(unittest.TestCase):
 
 
 class TestLaengsterTitelOhneMarkierung(unittest.TestCase):
-    @unittest.skip("devloop: REQ-SPF-18 (6) ohne Markierung D'-Referenz unveraendert")
     def test_req_spf_18_ohne_markierung_wie_d_strich(self):
         """[REQ-SPF-18] (6) Ohne Markierung aendert die Verdraengung nichts: jeder Eintrag aus chat_referenz.json
         und die Faelle mit einem Titel ganz in einem laengeren ergeben mit im_freitext False den Wert nach D'."""
@@ -1017,7 +1011,6 @@ class TestGemeinsameSchreibweise(unittest.TestCase):
         return wb_e5([(BB, ["Brass"]), (BL, list(alias_l)), ("Food Chain Magnate", ["FCM"])],
                      [BB, "Food Chain Magnate"])
 
-    @unittest.skip("devloop: REQ-SPF-4 Schreibweise nur nicht markierter Spiele nennt nie, gemeinsame zaehlt mit")
     def test_req_spf_4_gemeinsame_schreibweise_zaehlt_mit(self):
         """[REQ-SPF-4] Gehoert "Brass" auch dem nicht markierten Lancashire, zaehlt Lancashire mit (mehrdeutig);
         eine Schreibweise, die nur Lancashire gehoert, nennt nichts."""
@@ -1027,7 +1020,6 @@ class TestGemeinsameSchreibweise(unittest.TestCase):
         self.assertEqual(wahl_in(wb, "Wie viel Geld gibt es bei Lanca?"), ("frage", None, 0, None))
         self.assertEqual(wahl_in(wb, "Wie viel Geld gibt es bei Brass?"), ("frage", BB, 0, None))
 
-    @unittest.skip("devloop: REQ-SPF-7 E6 gemeinsame Schreibweise mit nicht markiertem Spiel -> Rueckfrage")
     def test_req_spf_7_e6_gemeinsamer_alias(self):
         """[REQ-SPF-7] E6: "Brass" (Birmingham markiert, Lancashire nicht, beide Alias "Brass") -> mehrdeutig, auch
         unscharf ("Bras", A27) und im laufenden Chat (kein Wechsel, das alte Spiel bleibt); "Brass Birmingham"
@@ -1051,7 +1043,6 @@ class TestGemeinsameSchreibweise(unittest.TestCase):
         self.assertEqual(wahl_in(self.wb(alias_l=()), q), ("frage", BB, 0, None))
         self.assertEqual(wahl_in(self.wb(alias_l=()), "Wie viel Geld gibt es bei Bras?"), ("frage", BB, 0, None))
 
-    @unittest.skip("devloop: REQ-SPF-10 E6 Namensnachricht mit gemeinsamem Namen -> wie Spiel: <Name>")
     def test_req_spf_10_e6_namensnachricht_mehrdeutig(self):
         """[REQ-SPF-10] E6: "Brass" ergibt dasselbe wie "Spiel: Brass" in diesem Index (mehrdeutig); danach
         "Brass: Lancashire" -> nur Bestaetigung (die Namensnachricht war keine Frage)."""
