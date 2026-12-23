@@ -953,15 +953,34 @@ entschieden.
 - **G10** Bei einem Wechsel nach REQ-SPF-9 wertet `chat_wechsel` den Verlauf ein zweites Mal aus
   (ohne die letzte Nachricht), um das vorher gewählte Spiel für die Ansage zu bestimmen. Das
   kostet nur, wenn die letzte Nachricht das Spiel nennt, verdoppelt dann aber die Auswertung:
-  vom Kritiker gemessen Fall 3 aus REQ-SPF-16 mit Wechsel max ~324 ms (der Laufzeittest misst nur
-  `spiel_im_chat`); konstruiert (20 markierte Spiele × 11 Schreibweisen, Nachrichten mit 300
-  Wörtern) bis 12 s. Kein realer Nutzungspfad bekannt; nicht durch einen Laufzeittest belegt.
+  vom Kritiker an der Umsetzung nach E7 (`1ce99b7`) gemessen Fall 3 aus REQ-SPF-16 mit Wechsel
+  max ~22 ms (der Laufzeittest misst nur `spiel_im_chat`); konstruiert (20 markierte Spiele ×
+  11 Schreibweisen, Nachrichten mit 300 Wörtern) ~0,3 s. Die früheren Werte (~324 ms, bis 12 s)
+  galten für die unscharfe Erkennung von Fassung 4a. Kein realer Nutzungspfad bekannt; nicht
+  durch einen Laufzeittest belegt.
 - **G11** Eine Nachricht, die nur aus den Namen zweier **verschiedener** markierter Spiele besteht
   („Food Chain Magnate Brass Birmingham“), ist keine Namensnachricht (keine einzelne Nennung),
   sondern eine Frage mit zwei Nennungen: Rückfrage nach REQ-SPF-7, und nach der Antwort
   („Brass: Birmingham“) wird nach D' (d) mit dem ganzen Namenstext gesucht. Eine Namensnachricht
   mit gemeinsamem Alias („Brass“, zwei markierte Spiele) bestätigt dagegen nach der Rückfrage
   nur („Ok, ab jetzt …“), wie `Spiel: Brass`.
+- **G13** Grundspiel markiert, Erweiterung als eigenes, **nicht** markiertes Spiel im Index mit
+  einer Schreibweise, die nicht im Titel des Grundspiels steckt: Eine Nachricht, die beide
+  exakt nennt, wählt das Grundspiel ohne Rückfrage (A6: die nicht markierte Nennung zählt
+  nicht). Beispiel: „Aeon's End“ markiert, „Aeon's End: Legacy“ (Alias „Legacy“) nicht: „Wie
+  funktioniert Legacy in Aeon's End?“ → Antwort aus Aeon's End; D' hätte im neuen Chat
+  zurückgefragt. Im Chat der Erweiterung („Spiel: Aeon's End: Legacy“) wechselt dieselbe Frage
+  mit Ansage zum Grundspiel (REQ-SPF-9). Sichtbar an Fußzeile bzw. Ansage. Vom Kritiker an
+  `1ce99b7` gemessen: 54 von 63 Fällen dieser Art. Die Warnung REQ-SPF-19 erfasst das nicht,
+  weil keine Schreibweise in der anderen steckt („Aeon's End“ liegt nicht in „Legacy“).
+  Betreiberhinweis: Erweiterungen, die als eigenes Spiel im Index stehen, mitmarkieren -- dann
+  ergibt die Nennung beider eine Rückfrage (REQ-SPF-7); im Chat der Erweiterung ebenso.
+- **G14** Der Warntext von REQ-SPF-19 sagt, ein Tippfehler im längeren Titel wähle M „still“.
+  Das stimmt nur ohne gewähltes Spiel (die Fußzeile zeigt M); im laufenden Chat kommt eine
+  Ansage (REQ-SPF-9). Ist die betroffene Schreibweise der Name von M (etwa `everdell` in
+  „Everdell: Pearlbrook“), lässt sich die erste Abhilfe („bei M entfernen“) nicht umsetzen;
+  umsetzbar sind nur „M nicht markieren“ oder „bei B als Alias eintragen“. Der Text nennt beide,
+  ist für diesen Fall aber nicht zugeschnitten (F5).
 
 ## Folge-Issues
 
@@ -973,6 +992,9 @@ entschieden.
   Titel im Index (markiert oder nicht), Nennung nur, wenn der Gewinner markiert ist; dieselbe
   Ähnlichkeit für die Verdrängung (A29, G12). Nur mit eigenem Messkorpus (echte Tippfehler aus
   Chat-Verläufen, Fremdtitel, Kataloge mit Erweiterungen) und vorab festgelegter Schwelle.
+- **F5** Warntext von REQ-SPF-19 präzisieren (G14): „still“ nur ohne gewähltes Spiel, im
+  laufenden Chat mit Ansage; ist die Schreibweise der Name von M, nur „M nicht markieren“ oder
+  „bei B als Alias eintragen“ anbieten.
 
 ## Berührte Pfade
 
