@@ -454,6 +454,70 @@ MUTATIONEN = [
      "        art, erg, bis, frage = rag.spiel_im_chat(als_text, wb)\n"
      "        if art == \"frage\" and erg is not None:\n            self._spf13_letztes = erg\n"
      "        elif art == \"frage\" and getattr(self, \"_spf13_letztes\", None):\n            erg = self._spf13_letztes\n"),
+    # Spec spiel-freitext (REQ-SPF-1 bis -17), test_chat.py / test_pipe_index.py / test_mehrbuch.py
+    ("SPF1 Typpruefung von im_freitext entfernt (jeder wahre Wert markiert)",
+     "rag.py", "    if type(wert) is not bool:", "    if False:"),
+    ("SPF2a Markierung nur bei Neu-Einbetten uebernommen (bei 'aktuell' bleibt die alte)",
+     "rag.py", 'meta.get("sprache"), meta.get("quelle_pdf"), None, None, 1 if meta.get("im_freitext") else 0))',
+     'meta.get("sprache"), meta.get("quelle_pdf"), None, None, (1 if meta.get("im_freitext") else 0) '
+     'if (stand_im_index(con, spiel_id, konfig) or [None])[0] != fp else '
+     '(con.execute("SELECT im_freitext FROM spiele WHERE spiel_id=?", (spiel_id,)).fetchone() or [0])[0]))'),
+    ("SPF2b Markierung im Fingerprint (Mehr-Buecher-Deklaration)",
+     "rag.py", '    return json.dumps({"buecher": meta.get("buecher"), "fassungsregeln": meta.get("fassungsregeln")},',
+     '    return json.dumps({"buecher": meta.get("buecher"), "fassungsregeln": meta.get("fassungsregeln"),\n'
+     '                       "im_freitext": meta.get("im_freitext")},'),
+    ("SPF3 Markierungsspalte ohne Fallback gelesen (Index vom Stand davor)",
+     "rag.py", '    markierung = "im_freitext" if _hat_spalte(con, "spiele", "im_freitext") else "NULL"',
+     '    markierung = "im_freitext"'),
+    ("SPF4a Laengenregel im Freitext aus",
+     "rag.py", "            passend = [x for x in wb.formen if min(L, x[1]) / max(L, x[1]) >= MIN_LAENGENVERHAELTNIS]",
+     "            passend = list(wb.formen)"),
+    ("SPF4b Schwelle im Freitext 0,7",
+     "rag.py", "FREITEXT_SCHWELLE = 0.8 ", "FREITEXT_SCHWELLE = 0.7 "),
+    ("SPF5 Sperre nur fuer die exakt passende Wortfolge selbst (nicht fuer ueberlappende)",
+     "rag.py", "            if belegt[j]:                      # REQ-SPF-5: ueberlappt eine exakte Schreibweise\n"
+     "                break\n            w += toks[j]\n            for ch in toks[j]:\n"
+     "                zw[ch] = zw.get(ch, 0) + 1\n",
+     "            w += toks[j]\n            for ch in toks[j]:\n                zw[ch] = zw.get(ch, 0) + 1\n"
+     "            if w in wb:\n                continue\n"),
+    ("SPF6 Nennung erkannt, aber Spiel nicht gesetzt",
+     "rag.py", "        spiel = e[1][0]                         # genau eines:", "        pass  # "),
+    ("SPF7 bei zwei Nennungen das erste Spiel waehlen",
+     "rag.py", "        if len(e[1]) > 1:                       # zwei oder mehr markierte Spiele genannt (REQ-SPF-7)",
+     "        if False:"),
+    ("SPF8 Freitext-Wahl nur fuer die letzte Nachricht (im Verlauf nicht gezaehlt)",
+     "rag.py", '        elif e and e[0] == "freitext" and len(e[1]) == 1:', '        elif False:'),
+    ("SPF9a Wechsel ohne Ansage",
+     "openwebui_pipe.py", '            yield ansage(name, vorher) + "\\n\\n"', "            pass"),
+    ("SPF9b Ansage geht im Verlauf an das LLM",
+     "openwebui_pipe.py", '        text = _ANSAGE.sub("", text)\n', ""),
+    ("SPF9c Ansage beginnt mit RUECKFRAGE (zaehlt als Rueckfrage)",
+     "openwebui_pipe.py", 'ANSAGE_START = "*Gewechselt zu "', 'ANSAGE_START = "Zu welchem Spiel ist die Frage? *Gewechselt zu "'),
+    ("SPF9d Wechsel im laufenden Chat nur bei exakter Nennung",
+     "rag.py", "        spiel = e[1][0]                         # genau eines:",
+     "        exakt = {n for t in [[x for x in (chat_norm(w) for w in _WORT.findall(text(letzte))) if x]]\n"
+     "                 for a in range(len(t)) for b in range(a + 1, len(t) + 1) for n in wb.get(\"\".join(t[a:b]), ())}\n"
+     "        spiel = e[1][0] if spiel is None or e[1][0] in exakt else spiel  # "),
+    ("SPF10 Namensnachricht eines markierten Spiels als Frage durchgereicht",
+     "rag.py", "            elif voll == genannt and not nach_rueckfrage(i):", "            elif False:"),
+    ("SPF11a Freitext vor (b) ausgewertet",
+     "rag.py", "            if vorschlaege:                     # (b)\n",
+     "            if freitext(i):\n                return freitext(i)\n            if vorschlaege:                     # (b)\n"),
+    ("SPF11b Freitext nach einer Rueckfrage ganz aus",
+     "rag.py", "        return freitext(i)                      # (c)", "        return None if nach_rueckfrage(i) else freitext(i)  # (c)"),
+    ("SPF12a Freitext auch bei regelfrage.spiel (Nennung schlaegt das Feld)",
+     "openwebui_pipe.py", '            spiel_id, meldung = await asyncio.to_thread(self._waehle_spiel, rf["spiel"], v)\n',
+     '            spiel_id, meldung = await asyncio.to_thread(self._waehle_spiel, rf["spiel"], v)\n'
+     "            ft = await asyncio.to_thread(self._spiel_aus_verlauf, messages, v)\n"
+     "            if ft[0]:\n                spiel_id = ft[0]\n"),
+    ("SPF12b STANDARD_SPIEL geht vor die Nennung",
+     "openwebui_pipe.py", "        if not freitext:\n            wb = rag.chat_woerterbuch(katalog)",
+     "        if not freitext or v.STANDARD_SPIEL:\n            wb = rag.chat_woerterbuch(katalog)"),
+    ("SPF12c Freitext auch im Sprachmodus ohne spiel",
+     "openwebui_pipe.py", '                self._spiel_aus_verlauf, messages, v, not rf.get("sprache"))',
+     "                self._spiel_aus_verlauf, messages, v, True)"),
+    ("SPF17 MIN_SCHNITTSTELLE bleibt 10",
+     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 11 ", "MIN_SCHNITTSTELLE = 10 "),
     ("DW2 Fenster wieder da (nur die letzten 20 Nutzer-Nachrichten)",
      "rag.py", '    nutzer = [i for i, m in enumerate(nachrichten) if m.get("role") == "user"]\n    if not nutzer:\n        return "frage", None, None, None',
      '    nutzer = [i for i, m in enumerate(nachrichten) if m.get("role") == "user"][-20:]\n    if not nutzer:\n        return "frage", None, None, None'),
@@ -1521,7 +1585,7 @@ MUTATIONEN = [
      "stand[0] != rag.fingerprint(wissen, konfig):"),
     # REQ-ERG-11
     ("ERG11 MIN_SCHNITTSTELLE zieht nicht nach",
-     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 10 ", "MIN_SCHNITTSTELLE = 8 "),
+     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 11 ", "MIN_SCHNITTSTELLE = 8 "),
     # REQ-ERG-12
     ("ERG12a Messprotokoll ohne herkunft",
      "messung/lauf.py", '        if any(h.get("herkunft") == "ergaenzung" for h, _ in erg["hits"]):', "        if False:"),
@@ -1592,7 +1656,7 @@ MUTATIONEN = [
      "rag.py", "        if os.path.lexists(erg):\n            dateien.append(erg)", "        if False:\n            dateien.append(erg)"),
     # REQ-ERGMB-12
     ("ERGMB12 MIN_SCHNITTSTELLE bleibt beim Stand vor der Buch-Ergaenzung",
-     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 10 ", "MIN_SCHNITTSTELLE = 9 "),
+     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 11 ", "MIN_SCHNITTSTELLE = 9 "),
     # REQ-ERGMB-16
     ("ERGMB16 Altbestand-Pruefung im Mehr-Buecher-Zweig wieder eingeschaltet",
      "openwebui_pipe.py", "        if stand_buecher is None and stand_wissen is not None:", "        if stand_wissen is not None:"),

@@ -571,7 +571,6 @@ def json_wert(erg):
 class TestFreitextNennung(unittest.TestCase):
     """REQ-SPF-4 und -5: was als Nennung zaehlt (am Ergebnis von spiel_im_chat als erste Nachricht)."""
 
-    @unittest.skip("devloop: REQ-SPF-4 Nennung exakt/unscharf, nicht markierte nie")
     def test_req_spf_4_nennung_exakt_unscharf_und_wortgrenzen(self):
         """[REQ-SPF-4] Felsensaga (markiert, erfunden) wird exakt, gebeugt, mit Bindestrich, getrennt und mit
         Tippfehler genannt; das nicht markierte "Das Spiel" und das Teilwort "Felsen" nennen nichts."""
@@ -584,7 +583,6 @@ class TestFreitextNennung(unittest.TestCase):
             with self.subTest(q=q):
                 self.assertEqual(wahl_in(wb, q), ("frage", None, 0, None))
 
-    @unittest.skip("devloop: REQ-SPF-4 Laengenregel auch mit genau einem markierten Spiel (A4)")
     def test_req_spf_4_laengenregel_mit_einem_markierten_spiel(self):
         """[REQ-SPF-4] Laengenregel auch bei genau einem markierten Spiel: "Kingdom" nennt Kingdomino nicht,
         "Stones" nennt Stonesago nicht -- beide laegen ohne Laengenregel ueber der Schwelle."""
@@ -600,7 +598,6 @@ class TestFreitextNennung(unittest.TestCase):
                 self.assertEqual(wahl_in(wb, "Wie viele Stones?"), ("frage", None, 0, None))
                 self.assertEqual(wahl_in(wb, "Wie viele Steine in Stonesago?"), ("frage", "Stonesago", 0, None))
 
-    @unittest.skip("devloop: REQ-SPF-4 gemeinsamer Alias zweier markierter Spiele nennt beide")
     def test_req_spf_4_gemeinsamer_alias_nennt_beide(self):
         """[REQ-SPF-4] "Brass" ist Alias von zwei markierten Spielen -> beide genannt, kein Spiel gewaehlt
         (Rueckfrage nach REQ-SPF-7)."""
@@ -612,7 +609,6 @@ class TestFreitextNennung(unittest.TestCase):
         self.assertEqual(sorted(erg[1]), ["Brass: Birmingham", "Brass: Lancashire"])
         self.assertIsNone(gewaehlt(erg))
 
-    @unittest.skip("devloop: REQ-SPF-5 exakte Schreibweise eines anderen Spiels sperrt unscharfe Nennungen")
     def test_req_spf_5_exakter_name_sperrt_ueberlappende_unscharfe_nennung(self):
         """[REQ-SPF-5] "in Dominion" trifft Kingdomino unscharf -- gesperrt, weil "Dominion" ein Spiel im Index
         exakt nennt; ohne Dominion im Katalog traefe es (Gegenprobe). Die Sperre gilt nur fuer Wortfolgen mit
@@ -629,7 +625,6 @@ class TestFreitextNennung(unittest.TestCase):
 class TestFreitextImChat(unittest.TestCase):
     """REQ-SPF-7 bis -11 am Ergebnis von spiel_im_chat."""
 
-    @unittest.skip("devloop: REQ-SPF-7 Nachricht mit zwei Nennungen aendert das gewaehlte Spiel nicht")
     def test_req_spf_7_zwei_nennungen_rueckfrage_und_altes_spiel_bleibt(self):
         """[REQ-SPF-7] Zwei markierte Spiele genannt -> Rueckfrage (mehrdeutig); im Verlauf bleibt das alte Spiel,
         eine Antwort der Form (a) beantwortet die Frage mit beiden Namen."""
@@ -646,7 +641,6 @@ class TestFreitextImChat(unittest.TestCase):
         erste = wahl_in(wb, q)
         self.assertEqual((erste[0], sorted(erste[1])), ("mehrdeutig", ["Carcassonne", "Concordia"]))
 
-    @unittest.skip("devloop: REQ-SPF-8 Freitext-Wahl gilt ohne Fenster")
     def test_req_spf_8_freitext_wahl_gilt_ohne_fenster(self):
         """[REQ-SPF-8] Nach einer Freitext-Wahl bleiben 250 Folgefragen ohne Nennung (und Nennungen nicht
         markierter Spiele) im gewaehlten Spiel."""
@@ -661,7 +655,6 @@ class TestFreitextImChat(unittest.TestCase):
         self.assertEqual(wahl_in(wb, "Wie wertet man Wiesen in Carcassonne?", "A.", "Wie endet Carcassonne?"),
                          ("frage", "Carcassonne", 2, None))
 
-    @unittest.skip("devloop: REQ-SPF-9 Wechsel auf ein anderes markiertes Spiel im laufenden Chat")
     def test_req_spf_9_wechsel_auf_anderes_markiertes_spiel(self):
         """[REQ-SPF-9] Ein anderes markiertes Spiel in einer Frage wechselt (auch von einem ausdruecklich
         gewaehlten, nicht markierten Spiel, auch per Tippfehler); die Ansage-Zeile im Verlauf aendert nichts
@@ -687,7 +680,6 @@ class TestFreitextImChat(unittest.TestCase):
         self.assertEqual(wahl_in(wb, *start, "Wie wertet man Wiesen in Carcassonne?", mit, "Azul"),
                          ("frage", "Carcassonne", 4, None))
 
-    @unittest.skip("devloop: REQ-SPF-10 Namensnachricht eines markierten Spiels ist eine Wahl ohne Frage")
     def test_req_spf_10_namensnachricht_markiert(self):
         """[REQ-SPF-10] Namensnachricht eines markierten Spiels ohne Rueckfrage -> nur Bestaetigung, auch im
         laufenden Chat; im Verlauf setzt sie das Spiel; nach einer Rueckfrage gilt D' (a) unveraendert."""
@@ -704,7 +696,6 @@ class TestFreitextImChat(unittest.TestCase):
         self.assertEqual(wahl_in(wb, "Azul"), ("frage", None, 0, None))
         self.assertEqual(wahl_in(wb, "Spiel: Food Chain Magnate", "Ok.", "Azul"), ("frage", "Food Chain Magnate", 2, None))
 
-    @unittest.skip("devloop: REQ-SPF-11 D' (a)-(d) zuerst, Freitext nur auf neue Fragen (c)")
     def test_req_spf_11_rueckfragen_kette(self):
         """[REQ-SPF-11] Nach einer Rueckfrage gelten D' (a) bis (d) zuerst; nur eine neue Frage (c) mit Nennung
         waehlt per Freitext und wird selbst beantwortet."""
@@ -724,7 +715,6 @@ class TestFreitextImChat(unittest.TestCase):
 
 
 class TestFreitextEigenschaft(unittest.TestCase):
-    @unittest.skip("devloop: REQ-SPF-13 Eigenschaftstest: Antwort bleibt beim Weiterschreiben gueltig")
     def test_req_spf_13_jede_antwort_bleibt_im_verlauf_gueltig(self):
         """[REQ-SPF-13] 500 Chats (fester Seed): Nach jeder Antwort mit Marker G (und jeder Bestaetigung
         "Ok, ab jetzt G.") ergibt "Und wie endet es?" wieder G."""
@@ -752,7 +742,6 @@ class TestFreitextEigenschaft(unittest.TestCase):
 
 
 class TestDStrichReferenz(unittest.TestCase):
-    @unittest.skip("devloop: REQ-SPF-14 ohne Markierung gleich zur eingefrorenen D'-Referenz (1e3a5c0)")
     def test_req_spf_14_ohne_markierung_wie_d_strich(self):
         """[REQ-SPF-14] Jeder Eintrag aus chat_referenz.json (erzeugt mit rag.py von 1e3a5c0) ergibt mit dem
         heutigen Code und unmarkiertem Katalog denselben Wert -- mit chat_woerterbuch ohne und mit leerer
@@ -816,7 +805,6 @@ class TestTestkatalogMitMarkierung(unittest.TestCase):
             self._wb = wb_markiert(SPIELE, M)
         return self._wb
 
-    @unittest.skip("devloop: REQ-SPF-15 Listen und Markierung M wie in der Spec")
     def test_req_spf_15_listen_wie_in_der_spec(self):
         """[REQ-SPF-15] Die Listen stehen woertlich in der Spec (A18); Laengen und Markierung M gegen den Katalog."""
         self.assertEqual((len(self.LISTE_A), len(self.LISTE_B), len(self.GEGENFAELLE)), (16, 11, 6))
@@ -826,7 +814,6 @@ class TestTestkatalogMitMarkierung(unittest.TestCase):
         self.assertTrue(set(self.TREFFER_ERSTE) <= set(FRAGEN))
         self.assertIn("Kann ich wie in Dominion Karten kaufen?", FRAGEN)
 
-    @unittest.skip("devloop: REQ-SPF-15 Punkt 1: die 100 Fragen als erste Nachricht")
     def test_req_spf_15_erste_nachricht(self):
         """[REQ-SPF-15] Punkt 1: genau Carcassonne- und Codenames-Frage waehlen ihr Spiel, die Dominion-Frage
         keines, die uebrigen 97 wie test_erste_frage_legt_nie_ein_spiel_fest."""
@@ -837,7 +824,6 @@ class TestTestkatalogMitMarkierung(unittest.TestCase):
         self.assertEqual(wahl_in(self.wb, "Kann ich wie in Dominion Karten kaufen?"), ("frage", None, 0, None))
         self.assertEqual(sum(1 for q in FRAGEN if gewaehlt(wahl_in(self.wb, q))), 2)
 
-    @unittest.skip("devloop: REQ-SPF-15 Punkt 2: die 100 Fragen im laufenden Chat")
     def test_req_spf_15_laufender_chat(self):
         """[REQ-SPF-15] Punkt 2: nach den drei Starts wechseln nur die Carcassonne- und die Codenames-Frage
         (REQ-SPF-9), alle uebrigen wie test_laufender_chat_wechselt_nie_ueber_freitext."""
@@ -848,7 +834,6 @@ class TestTestkatalogMitMarkierung(unittest.TestCase):
             with self.subTest(start=start):
                 self.assertEqual(falsch, [])
 
-    @unittest.skip("devloop: REQ-SPF-15 Punkt 3: Liste A (Pflicht), Liste B (Messwert), Gegenfaelle")
     def test_req_spf_15_trefferlisten(self):
         """[REQ-SPF-15] Punkt 3: Liste A trifft vollstaendig, Gegenfaelle waehlen kein Spiel, keine Frage waehlt
         ein anderes als das genannte Spiel; Liste B ist ein Messwert ("Treffer x/11")."""
@@ -895,7 +880,6 @@ class TestLaufzeitMitMarkierung(unittest.TestCase):
               f"typisch {statistics.median(zeiten) * 1000:.0f} ms, max {max(zeiten) * 1000:.0f} ms")
         return n_nutzer, zeiten
 
-    @unittest.skip("devloop: REQ-SPF-16 Fall 2: 250 Spiele, 10 markiert, 50 Nutzer-Nachrichten <= 100 ms")
     def test_req_spf_16_zehn_markiert_100_nachrichten(self):
         """[REQ-SPF-16] Fall 2: 250 Spiele, 10 markiert, 50 Nutzer-Nachrichten (die erste eine ausdrueckliche
         Wahl), max ueber 5 Laeufe unter 100 ms."""
@@ -903,7 +887,6 @@ class TestLaufzeitMitMarkierung(unittest.TestCase):
         self.assertEqual(n, 50)
         self.assertLess(max(zeiten), 0.100, f"max {max(zeiten) * 1000:.1f} ms")
 
-    @unittest.skip("devloop: REQ-SPF-16 Fall 3: 250 Spiele, 20 markiert, 500 Nachrichten <= 1000 ms")
     def test_req_spf_16_zwanzig_markiert_500_nachrichten(self):
         """[REQ-SPF-16] Fall 3: 250 Spiele, 20 markiert, "500 Nachrichten" genau wie TestLaufzeit (501 Nachrichten,
         251 Nutzer-Nachrichten), max unter 1000 ms."""
