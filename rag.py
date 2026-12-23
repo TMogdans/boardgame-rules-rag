@@ -597,6 +597,12 @@ def pruefe_buecher(meta):
                     or not all(isinstance(t, str) for t in z["praefix"]) or not isinstance(z.get("inhaltsart"), str)):
                 raise KonfigFehler(f"Buch {bid!r}: Inhaltsart-Zuweisung {z!r} braucht 'praefix' (Liste von "
                                    "Ueberschriften) und 'inhaltsart'.")
+        if "typ_filter" in b:
+            tf = b["typ_filter"]
+            if (not isinstance(tf, list) or not tf or not all(isinstance(t, str) and t in CHUNK_TYPEN for t in tf)
+                    or len(set(tf)) != len(tf)):
+                raise KonfigFehler(f"Buch {bid!r}: typ_filter {tf!r} muss eine nicht leere Liste ohne Doppelte aus "
+                                   f"{', '.join(CHUNK_TYPEN)} sein (REQ-INGB-17).")
     return buecher
 
 
@@ -686,7 +692,24 @@ def wissens_dateien(spiel_id, data_dir=None):
 
 
 def buch_fingerprint(spiel_id, buch_id, data_dir=None, konfig=None):
-    """Stand eines Buchs (buch_staende.fingerprint, REQ-ERGMB-6). Ohne Buch-Ergaenzung bitgleich zum
+    """Stand eines Buchs (buch_staende.fingerprint). Ohne typ_filter in der Buchdeklaration bitgleich zum
+    Stand davor (_buch_dateien_fingerprint); mit typ_filter geht die sortierte Liste ein (REQ-INGB-17, A22) --
+    so bettet eine Filteraenderung genau dieses Buch neu ein."""
+    import hashlib
+    konfig = konfig or index_konfig()
+    fp = _buch_dateien_fingerprint(spiel_id, buch_id, data_dir, konfig)
+    meta = lies_spiel(spiel_id, data_dir)
+    deklariert = next((b for b in meta.get("buecher") or [] if isinstance(b, dict) and b.get("buch_id") == buch_id), {})
+    filt = deklariert.get("typ_filter")
+    if filt is None:
+        return fp
+    h = hashlib.sha256(b"typ_filter\0" + fp.encode() + b"\0")
+    h.update(json.dumps(sorted(filt), ensure_ascii=False).encode())
+    return h.hexdigest()
+
+
+def _buch_dateien_fingerprint(spiel_id, buch_id, data_dir=None, konfig=None):
+    """Stand der Dateien eines Buchs (REQ-ERGMB-6). Ohne Buch-Ergaenzung bitgleich zum
     Stand davor: die Buchdatei. Mit Buch-Ergaenzung ein Hash ueber den Fingerprint JEDER der beiden
     Dateien -- die Dateigrenze geht ein (wie altbestand_fingerprint)."""
     import hashlib
@@ -1442,6 +1465,18 @@ def buch_stuecke(rohchunks, buch, size=None, overlap=None):
     return out
 
 
+def ohne_gefilterte_typen(roh, b, pfad, spiel_id):
+    """REQ-INGB-12/-17: Eintraege, deren typ im typ_filter des Buchs steht, sind keine Kandidaten (die Buchdatei
+    bleibt vollstaendig). Ohne typ_filter unveraendert (REQ-MB-30: DROP_TYPES wirkt auf Buecher nicht)."""
+    auslassen = b.get("typ_filter")
+    if auslassen is None:
+        return roh
+    if not any("typ" in c for c in roh):
+        raise KonfigFehler(f"{pfad}: typ_filter {auslassen} ist deklariert, aber kein Eintrag hat ein Feld 'typ' -- "
+                           f"erst classify.py {spiel_id} {b['buch_id']} laufen lassen.")
+    return [c for c in roh if c.get("typ") not in auslassen]
+
+
 def _buch_deklaration(b):
     """Was aus der Buchdeklaration in den Zeilen steht (aendert sich nur das, wird nicht neu eingebettet)."""
     return json.dumps({k: b.get(k) for k in ("fassung", "sprache", "inhaltsart", "inhaltsarten")},
@@ -1471,6 +1506,7 @@ def _aktualisiere_buecher(con, meta, data_dir, meldungen):
             raise KonfigFehler(
                 f"{pfad}: {len(falsch)} Eintrag/Eintraege mit fremder oder nicht deklarierter spiel_id/buch_id "
                 f"(z.B. id {falsch[0]!r}).")
+        roh = ohne_gefilterte_typen(roh, b, pfad, spiel_id)
         # Buch-Ergaenzung: dieselbe Pruefung wie die Ergaenzung eines Altbestands, dazu buch_id/Pfad/Fassung
         # (REQ-ERGMB-1, -2); bei jedem Lauf gelesen, auch wenn das Buch danach "aktuell" ist
         erg = pruefe_ergaenzung(buch_ergaenzung_pfad(spiel_id, b["buch_id"], data_dir), spiel_id, b)

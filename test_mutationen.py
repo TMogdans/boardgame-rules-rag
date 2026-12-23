@@ -76,7 +76,9 @@ TESTS = ("test_classify.py", "test_ingest_seite.py", "test_wertung.py", "test_op
          "test_messung_vergleiche.py", "test_messung_bewerte.py", "test_messung_lauf.py",
          "test_messung_retrieval.py", "test_ketten.py",
          "test_mehrbuch.py", "test_einlesen_reparatur.py", "test_zerschneiden.py", "test_pdf_schrift.py",
-         "test_kritiker_luecken.py", "test_ergaenzung.py", "test_ergaenzung_mehrbuch.py")
+         "test_kritiker_luecken.py", "test_ergaenzung.py", "test_ergaenzung_mehrbuch.py", "test_ingest_buch.py")
+# Tests der Spec ingest-buch (Mutationen INGB* -- Heft als Buch einlesen, Altwege gleich zu bdc308f)
+INGB = ("test_ingest_buch.py",)
 # Tests des Mehr-Buecher-Bestands (Mutationen MBB* an einlesen.py -- nur diese Tests benutzen es)
 MBT = ("test_mehrbuch.py", "test_einlesen_reparatur.py", "test_zerschneiden.py", "test_pdf_schrift.py",
        "test_kritiker_luecken.py")
@@ -1580,6 +1582,129 @@ MUTATIONEN = [
     # REQ-ERGMB-16
     ("ERGMB16 Altbestand-Pruefung im Mehr-Buecher-Zweig wieder eingeschaltet",
      "openwebui_pipe.py", "        if stand_buecher is None and stand_wissen is not None:", "        if stand_wissen is not None:"),
+
+    # ---------- Spec ingest-buch (REQ-INGB-*) ----------
+    # INGB13a-c/17a: Altwege und Fingerprint ohne typ_filter (von spec-to-tests); INGB1a ff.: der Buch-Weg.
+    # REQ-INGB-13: Konsolenausgabe, Dateien, Modellaufrufe des Altbestand-/Einzeldatei-Wegs gleich zu bdc308f
+    ("INGB13a Altbestand-/Einzeldatei-Weg: Schlusszeile der Ausgabe veraendert",
+     "auto_ingest.py", '    print(f"{len(chunks)} Chunks -> {know}")', '    print(f"{len(chunks)} Chunks nach {know}")', INGB),
+    ("INGB13b Altbestand-/Einzeldatei-Weg: Route des Fliesstexts umbenannt",
+     "auto_ingest.py", '                neu(p, "text-roh", txt)', '                neu(p, "text_roh", txt)', INGB),
+    ("INGB13c classify ohne buch_id: Ausgabe veraendert",
+     "classify.py", '    print("Klassifiziert:", counts)', '    print("Klassifiziert", counts)', INGB),
+    # REQ-INGB-17: Buch-Fingerprint ohne typ_filter bitgleich zu bdc308f
+    ("INGB17a Buch-Fingerprint ohne typ_filter (und ohne Ergaenzung) nicht mehr bitgleich",
+     "rag.py", '        return fingerprint(pfad, konfig)\n    h = hashlib.sha256(b"buch-ergaenzung',
+     '        return fingerprint(pfad, konfig + "|typ_filter")\n    h = hashlib.sha256(b"buch-ergaenzung', INGB),
+    # ---- Buch-Weg (REQ-INGB-1 bis -17), angelegt von implement ----
+    # REQ-INGB-1
+    ("INGB1a Buch-Weg schreibt kein buch_id",
+     "auto_ingest.py", '    felder = {"spiel": meta["name"], "spiel_id": meta["spiel_id"], "buch_id": buch["buch_id"]}',
+     '    felder = {"spiel": meta["name"], "spiel_id": meta["spiel_id"]}', INGB),
+    ("INGB1b Buch-Weg nimmt die Sprache des Bestands statt des Buchs",
+     "auto_ingest.py", '    sprache = buch["sprache"]', '    sprache = meta.get("sprache") or "de"', INGB),
+    # REQ-INGB-2
+    ("INGB2a Altbestand-Pruefung des Buch-Wegs entfernt",
+     "auto_ingest.py", "    if not rag.ist_mehrbuch(meta):", "    if False:", INGB),
+    ("INGB2b Fall 6 (--spiel/--sprache/--aliase mit --buch-id) nicht geprueft",
+     "auto_ingest.py", "    if zuviel:", "    if False:", INGB),
+    # REQ-INGB-3
+    ("INGB3 Buchdatei schon waehrend des Laufs geschrieben",
+     "auto_ingest.py", "    eintraege = []\n",
+     "    eintraege = []\n    os.makedirs(os.path.dirname(ziel_pfad), exist_ok=True)\n"
+     "    rag.schreibe_jsonl(ziel_pfad, eintraege)\n", INGB),
+    # REQ-INGB-4
+    ("INGB4a Einzelseiten: seite = PDF-Seite statt gedruckter Seite",
+     "auto_ingest.py", '{"pdf": p, "haelfte": None, "seite": gedruckt(p)}', '{"pdf": p, "haelfte": None, "seite": p}', INGB),
+    ("INGB4b Kontrollpunkte uebergangen",
+     "auto_ingest.py", "        gedruckt, _ = einlesen._seitenzahlen(buch, None, pdf)",
+     '        gedruckt, _ = einlesen._seitenzahlen(dict(buch, seitenzahlen={k: w for k, w in decl.items() '
+     'if k != "kontrollpunkte"}), None, pdf)', INGB),
+    # REQ-INGB-5
+    ("INGB5a Haelften vertauscht",
+     "auto_ingest.py", "        haelften = HAELFTEN if len(e) == 2 else (None,)",
+     "        haelften = HAELFTEN[::-1] if len(e) == 2 else (None,)", INGB),
+    ("INGB5b Buchdatei in PDF-Reihenfolge statt Heftreihenfolge",
+     "auto_ingest.py", '    aktiv = sorted((u for u in einheiten if u["seite"] is not None), key=lambda u: u["seite"])',
+     '    aktiv = [u for u in einheiten if u["seite"] is not None]', INGB),
+    ("INGB5c Fragment-Schwelle ueber die ganze PDF-Seite gezaehlt",
+     "auto_ingest.py", '        if info["count"] > FRAGMENT_THRESHOLD:\n            route = "vision"\n        else:',
+     '        if sum(i["count"] for (q, _), i in inhalt.items() if q == u["pdf"]) > FRAGMENT_THRESHOLD:\n'
+     '            route = "vision"\n        else:', INGB),
+    # REQ-INGB-6
+    ("INGB6a Haelfte nach der linken Kante statt nach dem Mittelpunkt",
+     "auto_ingest.py", "(bbox.l + bbox.r) / 2 <", "bbox.l <", INGB),
+    ("INGB6b Vision bekommt die ganze Doppelseite",
+     "auto_ingest.py", "    if haelfte is not None:\n        pix = halbes_bild(pix, haelfte)",
+     "    if False:\n        pix = halbes_bild(pix, haelfte)", INGB),
+    ("INGB6c Vision bekommt die falsche Haelfte",
+     "auto_ingest.py", '    x0, x1 = (0, mitte) if haelfte == "links" else (mitte, breite)',
+     '    x0, x1 = (mitte, breite) if haelfte == "links" else (0, mitte)', INGB),
+    # REQ-INGB-7
+    ("INGB7a Laengenpruefung der Seitenfolge entfernt",
+     "auto_ingest.py", "    if len(folge) != n:", "    if False:", INGB),
+    ("INGB7b Duplikatpruefung der Seitenfolge entfernt",
+     "auto_ingest.py", "            if v in fundort:", "            if False:", INGB),
+    # REQ-INGB-8
+    ("INGB8a Querformat bei labels/versatz nicht geprueft",
+     "auto_ingest.py", "        pruefe_querformat(buch, groessen)\n", "", INGB),
+    ("INGB8b Querformat-Schwelle Breite > Hoehe statt 1,2",
+     "auto_ingest.py", "    return breite >= QUERFORMAT * hoehe", "    return breite > hoehe", INGB),
+    # REQ-INGB-9
+    ("INGB9a gedruckte Seitenzahl nicht verglichen",
+     "auto_ingest.py", '        elif u["seite"] in zahlen:', "        elif True:", INGB),
+    ("INGB9b Seitenzahl-Pruefung auf alle Elementklassen ausgeweitet",
+     "auto_ingest.py", "        if _klasse(item) in KOPF_FUSS and", "        if True and", INGB),
+    # REQ-INGB-10
+    ("INGB10 zuordnung_beleg nicht in der Ausgabe",
+     "auto_ingest.py", '    if "zuordnung_beleg" in decl:\n        print(', "    if False:\n        print(", INGB),
+    # REQ-INGB-11
+    ("INGB11a classify mit buch_id taggt knowledge_pfad statt der Buchdatei",
+     "classify.py", "    pfad = rag.buch_pfad(spiel_id, buch_id)", "    pfad = rag.knowledge_pfad(spiel_id)", INGB),
+    ("INGB11b classify verwirft Felder beim Zurueckschreiben",
+     "classify.py", '            f.write(json.dumps(e, ensure_ascii=False) + "\\n")',
+     '            f.write(json.dumps({k: e[k] for k in ("id", "text", "typ", "typ_antwort")}, ensure_ascii=False) '
+     '+ "\\n")', INGB),
+    ("INGB11c classify ohne buch_id im Mehr-Buecher-Bestand taggt die liegen gebliebene Datei",
+     "classify.py", "    _kein_mehrbuch(pfad, rest[0])\n", "", INGB),
+    # REQ-INGB-12
+    ("INGB12a typ_filter wirkt nicht im Index",
+     "rag.py", '    return [c for c in roh if c.get("typ") not in auslassen]', "    return roh", INGB),
+    ("INGB12b typ_filter wirkt auch auf Buecher ohne Deklaration",
+     "rag.py", '    auslassen = b.get("typ_filter")', '    auslassen = b.get("typ_filter") or ["flavor", "meta"]', INGB),
+    # REQ-INGB-13
+    ("INGB13d Querformat-Pruefung auch auf dem Altbestand-Weg",
+     "auto_ingest.py", "    meta, pfad = rag.bereite_spiel_vor(opt, quelle_pdf=pdf)",
+     '    pruefe_querformat({"buch_id": "-", "seitenzahlen": {"quelle": "versatz"}}, seitengroessen(pdf))\n'
+     "    meta, pfad = rag.bereite_spiel_vor(opt, quelle_pdf=pdf)", INGB),
+    ("INGB13e Ausnahme (b) entfernt: auto_ingest ohne --buch-id im Mehr-Buecher-Bestand",
+     "auto_ingest.py", "    _kein_mehrbuch(os.path.dirname(ziel_pfad))\n", "", INGB),
+    # REQ-INGB-15
+    ("INGB15a umschlag-vorn ohne den Umschlag-Sonderfall (wie fortlaufend)",
+     "auto_ingest.py", "        return [[2 * n, 1]] + [[2 * k - 2, 2 * k - 1] for k in range(2, n + 1)]",
+     "        return [[2 * k - 1, 2 * k] for k in range(1, n + 1)]", INGB),
+    ("INGB15b Querformat-Pruefung bei umschlag-vorn entfernt",
+     "auto_ingest.py", "        if len(e) == 2 and not ist_quer(*groessen[k - 1]):",
+     '        if len(e) == 2 and not ist_quer(*groessen[k - 1]) and buch["seitenzahlen"].get("faltung") != "umschlag-vorn":',
+     INGB),
+    # REQ-INGB-16
+    ("INGB16a Doppelseiten ohne Bestaetigung und ohne Beleg laufen durch",
+     "auto_ingest.py", '    if v["doppel"] and bestaetigt == 0 and "zuordnung_beleg" not in decl:', "    if False:", INGB),
+    ("INGB16b zuordnung_beleg aus Leerraum wird angenommen",
+     "auto_ingest.py", '(isinstance(decl["zuordnung_beleg"], str) and decl["zuordnung_beleg"].strip())',
+     '(isinstance(decl["zuordnung_beleg"], str) and decl["zuordnung_beleg"])', INGB),
+    ("INGB16c Beleg-Pruefung auch fuer Einzelseiten-Buecher",
+     "auto_ingest.py", '    if v["doppel"] and bestaetigt == 0 and', "    if bestaetigt == 0 and", INGB),
+    # REQ-INGB-17
+    ("INGB17b typ_filter geht nicht in den Buch-Fingerprint ein",
+     "rag.py", "    if filt is None:\n        return fp", "    if True:\n        return fp", INGB),
+    ("INGB17c Liste immer im Buch-Fingerprint (auch ohne typ_filter)",
+     "rag.py", '    filt = deklariert.get("typ_filter")', '    filt = deklariert.get("typ_filter") or []', INGB),
+    ("INGB17d typ_filter ohne typ-Felder wird angenommen",
+     "rag.py", '    if not any("typ" in c for c in roh):', "    if False:", INGB),
+    ("INGB17e typ_filter in pruefe_buecher nicht geprueft",
+     "rag.py", '        if "typ_filter" in b:\n            tf = b["typ_filter"]', '        if False:\n            tf = b["typ_filter"]',
+     INGB),
 ]
 
 
