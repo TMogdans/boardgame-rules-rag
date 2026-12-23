@@ -836,6 +836,20 @@ noch die Frage ein. Dann gilt:
       (7 Wonders/7 Wonders: Duel, Brass/Brass: Lancashire, Burgund/Die Burgen von Burgund,
       Everdell/Everdell: Pearlbrook, Mars/Terraforming Mars), mit den zehn markierten der
       Spec keine.
+      Zum Warntext (Spec G14): "still" stimmt nur ohne gewaehltes Spiel (dann zeigt nur die
+      Fusszeile M); im laufenden Chat kommt eine Ansage. Ist die betroffene Schreibweise der
+      Name von M (`everdell`), laesst sie sich bei M nicht entfernen -- dann bleibt nur, M
+      nicht zu markieren oder sie bei B als Alias einzutragen.
+    - **Grenze: nicht markierte Erweiterung als eigenes Spiel** (Spec G13): Ist das
+      Grundspiel markiert und die Erweiterung ein eigenes, nicht markiertes Spiel im Index,
+      zaehlt deren Nennung nicht. Eine Frage, die beide exakt nennt, waehlt das Grundspiel
+      ohne Rueckfrage. Beispiel: "Aeon's End" markiert, "Aeon's End: Legacy" (Alias "Legacy")
+      nicht: "Wie funktioniert Legacy in Aeon's End?" antwortet aus Aeon's End -- ohne
+      Markierung kaeme im neuen Chat die Rueckfrage. Im Chat der Erweiterung ("Spiel: Aeon's
+      End: Legacy") wechselt dieselbe Frage mit Ansage zum Grundspiel. Die Warnung oben
+      erfasst das nicht, weil keine Schreibweise in der anderen steckt. **Abhilfe:**
+      Erweiterungen, die als eigenes Spiel im Index stehen, mitmarkieren -- dann ergibt die
+      Nennung beider eine Rueckfrage, auch im Chat der Erweiterung.
     - **Gemeinsame Schreibweise** (Spec E6): Teilt ein nicht markiertes Spiel die getroffene
       Schreibweise (beide haben den Alias "Brass"), zaehlt es mit: "Wie viel Geld gibt es bei
       Brass?" ergibt die Rueckfrage "Meintest du Brass: Birmingham oder Brass:
