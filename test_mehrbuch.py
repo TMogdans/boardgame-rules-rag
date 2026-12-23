@@ -1753,7 +1753,6 @@ class TestWarnungImIndexlauf(BestandTest):
         erg, eingebettet = self.baue(ids, ausgabe=zeilen.append)
         return erg, eingebettet, self.warnzeilen(zeilen)
 
-    @unittest.skip("devloop: REQ-SPF-19 (1) Warnung bei enthaltener Schreibweise, Exit 0, 0 Embeddings")
     def test_req_spf_19_warnung_brass_lancashire(self):
         """[REQ-SPF-19] (1) Brass: Birmingham (Alias "Brass", markiert), Brass: Lancashire (ohne Alias, nicht
         markiert) -> genau eine Warnzeile mit beiden Namen und brass; beide "aktuell", 0 Embedding-Aufrufe; ueber
@@ -1783,7 +1782,6 @@ class TestWarnungImIndexlauf(BestandTest):
         self.baue(["brass-birmingham"], ausgabe=zeilen.append)
         self.assertEqual(len(self.warnzeilen(zeilen)), 1, zeilen)
 
-    @unittest.skip("devloop: REQ-SPF-19 (2)(3)(4)(6) Gegenproben ohne Warnung")
     def test_req_spf_19_gegenproben_ohne_warnung(self):
         """[REQ-SPF-19] Keine Warnung: (2) Lancashire nicht im Index; (3) Birmingham nicht markiert; (4) gemeinsamer
         Alias "Brass" bei beiden, nur Birmingham markiert (A31: der Chat fragt dort nach, E6); (6) "Go" markiert,
@@ -1809,7 +1807,6 @@ class TestWarnungImIndexlauf(BestandTest):
         import shutil
         shutil.rmtree(self.data, ignore_errors=True)
 
-    @unittest.skip("devloop: REQ-SPF-19 (5) beide markiert: eine Warnung fuer (Birmingham, Lancashire)")
     def test_req_spf_19_beide_markiert(self):
         """[REQ-SPF-19] (5) Beide markiert, Lancashire ohne Alias -> genau eine Warnung, fuer das Paar
         (Birmingham, Lancashire) mit brass; keine fuer (Lancashire, Birmingham)."""
@@ -1821,7 +1818,6 @@ class TestWarnungImIndexlauf(BestandTest):
         self.assertTrue(self.nennt_form(warn[0], "brass"), warn[0])
         self.assertFalse(self.nennt_form(warn[0], "brasslancashire"), warn[0])
 
-    @unittest.skip("devloop: REQ-SPF-19 (7) Name des markierten Grundspiels in der Erweiterung")
     def test_req_spf_19_grundspiel_in_erweiterung(self):
         """[REQ-SPF-19] (7) "Everdell" markiert, "Everdell: Pearlbrook" (Alias "Pearlbrook") im Index -> eine Warnung
         mit beiden Namen und everdell; Status aktuell, 0 Embeddings."""

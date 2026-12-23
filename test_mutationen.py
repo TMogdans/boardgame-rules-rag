@@ -469,17 +469,51 @@ MUTATIONEN = [
     ("SPF3 Markierungsspalte ohne Fallback gelesen (Index vom Stand davor)",
      "rag.py", '    markierung = "im_freitext" if _hat_spalte(con, "spiele", "im_freitext") else "NULL"',
      '    markierung = "im_freitext"'),
-    ("SPF4a Laengenregel im Freitext aus",
-     "rag.py", "            passend = [x for x in wb.formen if min(L, x[1]) / max(L, x[1]) >= MIN_LAENGENVERHAELTNIS]",
-     "            passend = list(wb.formen)"),
-    ("SPF4b Schwelle im Freitext 0,7",
-     "rag.py", "FREITEXT_SCHWELLE = 0.8 ", "FREITEXT_SCHWELLE = 0.7 "),
-    ("SPF5 Sperre nur fuer die exakt passende Wortfolge selbst (nicht fuer ueberlappende)",
-     "rag.py", "            if belegt[j]:                      # REQ-SPF-5: ueberlappt eine exakte Schreibweise\n"
-     "                break\n            w += toks[j]\n            for ch in toks[j]:\n"
-     "                zw[ch] = zw.get(ch, 0) + 1\n",
-     "            w += toks[j]\n            for ch in toks[j]:\n                zw[ch] = zw.get(ch, 0) + 1\n"
-     "            if w in wb:\n                continue\n"),
+    # Fassung 5 (E7, REQ-SPF-4/-15): im Freitext nur exakt. SPF4a/4b (Laengenregel, Schwelle), SPF5 (Sperre),
+    # SPF7c (A27) und SPF9d (Wechsel nur exakt) sind mit E7 gegenstandslos und entfernt.
+    ("SPF4c unscharfe Erkennung wieder an (Verhalten Fassung 4a: Ratio/Laenge >= 0,8, Sperre, A27)",
+     "rag.py", "    return genannt, voll\n",
+     "    belegt = {k for a, b, _ in spannen for k in range(a, b + 1)}\n"
+     "    for i in range(n):\n"
+     "        w = \"\"\n"
+     "        for j in range(i, n):\n"
+     "            if j in belegt or len(w) > 2 * wb.maxkey:\n"
+     "                break\n"
+     "            w += toks[j]\n"
+     "            werte = {f: difflib.SequenceMatcher(None, w, f).ratio() for f, namen in wb.items()\n"
+     "                     if namen & wb.markiert and min(len(w), len(f)) / max(len(w), len(f)) >= 0.8}\n"
+     "            werte = {f: r for f, r in werte.items() if r >= 0.8}\n"
+     "            if werte:\n"
+     "                bester = max(werte.values())\n"
+     "                knapp = set().union(*(wb[f] for f, r in werte.items() if bester - r < MEHRDEUTIG_ABSTAND))\n"
+     "                genannt |= knapp\n"
+     "                if i == 0 and j == n - 1:\n"
+     "                    voll |= knapp\n"
+     "    return genannt, voll\n"),
+    ("SPF4d nur Einzelwoerter statt Wortfolgen",
+     "rag.py", "            w += toks[j]\n            if len(w) > wb.maxkey:\n                break\n",
+     "            if j > i:\n                break\n            w += toks[j]\n            if len(w) > wb.maxkey:\n"
+     "                break\n"),
+    # Fassung 5a (E8, REQ-SPF-19): Warnung im Indexlauf (test_mehrbuch.py TestWarnungImIndexlauf)
+    ("SPF19a Warnung entfernt",
+     "rag.py", "    for m, b, betroffen in warnungen_freitext(spiele_im_index(con)):",
+     "    for m, b, betroffen in []:"),
+    ("SPF19b Warnung nur bei nicht markiertem B",
+     "rag.py", "            if b == m:\n                continue\n",
+     "            if b == m or b in {s[\"name\"] for s in spiele if s.get(\"im_freitext\")}:\n                continue\n"),
+    ("SPF19c Ausnahme fuer die gemeinsame Schreibweise entfernt (A31 b)",
+     "rag.py", "if f not in eigene[b] and f in folgen[b])", "if f in folgen[b])"),
+    ("SPF19d Teilzeichenkette statt Wortfolge",
+     "rag.py", "if f not in eigene[b] and f in folgen[b])",
+     "if f not in eigene[b] and any(f in g and f != g for g in eigene[b]))"),
+    ("SPF19e Warnung als KonfigFehler (Exit-Code 2)",
+     "rag.py", "    for m, b, betroffen in warnungen_freitext(spiele_im_index(con)):\n",
+     "    for m, b, betroffen in warnungen_freitext(spiele_im_index(con)):\n"
+     "        raise KonfigFehler(f\"Warnung: {m} steckt in {b}\")\n"),
+    ("SPF19f Warnung beendet den Indexlauf mit Exit-Code 1",
+     "rag.py", "    for m, b, betroffen in warnungen_freitext(spiele_im_index(con)):\n",
+     "    for m, b, betroffen in warnungen_freitext(spiele_im_index(con)):\n"
+     "        ausgabe(f\"  Warnung: {m} / {b}\")\n        sys.exit(1)\n"),
     ("SPF6 Nennung erkannt, aber Spiel nicht gesetzt",
      "rag.py", "        spiel = e[1][0]                         # genau eines:", "        pass  # "),
     ("SPF7 bei zwei Nennungen das erste Spiel waehlen",
@@ -493,11 +527,6 @@ MUTATIONEN = [
      "openwebui_pipe.py", '        text = _ANSAGE.sub("", text)\n', ""),
     ("SPF9c Ansage beginnt mit RUECKFRAGE (zaehlt als Rueckfrage)",
      "openwebui_pipe.py", 'ANSAGE_START = "*Gewechselt zu "', 'ANSAGE_START = "Zu welchem Spiel ist die Frage? *Gewechselt zu "'),
-    ("SPF9d Wechsel im laufenden Chat nur bei exakter Nennung",
-     "rag.py", "        spiel = e[1][0]                         # genau eines:",
-     "        exakt = {n for t in [[x for x in (chat_norm(w) for w in _WORT.findall(text(letzte))) if x]]\n"
-     "                 for a in range(len(t)) for b in range(a + 1, len(t) + 1) for n in wb.get(\"\".join(t[a:b]), ())}\n"
-     "        spiel = e[1][0] if spiel is None or e[1][0] in exakt else spiel  # "),
     ("SPF10 Namensnachricht eines markierten Spiels als Frage durchgereicht",
      "rag.py", "            elif voll == genannt and not nach_rueckfrage(i):", "            elif False:"),
     ("SPF11a Freitext vor (b) ausgewertet",
@@ -534,8 +563,6 @@ MUTATIONEN = [
      "rag.py", "            genannt |= bleiben\n            if i == 0 and j == n - 1:\n                voll |= bleiben\n",
      "            genannt |= bleiben & wb.markiert\n            if i == 0 and j == n - 1:\n"
      "                voll |= bleiben & wb.markiert\n"),
-    ("SPF7c E6 nur fuer exakte Treffer (A27 aus)",
-     "rag.py", "                        knapp |= wb[f]         # A27", "                        knapp |= wb[f] & wb.markiert  # A27"),
     ("SPF10b Namensnachricht 'voll' nur mit markierten Besitzern",
      "rag.py", "                voll |= bleiben\n", "                voll |= bleiben & wb.markiert\n"),
     ("DW2 Fenster wieder da (nur die letzten 20 Nutzer-Nachrichten)",

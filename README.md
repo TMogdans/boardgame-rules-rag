@@ -790,46 +790,65 @@ noch die Frage ein. Dann gilt:
     Eine Pipe mit einem Index ohne die Spalte (Stand davor) behandelt jedes Spiel als
     nicht markiert. In einer Frage (keine ausdrueckliche Wahl; nach einer Rueckfrage
     gelten (a) bis (d) zuerst, der Freitext wirkt nur im Fall (c)):
-    - Eine Wortfolge nennt ein markiertes Spiel, wenn sie Name, Alias oder `spiel_id`
-      exakt trifft (wie oben: Gross/Klein, Umlaute, Bindestrich und Apostroph trennen
-      Woerter -- "Spirit-Island-Regeln", "Food-Chain-Magnate") oder unscharf (Ratio
-      >= 0,8 und Laengenverhaeltnis >= 0,8, auch bei nur einem markierten Spiel:
-      "Felsensage", "Bras Birmingam"). Zusammengeschriebenes ("Carcassonneregeln") trifft
-      nicht. Bilden Woerter exakt den Namen eines anderen Spiels im Index (auch eines nicht
-      markierten), zaehlt keine Wortfolge mit diesen Woertern unscharf: "Kann ich wie in
-      Dominion Karten kaufen?" ist nicht "Kingdomino" -- aber nur, weil "Dominion" im Index
-      ist.
-    - **Grenze: Titel ausserhalb des Index.** Gegen Spiele, die nicht im Index stehen, gibt
-      es keinen Schutz. Aehnelt ein solcher Titel einer markierten Schreibweise, wird er als
-      das markierte Spiel gelesen. Gemessen: Stonesaga markiert, "Stone Age" nicht im Index
-      -> "stoneage" gegen "stonesaga" Ratio 0,824, Laengenverhaeltnis 0,889, also ein
-      Treffer. "Wie geht Angeln bei Stone Age?" waehlt in einem neuen Chat Stonesaga; "Ist
-      das wie bei Stone Age?" im laufenden Food-Chain-Magnate-Chat wechselt mit Ansage und
-      antwortet aus dem Stonesaga-Heft. Sichtbar ist das an Ansage und Fusszeile; der Nutzer
-      korrigiert mit `Spiel: Food Chain Magnate: <Frage>`. **Vor dem Markieren** sollte der
-      Betreiber bekannte Titel, die einem markierten Namen oder Alias aehneln (andere Spiele,
-      Erweiterungen, Vorgaenger), gegen `rag.spiel_im_chat` mit dem Live-Katalog durchspielen
-      und bei einem Treffer das Spiel nicht markieren oder den Alias aendern. Der Smoke der
-      Spec (100 Fragen) findet solche Faelle nicht. Spec G4, Folge-Issue F3.
+    - **Nur exakt** (Spec E7): Eine Wortfolge nennt ein markiertes Spiel, wenn sie Name,
+      Alias oder `spiel_id` exakt trifft (wie oben: Gross/Klein, Umlaute, Akzente;
+      Bindestrich und Apostroph trennen Woerter -- "Spirit-Island-Regeln",
+      "Food-Chain-Magnate", "felsen saga" fuer "Felsensaga"). Im Freitext gibt es **keine
+      Tippfehler-Toleranz**: Tippfehler ("Felsensage", "Bras Birmingam", "Stonesage"),
+      gebeugte Formen ("Concordias", "Quacksalbern") und Zusammengeschriebenes
+      ("Carcassonneregeln") nennen nichts, ebenso ein aehnlicher fremder Titel ("Stone Age"
+      ist nicht "Stonesaga"). Die Nachricht laeuft dann wie ohne Markierung: im neuen Chat
+      die Rueckfrage, im laufenden Chat das bisherige Spiel ohne Ansage. Der Nutzer
+      korrigiert mit der richtigen Schreibweise oder `Spiel: X` -- dort (ausdrueckliche Wahl
+      und Antworten auf Rueckfragen) bleibt die unscharfe Zuordnung mit Vorschlaegen wie
+      oben (Spec G3).
     - **Laengster Titel gewinnt** (Spec E5): Liegt eine exakte Nennung ganz in einer
       laengeren exakten Schreibweise eines anderen Spiels im Index (markiert oder nicht),
       faellt sie weg. Brass: Birmingham markiert (Alias "Brass"), Brass: Lancashire nicht:
       "Wie viel Geld gibt es bei Brass: Lancashire?" nennt Birmingham nicht (neuer Chat:
       Rueckfrage; im Lancashire-Chat Antwort aus Lancashire). Ebenso waehlt "Wie geht
       Everdell: Pearlbrook?" die Erweiterung, wenn Grundspiel und Erweiterung markiert sind.
-      Nur ganz enthaltene Titel werden verdraengt, teilweise Ueberlappung nicht; der laengere
-      Titel muss exakt geschrieben sein (Tippfehler darin: Spec G12).
+      Nur ganz enthaltene Titel werden verdraengt, teilweise Ueberlappung nicht.
+    - **Grenze: Tippfehler im laengeren Titel** (Spec G12, A29): Verdraengen kann nur der
+      exakt geschriebene laengere Titel. "Wie viel Geld gibt es bei Brass Lancashir?"
+      enthaelt "Brass" exakt und waehlt das markierte Brass: Birmingham (im laufenden Chat
+      mit Ansage, sichtbar an Ansage und Fusszeile). Ebenso nennt ein Titel ausserhalb des
+      Index, der eine markierte Schreibweise exakt als Wortfolge enthaelt, das markierte
+      Spiel (Spec G4). Deshalb **warnt `rag.py index`** (Spec E8): Steckt eine Schreibweise
+      eines markierten Spiels als kuerzere Wortfolge in einer Schreibweise eines anderen
+      Spiels im Index, und traegt dieses sie nicht selbst, kommt je Paar eine Zeile, z. B.
+
+          Warnung: Brass: Birmingham (im Freitext) -- Schreibweise brass steckt in Name/Alias
+          von Brass: Lancashire. Ein Tippfehler in Brass: Lancashire waehlt im Chat still Brass:
+          Birmingham. Abhilfe: brass bei Brass: Birmingham entfernen (oder Brass: Birmingham
+          nicht markieren) oder bei Brass: Lancashire als Alias eintragen -- dann fragt der
+          Chat nach.
+
+      (eine Zeile, hier umbrochen). Geprueft werden alle Spiele im Index, nicht nur die im
+      Lauf bearbeiteten; Woerter wie im Chat ("Go" steckt nicht in "Gorilla Kings"). Die
+      Warnung ist nur eine Ausgabe: kein Fehler, Exit-Code und Status unveraendert, nichts
+      wird eingebettet. Abhilfe: den Alias beim markierten Spiel entfernen (bzw. das Spiel
+      nicht markieren, wenn sein Name betroffen ist, etwa "Everdell" in "Everdell:
+      Pearlbrook") oder die Schreibweise beim anderen Spiel als Alias eintragen -- dann
+      ergibt die Nennung die Rueckfrage (gemeinsame Schreibweise, unten). Nach jedem
+      Markieren `rag.py index` laufen lassen und die `Warnung:`-Zeilen lesen. Mit dem
+      Katalog aus `test_chat.py` und allen 52 Spielen markiert kommen fuenf Warnungen
+      (7 Wonders/7 Wonders: Duel, Brass/Brass: Lancashire, Burgund/Die Burgen von Burgund,
+      Everdell/Everdell: Pearlbrook, Mars/Terraforming Mars), mit den zehn markierten der
+      Spec keine.
     - **Gemeinsame Schreibweise** (Spec E6): Teilt ein nicht markiertes Spiel die getroffene
       Schreibweise (beide haben den Alias "Brass"), zaehlt es mit: "Wie viel Geld gibt es bei
-      Brass?" (auch "Bras") ergibt die Rueckfrage "Meintest du Brass: Birmingham oder Brass:
+      Brass?" ergibt die Rueckfrage "Meintest du Brass: Birmingham oder Brass:
       Lancashire?", auch im laufenden Chat (kein Wechsel, das gewaehlte Spiel bleibt). "Brass
-      Birmingham" bleibt eindeutig. Soll "Brass" allein das markierte Spiel waehlen: den
-      **gemeinsamen Alias beim nicht markierten Spiel entfernen** und neu indexieren.
+      Birmingham" bleibt eindeutig; "Bras" ist keine Nennung (nur exakt). Soll "Brass" allein
+      das markierte Spiel waehlen: den **gemeinsamen Alias beim nicht markierten Spiel
+      entfernen** und neu indexieren -- dann warnt der Indexlauf (siehe oben), weil "Brass"
+      in "Brass: Lancashire" steckt.
     - Genau ein markiertes Spiel genannt und noch keines gewaehlt: es wird gewaehlt, diese
       Frage wird mit ihrem unveraenderten Text beantwortet, die Fusszeile nennt das Spiel.
       Folgefragen ohne Nennung bleiben in diesem Spiel.
-    - Ein **anderes** markiertes Spiel im laufenden Chat: Wechsel mit Ansage. Die Antwort
-      beginnt mit der Zeile
+    - Ein **anderes** markiertes Spiel im laufenden Chat (exakt genannt): Wechsel mit
+      Ansage. Die Antwort beginnt mit der Zeile
       `*Gewechselt zu <Y>, vorher <X>. Falls <X> gemeint war: „Spiel: <X>: <deine Frage>“.*`,
       dann Leerzeile, Antwort aus Y und Fusszeile Y; Y gilt fuer den restlichen Chat. Die
       Ansage ist keine Rueckfrage und geht wie die Fusszeile nicht an das LLM; der Wechsel
@@ -838,18 +857,21 @@ noch die Frage ein. Dann gilt:
       Rueckfrage "Zu welchem Spiel ist die Frage? Meintest du X oder Y? …", keine Suche,
       kein LLM; das gewaehlte Spiel bleibt. Die Antwort "Brass" beantwortet nach (d) genau
       diese Frage.
-    - Nur der Name eines markierten Spiels ("Brass", "Brass bitte", auch mit Tippfehler)
-      ohne Rueckfrage davor: Wahl ohne Frage wie `Spiel: X` ("Ok, ab jetzt X."), auch im
-      laufenden Chat. Direkt nach einer Rueckfrage gelten (a)/(b) unveraendert ("Brass
-      natuerlich" -> Vorschlag). Gehoert der Name auch einem nicht markierten Spiel (E6),
-      wirkt die Nachricht wie `Spiel: Brass` in diesem Index: Rueckfrage mit beiden, danach
-      "Brass: Lancashire" -> "Ok, ab jetzt Brass: Lancashire.".
+    - Nur der Name eines markierten Spiels, exakt ("Brass", "Brass bitte"), ohne Rueckfrage
+      davor: Wahl ohne Frage wie `Spiel: X` ("Ok, ab jetzt X."), auch im laufenden Chat.
+      "Bras" allein ist keine Namensnachricht, sondern eine Frage ohne Nennung. Direkt nach
+      einer Rueckfrage gelten (a)/(b) unveraendert ("Brass natuerlich" -> Vorschlag).
+      Gehoert der Name auch einem nicht markierten Spiel (E6), wirkt die Nachricht wie
+      `Spiel: Brass` in diesem Index: Rueckfrage mit beiden, danach "Brass: Lancashire" ->
+      "Ok, ab jetzt Brass: Lancashire.".
     - Nicht im Freitext: mit `regelfrage.spiel` (das Feld gilt) und im Sprachmodus
       (`regelfrage.sprache` ohne `spiel`: ohne Fusszeile waere die Wahl unsichtbar).
-    - Gemessen mit dem Katalog aus `test_chat.py` (52 Titel, zehn markiert): Tippfehler und
-      Beugungen (Liste B der Spec) Treffer 11/11; von den 100 Fragen ohne Spielangabe waehlen
-      nur die zwei, die ein markiertes Spiel nennen, ein Spiel. Das gilt fuer diesen Katalog
-      und diese Fragen, nicht fuer jede Live-Markierung (siehe die Grenze oben).
+    - Gemessen mit dem Katalog aus `test_chat.py` (52 Titel, zehn markiert): die exakten
+      Nennungen der Spec (Liste A) treffen 18/18, Tippfehler und Beugungen (Liste B) nennen
+      0/9 ein Spiel; von den 100 Fragen ohne Spielangabe waehlen nur die zwei, die ein
+      markiertes Spiel exakt nennen ("Wie in Carcassonne, oder?", "Hat das was mit Codenames
+      zu tun?"), ein Spiel. Das gilt fuer diesen Katalog und diese Fragen, nicht fuer jede
+      Live-Markierung (siehe die Warnung oben).
     - Mit gesetztem `STANDARD_SPIEL` und ohne Wahl im Chat wechselt eine Nennung ohne
       Ansage; das neue Spiel steht nur in der Fusszeile (Spec G9).
   - Ohne Wahl: eine eindeutige Nennung eines markierten Spiels (siehe oben), sonst Valve
@@ -859,16 +881,16 @@ noch die Frage ein. Dann gilt:
     (max 0,1), wenn jede Nachricht eine Wahl mit Frage ist typisch 3,5 ms (max 3,6),
     wenn jede Nachricht eine Antwort auf eine Rueckfrage ist (Vorschlagssuche) typisch
     133 ms (max 137). Mit markierten Spielen (Erkennung im Freitext je Nachricht, 25-Wort-
-    Saetze, gleich lange synthetische Titel): 250 Spiele, 10 markiert, 50 Nutzer-Nachrichten
-    typisch 17 ms (max 17 ms); 250 Spiele, 20 markiert, 251 Nutzer-Nachrichten typisch
-    151 ms (max 156 ms) -- Budget der Spec 100 bzw. 1000 ms. Auf demselben Rechner misst
-    `.specify/specs/spiel-freitext/vorabmessung.py` den Prototyp der Spec mit 78/755 ms (max),
-    die naive Umsetzung mit 289/2820 ms; die Umsetzung haelt je Schreibweise einen
-    `SequenceMatcher` und zaehlt die Zeichen der Wortfolge fortlaufend mit. Gemessen ist nur
-    `spiel_im_chat`: Bei einem Wechsel mit Ansage wertet die Pipe den Verlauf ein zweites Mal
-    aus (`chat_wechsel`), das verdoppelt dann die Zeit (Spec G10; vom Kritiker im Fall mit
-    251 Nutzer-Nachrichten max ~324 ms gemessen, konstruiert mit sehr langen Nachrichten und
-    vielen Aliasen bis 12 s).
+    Saetze, gleich lange synthetische Titel, `TestLaufzeitMitMarkierung`): 250 Spiele,
+    10 markiert, 50 Nutzer-Nachrichten typisch 1,9 ms (max 2,0 ms); 250 Spiele,
+    20 markiert, 251 Nutzer-Nachrichten typisch 9,9 ms (max 10,3 ms) -- Budget der Spec
+    50 bzw. 100 ms. Auf demselben Rechner misst `.specify/specs/spiel-freitext/vorabmessung.py`
+    den exakten Prototyp der Spec (nur die Erkennung, ohne den Rest von `spiel_im_chat`)
+    mit 4,2 bzw. 20,8 ms (max; er probiert jede Wortfolge, die Umsetzung bricht nach der
+    Laenge der laengsten Schreibweise ab). Gemessen ist nur `spiel_im_chat`: Bei einem
+    Wechsel mit Ansage wertet die Pipe den Verlauf ein zweites Mal aus (`chat_wechsel`),
+    das verdoppelt dann die Zeit (Spec G10). Die Warnpruefung im Indexlauf laeuft einmal je
+    `rag.py index` (250 Spiele, 20 markiert: typisch 4,7 ms, max 5,1 ms).
 - Die Fusszeile nennt auf dem Index-Weg das Spiel:
   `Quelle: Food Chain Magnate, Seite 11 -- Abgerufen: S. 11 (0.912)`. Nicht im Sprachmodus;
   der alte Weg (ohne `INDEX_PATH`) behaelt seine Fusszeile und ist fuer `regelfrage.spiel`
