@@ -865,5 +865,111 @@ class TestDeploymentFreitext(PipeIndexBasis):
             self.assertNotIn("AttributeError", text)
 
 
+# ---------- Fassung 4a: laengster Titel gewinnt (E5, REQ-SPF-18), gemeinsame Schreibweise (E6) ----------
+L, LN = "brass-lancashire", "Brass: Lancashire"
+MEINTEST_BRASS = "Meintest du Brass: Birmingham oder Brass: Lancashire?"
+
+
+class TestFassung4aPipe(FreitextBasis):
+    """Index wie test_mehrdeutig_fragt_nach (Brass: Lancashire mit Alias "Brass", nicht markiert), nur Brass:
+    Birmingham (Alias "Brass") markiert."""
+    MARKIERT = (B,)
+    START = ("Spiel: Food Chain Magnate", "Ok, ab jetzt Food Chain Magnate.")
+
+    def setUp(self):
+        PipeIndexBasis.setUp(self)
+        self.lege_an(LN, [c(L, LN, 1, 7, "Geld.")], ["Brass"])
+        self.markiere(*self.MARKIERT)
+
+    def lancashire(self, aliase):
+        """Aliase von Brass: Lancashire in spiel.json setzen (danach baue())."""
+        with open(self.spiel_json(L), encoding="utf-8") as f:
+            meta = json.load(f)
+        meta["aliase"] = aliase
+        with open(self.spiel_json(L), "w", encoding="utf-8") as f:
+            json.dump(meta, f, ensure_ascii=False, indent=2)
+
+    @unittest.skip("devloop: REQ-SPF-18 (1) Brass: Lancashire verdraengt den markierten Alias Brass (Pipe)")
+    def test_req_spf_18_laengster_titel_pipe(self):
+        """[REQ-SPF-18] (1) "Brass: Lancashire" nennt Birmingham nicht: neuer Chat -> Rueckfrage, im Lancashire-Chat
+        Antwort aus Lancashire ohne Ansage, "Brass: Lancashire" allein ist dort eine gewoehnliche Frage; "Brass"
+        allein -> Rueckfrage mit beiden (E6), ohne gemeinsamen Alias -> Birmingham. Gegenprobe: ohne Lancashire
+        im Index antwortet Birmingham."""
+        self.assertEqual(self.markierung_im_index(), {A: False, B: True, L: False})
+        q = "Wie viel Geld gibt es bei Brass: Lancashire?"
+        text = self.chat(q)
+        self.assertTrue(text.startswith(RUECKFRAGE_TEXT), text)
+        self.assertEqual(self.llm_bekam, [])
+        self.assertEqual(self.frage_embeds(), [])
+        start = ("Spiel: Brass: Lancashire", "Ok, ab jetzt Brass: Lancashire.")
+        self.assertEqual(self.chat(start[0]), start[1])
+        text = self.chat(*start, q)
+        self.assertIn("S. 7 ", text)
+        self.assertIn("*Quelle: Brass: Lancashire,", text)
+        self.assertNotIn("Gewechselt zu", text)
+        text = self.chat(*start, "Brass: Lancashire")
+        self.assertIn("*Quelle: Brass: Lancashire,", text)
+        self.assertNotIn("Gewechselt zu", text)
+        self.assertFalse(text.startswith("Ok, ab jetzt"), text)
+        text = self.chat("Wie viel Geld gibt es bei Brass?")
+        self.assertTrue(text.startswith(RUECKFRAGE_TEXT), text)
+        self.assertIn(MEINTEST_BRASS, text)
+        self.lancashire([])                                   # ohne gemeinsamen Alias
+        self.baue()
+        self.post_mock.reset_mock()
+        text = self.chat("Wie viel Geld gibt es bei Brass?")
+        self.assertIn("S. 41 ", text)
+        self.assertIn("*Quelle: Brass: Birmingham,", text)
+        self.assertTrue(self.chat(q).startswith(RUECKFRAGE_TEXT))
+        shutil.rmtree(os.path.join(self.data, L))             # Gegenprobe: Lancashire nicht im Index
+        self.baue()
+        self.assertEqual(self.markierung_im_index(), {A: False, B: True})
+        text = self.chat(q)
+        self.assertIn("*Quelle: Brass: Birmingham,", text)
+
+    @unittest.skip("devloop: REQ-SPF-7 E6 gemeinsamer Alias markiert/unmarkiert -> Rueckfrage (Pipe)")
+    def test_req_spf_7_e6_pipe(self):
+        """[REQ-SPF-7] E6: "Brass" -> Rueckfrage mit beiden, keine Suche, kein LLM; "Brass: Lancashire" darauf
+        beantwortet die Frage aus Lancashire; im FCM-Chat dieselbe Rueckfrage ohne Ansage, danach "Und die
+        Kette?" in FCM; "Bras" ebenso (A27); "Brass Birmingham" eindeutig (A28)."""
+        q = "Wie viel Geld gibt es bei Brass?"
+        r = self.chat(q)
+        self.assertTrue(r.startswith(RUECKFRAGE_TEXT), r)
+        self.assertIn(MEINTEST_BRASS, r)
+        self.assertEqual(self.llm_bekam, [])
+        self.assertEqual(self.frage_embeds(), [])
+        text = self.chat(q, r, LN)
+        self.assertIn("S. 7 ", text)
+        self.assertIn("*Quelle: Brass: Lancashire,", text)
+        self.assertEqual(self.frage_embeds(), [[q]])
+        n = len(self.llm_bekam)
+        r2 = self.chat(*self.START, q)
+        self.assertTrue(r2.startswith(RUECKFRAGE_TEXT), r2)
+        self.assertIn(MEINTEST_BRASS, r2)
+        self.assertNotIn("Gewechselt zu", r2)
+        self.assertEqual(self.neue_llm_aufrufe(n), 0)
+        self.assertIn("*Quelle: Food Chain Magnate,", self.chat(*self.START, q, r2, "Und die Kette?"))
+        r3 = self.chat("Wie viel Geld gibt es bei Bras?")
+        self.assertTrue(r3.startswith(RUECKFRAGE_TEXT), r3)
+        self.assertIn(MEINTEST_BRASS, r3)
+        text = self.chat("Wie viel Geld gibt es bei Brass Birmingham?")
+        self.assertIn("S. 41 ", text)
+        self.assertIn("*Quelle: Brass: Birmingham,", text)
+        text = self.chat(*self.START, "Wie viel Geld gibt es bei Brass Birmingham?")
+        self.assertTrue(text.startswith(ansage(BN, AN) + "\n\n"), text)
+
+    @unittest.skip("devloop: REQ-SPF-10 E6 Namensnachricht mit gemeinsamem Namen wie Spiel: <Name> (Pipe)")
+    def test_req_spf_10_e6_pipe(self):
+        """[REQ-SPF-10] E6: "Brass" ergibt dieselbe Antwort wie "Spiel: Brass" in diesem Index (Rueckfrage mit
+        beiden, 0 LLM-Aufrufe); darauf "Brass: Lancashire" -> "Ok, ab jetzt Brass: Lancashire." (D')."""
+        r = self.chat("Brass")
+        self.assertEqual(r, self.chat("Spiel: Brass"))
+        self.assertIn(MEINTEST_BRASS, r)
+        self.assertEqual(self.llm_bekam, [])
+        self.assertEqual(self.frage_embeds(), [])
+        self.assertEqual(self.chat("Brass", r, LN), "Ok, ab jetzt Brass: Lancashire.")
+        self.assertEqual(self.llm_bekam, [])
+
+
 if __name__ == "__main__":
     unittest.main()
