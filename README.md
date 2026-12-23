@@ -843,13 +843,20 @@ noch die Frage ein. Dann gilt:
     - **Grenze: nicht markierte Erweiterung als eigenes Spiel** (Spec G13): Ist das
       Grundspiel markiert und die Erweiterung ein eigenes, nicht markiertes Spiel im Index,
       zaehlt deren Nennung nicht. Eine Frage, die beide exakt nennt, waehlt das Grundspiel
-      ohne Rueckfrage. Beispiel: "Aeon's End" markiert, "Aeon's End: Legacy" (Alias "Legacy")
-      nicht: "Wie funktioniert Legacy in Aeon's End?" antwortet aus Aeon's End -- ohne
-      Markierung kaeme im neuen Chat die Rueckfrage. Im Chat der Erweiterung ("Spiel: Aeon's
-      End: Legacy") wechselt dieselbe Frage mit Ansage zum Grundspiel. Die Warnung oben
-      erfasst das nicht, weil keine Schreibweise in der anderen steckt. **Abhilfe:**
-      Erweiterungen, die als eigenes Spiel im Index stehen, mitmarkieren -- dann ergibt die
-      Nennung beider eine Rueckfrage, auch im Chat der Erweiterung.
+      ohne Rueckfrage -- ohne Markierung kaeme im neuen Chat die Rueckfrage. Im Chat der
+      Erweiterung wechselt dieselbe Frage mit Ansage zum Grundspiel.
+      - Enthaelt keine Schreibweise der Erweiterung den Grundnamen, warnt der Indexlauf
+        **nicht**. Beispiel (erfunden): "Felsensaga" markiert, "Tiefe Hoehlen" (Alias
+        "Hoehlen") nicht: "Wie funktionieren Hoehlen in Felsensaga?" antwortet aus
+        Felsensaga, im Chat nach "Spiel: Tiefe Hoehlen" mit Ansage ebenso.
+      - Enthaelt eine Schreibweise der Erweiterung den Grundnamen ("Aeon's End: Legacy",
+        Alias "Legacy"), waehlt "Wie funktioniert Legacy in Aeon's End?" ebenso das
+        Grundspiel, aber der Indexlauf meldet das Paar (`aeonsend`, Warnung oben). Folgt man
+        ihrer Abhilfe (Alias "Aeon's End" bei der Erweiterung), ergibt die Frage die
+        Rueckfrage -- dann allerdings auch "Wie geht Aeon's End?".
+      **Abhilfe in beiden Faellen:** Erweiterungen, die als eigenes Spiel im Index stehen,
+      mitmarkieren -- dann ergibt die Nennung beider eine Rueckfrage, auch im Chat der
+      Erweiterung, und "Wie geht Felsensaga?" waehlt weiter das Grundspiel.
     - **Gemeinsame Schreibweise** (Spec E6): Teilt ein nicht markiertes Spiel die getroffene
       Schreibweise (beide haben den Alias "Brass"), zaehlt es mit: "Wie viel Geld gibt es bei
       Brass?" ergibt die Rueckfrage "Meintest du Brass: Birmingham oder Brass:
