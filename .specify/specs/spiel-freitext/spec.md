@@ -964,17 +964,23 @@ entschieden.
   („Brass: Birmingham“) wird nach D' (d) mit dem ganzen Namenstext gesucht. Eine Namensnachricht
   mit gemeinsamem Alias („Brass“, zwei markierte Spiele) bestätigt dagegen nach der Rückfrage
   nur („Ok, ab jetzt …“), wie `Spiel: Brass`.
-- **G13** Grundspiel markiert, Erweiterung als eigenes, **nicht** markiertes Spiel im Index mit
-  einer Schreibweise, die nicht im Titel des Grundspiels steckt: Eine Nachricht, die beide
-  exakt nennt, wählt das Grundspiel ohne Rückfrage (A6: die nicht markierte Nennung zählt
-  nicht). Beispiel: „Aeon's End“ markiert, „Aeon's End: Legacy“ (Alias „Legacy“) nicht: „Wie
-  funktioniert Legacy in Aeon's End?“ → Antwort aus Aeon's End; D' hätte im neuen Chat
-  zurückgefragt. Im Chat der Erweiterung („Spiel: Aeon's End: Legacy“) wechselt dieselbe Frage
-  mit Ansage zum Grundspiel (REQ-SPF-9). Sichtbar an Fußzeile bzw. Ansage. Vom Kritiker an
-  `1ce99b7` gemessen: 54 von 63 Fällen dieser Art. Die Warnung REQ-SPF-19 erfasst das nicht,
-  weil keine Schreibweise in der anderen steckt („Aeon's End“ liegt nicht in „Legacy“).
+- **G13** Grundspiel markiert, Erweiterung als eigenes, **nicht** markiertes Spiel im Index:
+  Eine Nachricht, die beide exakt nennt, wählt das Grundspiel ohne Rückfrage (A6: die nicht
+  markierte Nennung zählt nicht); D' hätte im neuen Chat zurückgefragt. Im Chat der
+  Erweiterung wechselt dieselbe Frage mit Ansage zum Grundspiel (REQ-SPF-9). Sichtbar an
+  Fußzeile bzw. Ansage. Vom Kritiker an `1ce99b7` gemessen: 54 von 63 Fällen dieser Art.
+  (a) Enthält keine Schreibweise der Erweiterung den Grundnamen, warnt `rag.py index` nicht
+  (REQ-SPF-19 sucht Schreibweisen von M in denen von B). Beispiel (erfunden): „Felsensaga“
+  markiert, „Tiefe Höhlen“ (Alias „Höhlen“) nicht: „Wie funktionieren Höhlen in Felsensaga?“
+  → Felsensaga, im Chat nach „Spiel: Tiefe Höhlen“ Wechsel zu Felsensaga; keine Warnung.
+  (b) Enthält eine Schreibweise der Erweiterung den Grundnamen („Aeon's End: Legacy“, Alias
+  „Legacy“), wählt dieselbe Art Frage („Wie funktioniert Legacy in Aeon's End?“) ebenso das
+  Grundspiel, aber der Indexlauf meldet das Paar (`aeonsend`); folgt man seiner Abhilfe (Alias
+  „Aeon's End“ bei der Erweiterung), ergibt die Frage die Rückfrage (E6), dann allerdings auch
+  jede andere Nennung von „Aeon's End“.
   Betreiberhinweis: Erweiterungen, die als eigenes Spiel im Index stehen, mitmarkieren -- dann
-  ergibt die Nennung beider eine Rückfrage (REQ-SPF-7); im Chat der Erweiterung ebenso.
+  ergibt die Nennung beider eine Rückfrage (REQ-SPF-7), im Chat der Erweiterung ebenso; die
+  alleinige Nennung des Grundspiels wählt weiter das Grundspiel.
 - **G14** Der Warntext von REQ-SPF-19 sagt, ein Tippfehler im längeren Titel wähle M „still“.
   Das stimmt nur ohne gewähltes Spiel (die Fußzeile zeigt M); im laufenden Chat kommt eine
   Ansage (REQ-SPF-9). Ist die betroffene Schreibweise der Name von M (etwa `everdell` in
