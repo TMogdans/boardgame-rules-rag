@@ -3,9 +3,16 @@
 - **Spec-ID:** spiel-freitext
 - **Kontext-Kürzel:** SPF
 - **Tier:** T3 (vorläufig, siehe Abschnitt „Tier“)
-- **Status:** Fassung 5 (2026-12-23), nicht abgenommen. Alle Produktentscheidungen getroffen
-  (Abschnitt „Entscheidungen des Menschen“, E1 bis E7); keine offene Entscheidung des Menschen,
-  A29 ist als mögliche offene Entscheidung für den Spec-Kritiker vermerkt.
+- **Status:** Fassung 5a (2026-12-23), nicht abgenommen. Alle Produktentscheidungen getroffen
+  (Abschnitt „Entscheidungen des Menschen“, E1 bis E8); keine offene Entscheidung.
+  - Fassung 5a arbeitet Runde 4 des Spec-Kritikers ein (zu Fassung 5: 0 Blocker, eine offene
+    Entscheidung, drei Befunde; keine weitere Kritikrunde) und trägt E8 ein (Tobias: „ok, b“):
+    Das Chat-Verhalten bleibt wie in Fassung 5 (A29), dazu warnt `rag.py index`, wenn eine
+    Schreibweise eines markierten Spiels in einer längeren Schreibweise eines anderen Spiels
+    steckt (**REQ-SPF-19**, neu; A31 neu). Klargestellt: REQ-SPF-6-Detektor (der
+    Gegenfall nutzt den exakten Text), verwaiste Verweise (REQ-SPF-18-Kopf, Tabelle D,
+    Docstring `vorabmessung.py`), REQ-SPF-4-Mutationsprobe (der Domiinon-Fall trägt sie nur
+    knapp). A29, G12, Smoke und Berührte Pfade verweisen auf REQ-SPF-19.
   - Fassung 5 ist eine Rückkante aus der Code-Kritik (Runde 3) und trägt E7 ein (Tobias: „A“):
     **Im Freitext zählt ein Spiel nur exakt** (Wortfolge gleich einer Schreibweise nach
     `chat_norm`), ohne Tippfehler-Toleranz; ein falsch geschriebener Name ist keine Nennung und
@@ -220,7 +227,10 @@ liest Quelltext.
   Längenverhältnis ≥ 0,8 gegen die Schreibweisen markierter Spiele) → in (1) „Felsensage“, in
   (2) „Domiinon“, „Stone Age“, „Stonesage“ und in (3) beide „Bras Birmingam“-Fälle rot (Antwort
   aus Birmingham, im FCM-Chat mit Ansage); nur Einzelwörter statt Wortfolgen → „felsen saga“
-  rot; nicht markierte Spiele mit erkannt → DW1m (REQ-SPF-14) rot.
+  rot; nicht markierte Spiele mit erkannt → DW1m (REQ-SPF-14) rot. Hinweis aus Runde 4: Der
+  Domiinon-Fall tötet diese Mutation nur über die Wortfolge „in Domiinon“ und genau an der
+  Schwelle 0,80; getragen wird die Probe von den übrigen Fällen („Felsensage“, „Stone Age“,
+  „Stonesage“, „Bras Birmingam“), nicht von Domiinon allein.
 
 - **REQ-SPF-5** — *gestrichen in Fassung 5 (E7)*
   Die Sperre „exakte Schreibweise eines anderen Spiels geht vor unscharfen Nennungen“ hat ohne
@@ -239,8 +249,9 @@ liest Quelltext.
   Geld in Food Chain Magnate?“ → Antwort mit „S. 11 “ und „*Quelle: Food Chain Magnate, Seite“,
   Embedding-Eingabe genau `[["Wie verdiene ich Geld in Food Chain Magnate?"]]`; „… in Food
   Chain Magnet?“ ebenso (exakte Nennung über den Alias „Food Chain“, nicht unscharf); „Wie
-  verdiene ich Geld in Fod Chian Magnet?“ → Rückfrage, 0 LLM-Aufrufe (E7); derselbe Text mit Brass markiert, FCM nicht markiert →
-  Rückfrage, 0 LLM-Aufrufe.
+  verdiene ich Geld in Fod Chian Magnet?“ → Rückfrage, 0 LLM-Aufrufe (E7). Gegenfall Opt-in:
+  der exakte Text „Wie verdiene ich Geld in Food Chain Magnate?“ mit Brass markiert und FCM
+  **nicht** markiert → Rückfrage, 0 LLM-Aufrufe.
   *Mutationsprobe:* Nennung erkannt, aber Spiel nicht gesetzt → Fußzeilen-Assertion rot.
 
 - **REQ-SPF-7** — *If/Then, mehrere Spiele genannt* (gemeinsame Schreibweise mit nicht
@@ -536,7 +547,7 @@ und Mutationen festhalten:
 
 | D'-Regel (Ort) | Künftig | Für |
 |---|---|---|
-| „keine Erkennung von Spielnamen im Freitext, auch nicht in der ersten Nachricht“ (`rag.py:859–861`, `test_chat.py` Docstring, README :750) | gilt weiter für nicht markierte Spiele; markierte nach REQ-SPF-4 bis -11 | nur markierte |
+| „keine Erkennung von Spielnamen im Freitext, auch nicht in der ersten Nachricht“ (`rag.py:859–861`, `test_chat.py` Docstring, README :750) | gilt weiter für nicht markierte Spiele; markierte nach REQ-SPF-4 und -6 bis -11 (REQ-SPF-5 gestrichen) | nur markierte |
 | „Eine reine Namensnachricht ohne Rückfrage ist eine gewöhnliche Frage im aktuellen Spiel“ (`rag.py:880`) | Namensnachricht eines markierten Spiels ist eine Wahl ohne Frage (REQ-SPF-10) | nur markierte |
 | „Ein Name in einer Frage (‚Und bei Azul?‘) … wechselt nicht“ (README :777) | Nennung eines anderen markierten Spiels → Wechsel mit Ansage (REQ-SPF-9, E2) | nur markierte |
 | Rückfragen-Kette (a)–(d) (`rag.py:867–877`) | unverändert; Freitext wirkt nur auf (c) (REQ-SPF-11) | alle |
@@ -565,6 +576,8 @@ Freitext“ und müssen die Markierung nennen.
 | REQ-SPF-18 | Verweis auf REQ-SPF-5 entfernt, Mutation zu A26 entfällt, Detektor (7) Tippfehler im längeren Titel |
 | Annahmen | A4, A5, A26, A27 gestrichen; A12, A14, A18, A23, A24 angepasst; A29, A30 neu |
 | Grenzen, Folge-Issues | G4 aufgelöst, G3 und G12 neu gefasst; F3 entfällt, F4 neu |
+| REQ-SPF-19 (Fassung 5a, E8) | **neu:** Warnung in `rag.py index`, wenn eine Schreibweise eines markierten Spiels als kürzere Wortfolge in einer Schreibweise eines anderen Spiels steckt; Ausgabezeile, kein Fehler, kein Neu-Einbetten |
+| Fassung 5a, sonst | REQ-SPF-4 Mutationsprobe (Hinweis Domiinon), REQ-SPF-6 Detektor klargestellt, REQ-SPF-18 Kopf; A29 entschieden (E8), A31 neu |
 
 Unverändert: REQ-SPF-1 bis -3, -8, -11 bis -14, -17, die D'-Referenz ohne Markierung, die
 Ansage (E2) und die ausdrückliche Wahl samt Vorschlägen.
@@ -572,7 +585,7 @@ Ansage (E2) und die ausdrückliche Wahl samt Vorschlägen.
 ### E. Längster Titel gewinnt (E5)
 
 - **REQ-SPF-18** — *If/Then, längerer Titel im Index verdrängt enthaltene kürzere Nennungen* (E5;
-  Abgrenzung: Annahmen A23 bis A26)
+  Abgrenzung: Annahmen A23 bis A25, A28, A29; Warnung im Indexlauf: REQ-SPF-19)
   Wenn Wörter einer Nachricht exakt eine Schreibweise (Name, Alias oder `spiel_id`) eines Spiels
   B im Index bilden, markiert oder nicht, dann zählt keine Nennung eines anderen Spiels A, deren
   Wortfolge **ganz** in dieser Wortfolge liegt und kürzer ist. Das gilt für exakte Nennungen
@@ -610,11 +623,52 @@ Ansage (E2) und die ausdrückliche Wahl samt Vorschlägen.
   Verdrängung ganz weg → (1) bis (4) rot; Verdrängung auch bei teilweiser Überlappung → (5)
   rot.
 
+### F. Warnung im Indexlauf (E8)
+
+- **REQ-SPF-19** — *When, Warnung bei enthaltener Schreibweise eines markierten Spiels* (E8;
+  Abgrenzung und Festlegungen: Annahme A31)
+  Wenn `rag.py index` läuft, dann prüft es nach der Übernahme der Markierungen **alle** Spiele
+  im Index (nicht nur die im Lauf bearbeiteten): Liegt eine Schreibweise (Name, Alias,
+  `spiel_id`) eines markierten Spiels M als echte, kürzere Wortfolge in einer Schreibweise eines
+  anderen Spiels B im Index (B markiert oder nicht), und trägt B diese Schreibweise nicht selbst,
+  dann gibt der Lauf je Paar (M, B) genau eine Zeile aus. Wortfolge heißt wie im Chat (Begriffe
+  „Wort“ und „Wortfolge“, verglichen nach `chat_norm`): „Brass“ liegt in „Brass: Lancashire“,
+  „Go“ nicht in „Gorilla Kings“. Die Zeile beginnt mit `Warnung:`, nennt M und B mit Namen,
+  jede betroffene Schreibweise in `chat_norm`-Form (etwa `brass`), dass ein Tippfehler im
+  längeren Titel M wählt, und die Abhilfe: die Schreibweise bei M entfernen (oder M nicht
+  markieren) oder sie bei B ebenfalls eintragen, dann ergibt die Nennung die Rückfrage (E6).
+  Die Warnung ist nur eine Ausgabezeile: Exit-Code, Status der Spiele, Embeddings,
+  Fingerprints und das Verhalten der Pipe sind dieselben wie ohne sie; sie ist kein
+  `KonfigFehler`. Ohne markiertes Spiel gibt es keine Warnung. Ein Spiel, dessen Lauf mit
+  `KonfigFehler` endet, zählt mit seinem bisherigen Indexeintrag.
+  *Detektor:* Index in einem Temp-Verzeichnis bauen (Embedding-Attrappe), dann
+  `im_freitext` setzen und `aktualisiere_index` bzw. `cmd_index` erneut laufen lassen; geprüft
+  werden die Ausgabe (Zeilen mit `Warnung:`), der Rückgabewert und die Embedding-Aufrufe des
+  zweiten Laufs.
+  (1) Brass: Birmingham (Alias „Brass“, markiert) und Brass: Lancashire (ohne Alias, nicht
+  markiert) → genau eine Warnzeile, sie enthält „Brass: Birmingham“, „Brass: Lancashire“ und
+  `brass`; Rückgabe/Exit-Code 0, 0 Embedding-Aufrufe, beide Spiele „aktuell“.
+  (2) Gegenprobe Lancashire nicht im Index → keine Zeile mit `Warnung:`.
+  (3) Gegenprobe Birmingham nicht markiert → keine Warnung.
+  (4) Gemeinsamer Alias „Brass“ bei beiden, nur Birmingham markiert → **keine** Warnung
+  (festgelegt, A31: dort fragt der Chat schon nach, E6).
+  (5) Beide markiert, Lancashire ohne Alias → eine Warnung für das Paar (Birmingham,
+  Lancashire); keine für (Lancashire, Birmingham).
+  (6) „Go“ markiert, „Gorilla Kings“ im Index → keine Warnung (kein ganzes Wort).
+  (7) „Everdell“ markiert, „Everdell: Pearlbrook“ im Index → Warnung mit `everdell`.
+  Sollwerte (1) bis (7) als Prototyp in `vorabmessung.warnfaelle()` (7/7).
+  *Mutationsprobe:* Warnung entfernt → (1), (5), (7) rot; Warnung nur bei nicht markiertem B →
+  (5) rot; Ausnahme für die gemeinsame Schreibweise entfernt → (4) rot; Teilzeichenkette statt
+  Wortfolge → (6) rot; Warnung als `KonfigFehler` oder Exit-Code ≠ 0 → Rückgabe-Assertion in
+  (1) rot.
+  *Laufzeit:* nur im Indexlauf, nicht in der Pipe; kein Budget (A31). Prototyp: 250 Spiele,
+  20 markiert, typisch 34 ms, max 34 ms (Mac des Betreibers).
+
 ## Offene Entscheidungen
 
-Keine des Menschen. O1 bis O3 aus Fassung 1 und 2 sind entschieden (E2 bis E4), die übrigen
-Vorlagen durch E5 bis E7. Für den Spec-Kritiker vermerkt: A29 (Tippfehler im längeren Titel
-verdrängt nicht; engste Lesart von E7 gewählt).
+Keine. O1 bis O3 aus Fassung 1 und 2 sind entschieden (E2 bis E4), die übrigen Vorlagen durch
+E5 bis E8; die in Fassung 5 für den Spec-Kritiker vermerkte Stelle A29 hat Tobias mit E8
+entschieden.
 
 ## Entscheidungen des Menschen
 
@@ -663,8 +717,17 @@ verdrängt nicht; engste Lesart von E7 gewählt).
   Fällen, weil unscharfe Kandidaten nur aus markierten Spielen kamen). Exakte Nennungen, die
   D'-Identität ohne Markierung und die Ansage bestätigten alle Kritiker. Tippfehler-Toleranz im
   Freitext wird eine eigene Spec (F4). Den Fall „Brass Lancashir“ löst E7 nicht: dort ist
-  „Brass“ eine exakte Nennung von Birmingham (A29, G12). (REQ-SPF-4, -5 gestrichen, -6, -7, -9, -10, -15, -16,
-  -18; Abschnitt D2.)
+  „Brass“ eine exakte Nennung von Birmingham (A29, G12). (REQ-SPF-4, -5 gestrichen, -6, -7, -9,
+  -10, -15, -16, -18; Abschnitt D2.)
+- **E8 Tippfehler im längeren Titel: Chat bleibt, Indexlauf warnt** (Tobias, 2026-12-23, im
+  Chat, „ok, b“, auf die offene Entscheidung zu A29 aus Runde 4 des Spec-Kritikers: „Brass
+  Lancashir“ → Birmingham widerspricht E6 „Markieren darf nie schlechter sein als D'“): Das
+  Chat-Verhalten bleibt wie in Fassung 5 (A29). Dazu meldet `rag.py index` jede Schreibweise
+  eines markierten Spiels, die exakt als Wortfolge in einer längeren Schreibweise eines
+  anderen Spiels im Index liegt, je Paar mit beiden Spielen, der Schreibweise und der Abhilfe
+  (Alias entfernen oder beim anderen Spiel ebenfalls eintragen → Rückfrage nach E6). Die
+  Warnung ist eine Ausgabezeile, kein Fehler, Exit-Code unverändert, kein Neu-Einbetten
+  (REQ-SPF-19, A31).
 
 ## Annahmen
 
@@ -787,8 +850,9 @@ verdrängt nicht; engste Lesart von E7 gewählt).
   „Brass“ fällt weg, Birmingham bleibt eindeutig. Ohne diese Lesart ergäbe der volle Titel des
   markierten Spiels eine Rückfrage, schlechter als `Spiel: Brass Birmingham` nach D'. Gefunden
   beim Nachziehen des Prototyps (`vorabmessung.e5()`, Fall „Brass Birmingham“).
-- **A29 Tippfehler im längeren Titel verdrängt nicht (engste Lesart von E7; für den
-  Spec-Kritiker als mögliche offene Entscheidung vermerkt):** E7 sagt „nur exakt“. Die
+- **A29 Tippfehler im längeren Titel verdrängt nicht (engste Lesart von E7; in Fassung 5 als
+  mögliche offene Entscheidung vermerkt, von Tobias mit E8 bestätigt, dazu die Warnung
+  REQ-SPF-19):** E7 sagt „nur exakt“. Die
   Verdrängung (E5, REQ-SPF-18) braucht deshalb die exakte längere Schreibweise. Eine Nachricht
   „Wie viel Geld gibt es bei Brass Lancashir?“ enthält „Brass“ exakt, Birmingham ist markiert
   und trägt den Alias: das ist eine exakte Nennung, und sie wählt Birmingham (im laufenden Chat
@@ -801,7 +865,26 @@ verdrängt nicht; engste Lesart von E7 gewählt).
   zu raten ist. Live betrifft die Klasse nach den Namen kein Paar: Keiner der sechs Live-Titel
   (Grundlage) enthält einen anderen (die Aliase sind privat und hier nicht geprüft). Betreiberhinweis: einen kurzen Alias, der im Titel
   eines anderen Spiels steckt, nicht vergeben, oder ihn beim anderen Spiel ebenfalls vergeben
-  (dann Rückfrage, E6).
+  (dann Rückfrage, E6). Seit E8 sagt ihm das `rag.py index` (REQ-SPF-19).
+- **A31 Festlegungen zur Warnung (REQ-SPF-19):** (a) Eigenes REQ statt Teil von REQ-SPF-2:
+  REQ-SPF-2 regelt die Übernahme der Markierung ohne Neu-Einbetten und hat eigene Detektoren
+  und Mutationen; die Warnung ist eine andere Wirkung (Prüfung über Paare von Spielen) mit
+  eigenen Gegenproben. Eine neue ID hält die Zuordnung von REQ-SPF-2 zu Tests und Trace stabil
+  und hebt die Neuerung im PR-Body hervor. (b) Keine Warnung bei gemeinsamer Schreibweise
+  (B trägt die Schreibweise von M selbst): Dann wählt der Chat nicht still M, sondern fragt
+  nach (E6); genau das ist die empfohlene Abhilfe, eine Warnung dort hätte keinen Ausweg. (c)
+  B darf markiert sein: Auch dann nennt „Brass Lancashir“ nur M (G12). (d) Geprüft wird über
+  alle Spiele im Index, nicht nur die im Lauf bearbeiteten, weil das Paar auch entsteht, wenn
+  nur B neu hinzukommt. (e) Wortgrenzen wie im Chat: Die Prüfung braucht die Schreibweisen mit
+  ihren Wörtern; der Katalog aus `katalog_aus_index` hat die Wortgrenzen schon verloren
+  (`brasslancashire`), die Prüfung arbeitet deshalb auf Name, Aliasen und `spiel_id` aus der
+  Tabelle `spiele`. (f) Auch Name und `spiel_id` von M zählen („Everdell“ in „Everdell:
+  Pearlbrook“); die Abhilfe ist dann, M nicht zu markieren oder B den Namen von M als Alias zu
+  geben. (g) Kein Laufzeitbudget: Die Prüfung läuft einmal je Indexlauf, der ohnehin Dateien
+  liest und Sekunden dauert; gemessen am Prototyp 34 ms bei 250 Spielen und 20 markierten.
+  (h) Der Katalog aus `test_chat.py` mit Markierung M ergibt keine Warnung; mit allen 52 Spielen
+  markiert fünf (7 Wonders/7 Wonders: Duel, Brass, Burgund/Die Burgen von Burgund,
+  Everdell/Pearlbrook, Mars/Terraforming Mars), nachgerechnet mit `vorabmessung.warnungen`.
 - **A30 Abbruchbudget der Kette nach Fassung 5 (Vorgabe des Koordinators, vor dem Start
   festgelegt):** Nach Fassung 5 folgt höchstens **eine** Runde Code-Kritik. Blockieren darf
   dort nur ein Fehler bei **exakten** Nennungen auf einem realen Nutzungspfad (Open-WebUI-Chat
@@ -860,6 +943,7 @@ verdrängt nicht; engste Lesart von E7 gewählt).
   Tippfehler nennt Lancashire nicht). Teilt Lancashire den Alias „Brass“, ergibt dieselbe
   Nachricht die Rückfrage (E6). Die Fassung 4a beschrieb hier unscharfe Nennungen des längeren
   Titels; die gab es wegen REQ-SPF-5 nie (Code-Kritik Runde 3), seit E7 gibt es sie gar nicht.
+  Seit E8 meldet `rag.py index` jedes solche Paar mit Abhilfe (REQ-SPF-19).
 - **G7** Die Erkennung prüft Wörter aus Buchstaben und Ziffern; Titel aus Sonderzeichen allein
   oder in nicht-lateinischer Schrift sind nicht getestet.
 - **G9** Mit gesetztem `STANDARD_SPIEL` und ohne Wahl im Verlauf wechselt eine Freitext-Nennung
@@ -898,7 +982,7 @@ verdrängt nicht; engste Lesart von E7 gewählt).
   in den Katalog), `chat_nennungen` (Erkennung nur exakt, E7: der unscharfe Durchgang, die Sperre REQ-SPF-5 und
   `FREITEXT_SCHWELLE` entfallen; Verdrängung REQ-SPF-18),
   `spiel_im_chat` (Rückfragen nach REQ-SPF-7/-9, Namensnachricht),
-  Ausgabe von `aktualisiere_index`, Kommentarblock „Spiel im Chat“, `SCHNITTSTELLE`
+  Ausgabe von `aktualisiere_index` (Zeile „im Freitext“, Warnung REQ-SPF-19), Kommentarblock „Spiel im Chat“, `SCHNITTSTELLE`
 - `openwebui_pipe.py`: `MIN_SCHNITTSTELLE`, `_RAG_INDEX_WEG`, `_spiel_aus_verlauf` (Wechsel mit
   Ansage, Rückfrage bei mehreren Nennungen, Docstring), `_antworte_index` (Ansage-Zeile vor der
   Antwort), `ohne_fusszeile` (Ansage aus dem Verlauf entfernen, A20); `_waehle_spiel` nur falls
@@ -908,8 +992,8 @@ verdrängt nicht; engste Lesart von E7 gewählt).
 - `test_pipe_index.py`: neue Tests (Freitext-Wahl, Rückfragen, Vorrang, alter Index ohne
   Spalte, Schnittstelle 11); bestehende Tests unverändert außer dem Sollwert der Schnittstelle
 - `test_index.py` oder `test_mehrbuch.py`: Übernahme der Markierung ohne Neu-Einbetten,
-  Typprüfung (REQ-SPF-1, -2)
-- `test_mutationen.py`: neue Mutationen zu REQ-SPF-1 bis -15 und DW1m, eingereiht beim Block
+  Typprüfung, Warnung im Indexlauf (REQ-SPF-1, -2, -19)
+- `test_mutationen.py`: neue Mutationen zu REQ-SPF-1 bis -19 (ohne das gestrichene -5) und DW1m, eingereiht beim Block
   „Chat, Spec D'“ (`test_mutationen.py:434`), nachgezogene Suchmuster (DW1 u. a.);
   `chat_referenz.json` in `KOPIEREN` (`test_mutationen.py:30`)
 - `chat_referenz.json`, `chat_referenz.py` (neu): D'-Referenz und ihr Erzeuger (REQ-SPF-14, A17)
@@ -975,7 +1059,12 @@ Betreiber). Die Pipe wird in Python gegen die Kopie betrieben (`op.Pipe()` mit
    --alle` → alle sechs „aktuell“, keine Embedding-Anfrage im Ollama-Log, zwei Zeilen „im
    Freitext“ mit den Schreibweisen. **Prüfen:** Ist darunter ein Alias, der ein gewöhnliches
    Wort ist? → Befund fürs Review. `"im_freitext": "ja"` in einer dritten `spiel.json` →
-   `KonfigFehler` mit Pfad und Wert, die anderen Spiele laufen durch.
+   `KonfigFehler` mit Pfad und Wert, die anderen Spiele laufen durch. **Warnungen lesen**
+   (REQ-SPF-19, E8): Der Betreiber führt `index` nach jedem Markieren aus und liest die Zeilen
+   mit `Warnung:`. Erwartet bei Stonesaga und FCM markiert: keine (kein Live-Titel enthält einen
+   anderen; die privaten Aliase prüft genau diese Ausgabe). Jede Warnung ist ein Befund fürs
+   Review. Gegenprobe in der Kopie: ein Testspiel „Food Chain Magnate Ketchup“ (wie Schritt 8)
+   → eine Warnung für Food Chain Magnate mit `foodchainmagnate`, Exit-Code 0.
 2. **Freitext-Wahl:** neuer Chat „Wie funktioniert Angeln in Stonesaga?“ → Antwort, Fußzeile
    „Quelle: Stonesaga …“; darauf „Und wie endet das Spiel?“ → Fußzeile Stonesaga, keine
    Rückfrage. Neuer Chat „Wie funktioniert Angeln in stonesaga?“ (klein) → ebenso.

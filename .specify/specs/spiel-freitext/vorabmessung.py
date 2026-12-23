@@ -8,7 +8,8 @@ unscharfe Variante (unscharf=True, naiv/optimiert) bleibt nur als Vergleich fuer
     python .specify/specs/spiel-freitext/vorabmessung.py      (aus dem Repo-Wurzelverzeichnis)
 
 Ausgabe: Laufzeit Median/Maximum ueber 5 Laeufe fuer Fall 2 und 3 aus REQ-SPF-16; Treffer der
-Listen A, B und der Gegenfaelle aus REQ-SPF-15 Punkt 3 mit der Ueberlappungsregel aus REQ-SPF-5.
+Listen A, B und der Gegenfaelle aus REQ-SPF-15 Punkt 3 (nur exakt, E7); Faelle zu E5/E6
+(REQ-SPF-18, -7); Warnungen des Indexlaufs (REQ-SPF-19, E8) samt Laufzeit.
 """
 import os
 import re
@@ -201,7 +202,58 @@ def listen():
     print("100 Fragen mit Nennung:", [x for x in erste if x[1]])
 
 
+def warnungen(kat, markiert):
+    # kat: {Name: [Schreibweisen im Original: Name, Aliase, spiel_id]} -- NICHT katalog_aus_index (dort sind die
+    # Wortgrenzen schon weg); die Wortfolge wird wie im Chat aus den Woertern der Schreibweise gebildet.
+    """REQ-SPF-19 (E8): Paare (markiertes M, anderes B, Schreibweise von M), bei denen eine Schreibweise
+    von M als echte Wortfolge (kuerzer) in einer Schreibweise von B liegt und B diese Schreibweise nicht
+    selbst traegt (sonst E6: Rueckfrage, kein stilles Waehlen)."""
+    eigene = {n: {rag.chat_norm(f) for f in fs} for n, fs in kat.items()}
+    folgen = {n: [woerter(f) for f in fs] for n, fs in kat.items()}
+    out = set()
+    for m in markiert:
+        for f in eigene[m]:
+            for b, ws in folgen.items():
+                if b == m or f in eigene[b]:
+                    continue
+                for w in ws:
+                    if any("".join(w[i:j]) == f for i in range(len(w)) for j in range(i + 1, len(w) + 1)
+                           if j - i < len(w)):
+                        out.add((m, b, f))
+    return sorted(out)
+
+
+def warnfaelle():
+    def k(spiele):
+        return {n: [n, *a, rag.spiel_slug(n)] for n, a in spiele}
+    bb, bl, blg = ("Brass: Birmingham", ["Brass"]), ("Brass: Lancashire", []), ("Brass: Lancashire", ["Brass"])
+    faelle = [([bb, bl], ["Brass: Birmingham"], [("Brass: Birmingham", "Brass: Lancashire", "brass")]),
+              ([bb], ["Brass: Birmingham"], []),
+              ([bb, bl], [], []),
+              ([bb, blg], ["Brass: Birmingham"], []),
+              ([bb, bl], ["Brass: Birmingham", "Brass: Lancashire"], [("Brass: Birmingham", "Brass: Lancashire", "brass")]),
+              ([("Go", []), ("Gorilla Kings", [])], ["Go"], []),
+              ([("Everdell", []), ("Everdell: Pearlbrook", ["Pearlbrook"])], ["Everdell"],
+               [("Everdell", "Everdell: Pearlbrook", "everdell")])]
+    ok = 0
+    for spiele, markiert, soll in faelle:
+        ist = warnungen(k(spiele), markiert)
+        ok += ist == soll
+        print(("OK " if ist == soll else "XX ") + f"{[n for n, _ in spiele]} markiert {markiert}: {ist}")
+    print(f"Warnfaelle: {ok}/{len(faelle)}")
+    print("Warnungen Katalog test_chat.py (SPIELE, roh) mit Markierung M:", warnungen(k(T.SPIELE), M))
+    print("... mit allen 52 markiert:", warnungen(k(T.SPIELE), [n for n, _ in T.SPIELE]))
+    kat = {f"Spiel Nummer {i} Deluxe Edition": [f"Spiel Nummer {i} Deluxe Edition", f"SN{i}", f"s{i}"] for i in range(250)}
+    zeiten = []
+    for _ in range(5):
+        t = time.perf_counter()
+        warnungen(kat, list(kat)[:20])
+        zeiten.append((time.perf_counter() - t) * 1000)
+    print(f"Warnpruefung 250 Spiele, 20 markiert: typisch {statistics.median(zeiten):.0f} ms, max {max(zeiten):.0f} ms")
+
+
 if __name__ == "__main__":
     listen()
     e5()
+    warnfaelle()
     laufzeit()
