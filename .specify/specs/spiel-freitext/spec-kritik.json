@@ -1,0 +1,41 @@
+{
+  "slug": "spiel-freitext",
+  "stopp": "keiner",
+  "runden": [
+    {
+      "runde": 1,
+      "blocker": 1,
+      "offeneEntscheidungen": 3,
+      "befunde": [
+        {"nr": 1, "kategorie": "widerspruch", "schwere": "blocker", "req": "REQ-SPF-14",
+         "text": "Detektor verlangt per git diff, dass in test_chat.py/test_pipe_index.py nur die Suchmuster der Schnittstellentests geaendert sind; Abschnitt D verlangt, die Docstrings von test_chat.py und TestChatVerlauf zu aendern. Beides zugleich nicht erfuellbar."},
+        {"nr": 2, "kategorie": "luecke", "schwere": "hinweis", "req": "REQ-SPF-14",
+         "text": "git-diff-Detektor ist eine Formpruefung; DW1 haengt an der Zeile, an der die Umsetzung ansetzt. Neue DW1-Fassung 'jedes Spiel gilt als markiert' als Wirkungsmutation verlangen."},
+        {"nr": 3, "kategorie": "luecke", "schwere": "hinweis", "req": "REQ-SPF-15",
+         "text": "Punkt 3: Pflicht 100 % auf einer selbst gewaehlten Liste ist kein Messwert; Liste vor der Implementierung festschreiben, Fehlschlaege als Messwert ausgeben."},
+        {"nr": 4, "kategorie": "luecke", "schwere": "hinweis", "req": "REQ-SPF-16",
+         "text": "Budgets 100 ms / 1000 ms unbelegt; naiver Prototyp verfehlt auch Fall 2 hochgerechnet (~150 ms)."},
+        {"nr": 5, "kategorie": "luecke", "schwere": "hinweis", "req": "REQ-SPF-12",
+         "text": "regelfrage mit sprache:true ohne spiel laeuft durch die Freitext-Erkennung ohne Fusszeile: unsichtbare Wahl. Regeln oder als Grenze dokumentieren."},
+        {"nr": 6, "kategorie": "nicht_verlangt", "schwere": "hinweis", "req": "REQ-SPF-4",
+         "text": "Laengenregel auch bei einem markierten Spiel (A4), KonfigFehler fuer Nicht-Bool und Ausgabezeile 'im Freitext' (REQ-SPF-1/-2) sind nicht verlangt; als Annahme kennzeichnen."},
+        {"nr": 7, "kategorie": "offene_entscheidung", "schwere": "hinweis", "req": "REQ-SPF-9",
+         "text": "O1 Vergleichsfrage im laufenden Chat; Rueckfrage A gilt auch fuer einen klaren Wechsel, die Optionen sollen das zeigen."},
+        {"nr": 8, "kategorie": "offene_entscheidung", "schwere": "hinweis", "req": "REQ-SPF-11",
+         "text": "O2 Name im Freitext nach einer Rueckfrage."},
+        {"nr": 9, "kategorie": "offene_entscheidung", "schwere": "hinweis", "req": "REQ-SPF-10",
+         "text": "O3 reine Namensnachricht."}
+      ]
+    }
+  ],
+  "rueckkanten": [
+    {"datum": "2026-12-23", "req": "REQ-SPF-14", "kritikerHatteEsGenannt": true, "befund": "runde 1 #1"},
+    {"datum": "2026-12-23", "req": "REQ-SPF-14", "kritikerHatteEsGenannt": true, "befund": "runde 1 #2"},
+    {"datum": "2026-12-23", "req": "REQ-SPF-15", "kritikerHatteEsGenannt": true, "befund": "runde 1 #3"},
+    {"datum": "2026-12-23", "req": "REQ-SPF-16", "kritikerHatteEsGenannt": true, "befund": "runde 1 #4"},
+    {"datum": "2026-12-23", "req": "REQ-SPF-12", "kritikerHatteEsGenannt": true, "befund": "runde 1 #5"},
+    {"datum": "2026-12-23", "req": "REQ-SPF-4", "kritikerHatteEsGenannt": true, "befund": "runde 1 #6"},
+    {"datum": "2026-12-23", "req": "REQ-SPF-9", "kritikerHatteEsGenannt": true, "befund": "runde 1 #7"},
+    {"datum": "2026-12-23", "req": "REQ-SPF-5", "kritikerHatteEsGenannt": false, "befund": "fassung 2: eigene Nachmessung (in Dominion statt Dominion)"}
+  ]
+}
