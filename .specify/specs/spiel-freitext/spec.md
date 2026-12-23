@@ -3,8 +3,17 @@
 - **Spec-ID:** spiel-freitext
 - **Kontext-Kürzel:** SPF
 - **Tier:** T3 (vorläufig, siehe Abschnitt „Tier“)
-- **Status:** Fassung 4 (2026-12-23), nicht abgenommen. Alle Produktentscheidungen getroffen
-  (Abschnitt „Entscheidungen des Menschen“, E1 bis E5); keine offene Entscheidung.
+- **Status:** Fassung 4a (2026-12-23), nicht abgenommen. Alle Produktentscheidungen getroffen
+  (Abschnitt „Entscheidungen des Menschen“, E1 bis E6); keine offene Entscheidung.
+  - Fassung 4a trägt E6 ein (Tobias: „B“, auf den Befund aus Runde 3 des Spec-Kritikers): Teilen
+    ein markiertes und ein nicht markiertes Spiel eine Schreibweise („Brass“ bei Brass:
+    Birmingham und Brass: Lancashire), ist die Nennung mehrdeutig und ergibt die Rückfrage mit
+    beiden, wie „Spiel: Brass“ im selben Index. Fassung 4 wählte dort Birmingham, Markieren war
+    also schlechter als D'. Geändert: REQ-SPF-4, -7, -10, -16 (Nachweis an der Umsetzung),
+    -18 Detektor (1), Begriff „Eindeutige Nennung“, A6, A24, G12; neu A27 (unscharfe Treffer auf
+    eine gemeinsame Schreibweise) und A28 (Verdrängung je Besitzer: „Brass Birmingham“ bleibt
+    eindeutig, gefunden beim Nachziehen von `vorabmessung.py`, 12/12 Fälle). Laufzeit
+    nachgemessen.
   - Fassung 4 ist eine Rückkante aus der Code-Kritik (Runde 2, gemessen über die echte Pipe):
     Ein **nicht markiertes** Spiel, dessen Titel die exakte Schreibweise eines markierten
     enthält, wurde dem markierten zugeordnet („Wie viel Geld gibt es bei Brass: Lancashire?“ →
@@ -69,8 +78,10 @@
     langsamere zählt):
     | Fall (REQ-SPF-16) | naiv | optimiert (Längenfilter, Zeichen-Multiset-Schranke vor difflib, Wortfolgen-Abbruch nach Länge) |
     |---|---|---|
-    | 2: 250 Spiele, 10 markiert, 50 Nutzer-Nachrichten | 289 / 292 ms | 81 / 82 ms |
-    | 3: 250 Spiele, 20 markiert, 250 Nutzer-Nachrichten | 2902 / 2909 ms | 793 / 799 ms |
+    | 2: 250 Spiele, 10 markiert, 50 Nutzer-Nachrichten | 291 / 292 ms | 80 / 81 ms |
+    | 3: 250 Spiele, 20 markiert, 250 Nutzer-Nachrichten | 2910 / 2945 ms | 796 / 843 ms |
+    (Fassung 4a, mit E5 und E6; zwei Skriptläufe, der langsamere; im zweiten Lauf Fall 3
+    optimiert 775 / 779 ms, das Maximum 843 ms ist ein einzelner Ausreißer.)
     Gemessen wird nur die Erkennung je Nachricht, nicht der ganze `spiel_im_chat`-Aufruf. Die
     synthetischen Titel („Spiel Nummer i Deluxe Edition“) sind gleich lang und damit der
     ungünstige Fall für den Längenfilter. Fassung 3 maß ohne Verdrängung 74/725 ms (optimiert);
@@ -103,7 +114,7 @@ und ohne Markierung alles bleibt, wie es heute ist (D').
 | **Wort** | Zusammenhängende Folge von Buchstaben und Ziffern in einer Nachricht. Leerzeichen, Bindestrich, Apostroph und Satzzeichen trennen („Stonesaga-Regeln“ → „Stonesaga“, „Regeln“; „Aeon's End“ → „Aeon“, „s“, „End“). |
 | **Wortfolge** | Ein oder mehrere aufeinanderfolgende Wörter, nach `chat_norm` ohne Trenner aneinandergehängt. |
 | **Nennung** | Eine Wortfolge, die eine Schreibweise eines markierten Spiels **exakt** trifft (gleich nach `chat_norm`) oder **unscharf** trifft (REQ-SPF-4), soweit sie nicht nach REQ-SPF-5 gesperrt oder nach REQ-SPF-18 verdrängt ist. |
-| **Eindeutige Nennung** | Alle Nennungen einer Nachricht betreffen genau ein markiertes Spiel, und keine Wortfolge trifft zwei markierte Spiele fast gleichauf (`MEHRDEUTIG_ABSTAND`). |
+| **Eindeutige Nennung** | Alle Nennungen einer Nachricht betreffen genau ein markiertes Spiel, keine Wortfolge trifft zwei markierte Spiele fast gleichauf (`MEHRDEUTIG_ABSTAND`), und keine getroffene Schreibweise gehört zugleich einem nicht markierten Spiel (E6, REQ-SPF-7). |
 | **Namensnachricht** | Eine Nachricht, die nach Abzug von „bitte“/„danke“ am Ende aus genau einer Nennung besteht (wie `namens_nachricht`, `rag.py:944`, aber auch unscharf). |
 | **Rückfrage** | Eine Assistant-Nachricht, die mit `RUECKFRAGE` („Zu welchem Spiel ist die Frage?“) oder `KEIN_REGELHEFT` („Kein Regelheft zu „“) beginnt (D', unverändert). |
 | **Ausdrückliche Wahl** | `Spiel: X` oder `Wechsel zu X`, optional `:<Frage>` (D', unverändert), und die Antwortformen (a) direkt nach einer Rückfrage. |
@@ -174,7 +185,9 @@ liest Quelltext.
   zwar **unabhängig davon, wie viele Spiele markiert sind** (der Ein-Spiel-Sonderweg von
   `ordne_spiel` ohne Längenregel gilt im Freitext nicht, A4). Liegen für eine Wortfolge zwei
   markierte Spiele unscharf näher als `MEHRDEUTIG_ABSTAND` beieinander, nennt sie beide.
-  Schreibweisen nicht markierter Spiele erzeugen nie eine Nennung. Vorschläge (unterhalb der
+  Schreibweisen, die **nur** nicht markierten Spielen gehören, erzeugen nie eine Nennung; gehört
+  eine getroffene Schreibweise zugleich einem nicht markierten Spiel, zählt dieses für die
+  Mehrdeutigkeit mit (E6, REQ-SPF-7, A27). Vorschläge (unterhalb der
   Schwelle) gibt es im Freitext nicht.
   *Detektor:* Katalog mit markiertem, erfundenem „Felsensaga“ und nicht markiertem „Das
   Spiel“: „Wie funktioniert Angeln in Felsensage?“, „Felsensagas Angelregel?“,
@@ -217,9 +230,13 @@ liest Quelltext.
   Rückfrage, 0 LLM-Aufrufe.
   *Mutationsprobe:* Nennung erkannt, aber Spiel nicht gesetzt → Fußzeilen-Assertion rot.
 
-- **REQ-SPF-7** — *If/Then, mehrere Spiele genannt*
+- **REQ-SPF-7** — *If/Then, mehrere Spiele genannt* (gemeinsame Schreibweise mit nicht
+  markiertem Spiel: E6; unscharf: Annahme A27)
   Wenn eine Frage-Nachricht zwei oder mehr markierte Spiele nennt (auch durch einen gemeinsamen
-  Alias oder zwei unscharfe Treffer fast gleichauf), dann sucht die Pipe nicht, ruft kein LLM
+  Alias oder zwei unscharfe Treffer fast gleichauf), **oder** wenn eine ihrer Nennungen eine
+  Schreibweise trifft (exakt oder unscharf), die zugleich einem nicht markierten Spiel gehört,
+  dann zählen alle Spiele dieser Schreibweise als genannt. Bei zwei oder mehr genannten Spielen
+  sucht die Pipe nicht, ruft kein LLM
   und antwortet mit einer Rückfrage, die mit `RUECKFRAGE` beginnt, bis zu drei der genannten
   Spiele vorschlägt und `Spiel: <erstes>` als Beispiel nennt. Das gewählte Spiel ändert sich
   nicht. Antwortet der Nutzer mit einer Form (a) oder einer ausdrücklichen Wahl, wird nach
@@ -228,8 +245,22 @@ liest Quelltext.
   beginnt mit „Zu welchem Spiel ist die Frage?“, enthält beide Namen, 0 Embedding- und
   0 LLM-Aufrufe; danach Antwort „Brass“ → „S. 41 “, Embedding-Eingabe ist die Frage mit beiden
   Namen. `spiel_im_chat`: im Verlauf („Spiel: Azul“, …, Nachricht mit zwei Nennungen,
-  Rückfrage, „Und dann?“) bleibt „Azul“ gewählt.
-  *Mutationsprobe:* bei zwei Nennungen das erste Spiel wählen → Rückfrage-Assertion rot.
+  Rückfrage, „Und dann?“) bleibt „Azul“ gewählt. **E6:** Index wie in `test_mehrdeutig_fragt_nach`
+  (Brass: Lancashire mit Alias „Brass“, nicht markiert), nur Brass: Birmingham markiert: neuer
+  Chat „Wie viel Geld gibt es bei Brass?“ → Rückfrage mit „Meintest du Brass: Birmingham oder
+  Brass: Lancashire?“, 0 LLM-Aufrufe; Antwort „Brass: Lancashire“ → nach D' (d) „Wie viel Geld
+  gibt es bei Brass?“ aus Lancashire („S. 7 “). Im laufenden Chat („Spiel: Food Chain Magnate“,
+  Bestätigung, „Wie viel Geld gibt es bei Brass?“) → dieselbe Rückfrage, kein Wechsel, keine
+  Ansage; „Und die Kette?“ danach ohne Antwort auf die Rückfrage → FCM. Unscharf „Wie viel Geld
+  gibt es bei Bras?“ → dieselbe Rückfrage (A27). Gegenprobe ohne gemeinsamen Alias (Lancashire
+  ohne Alias „Brass“, neu bauen): „Wie viel Geld gibt es bei Brass?“ → Brass: Birmingham.
+  Mit gemeinsamem Alias: „Wie viel Geld gibt es bei Brass Birmingham?“ → Brass: Birmingham ohne
+  Rückfrage (A28). Ohne Markierung: D'-Referenz unverändert (REQ-SPF-14). Fälle als Sollwerte
+  in `vorabmessung.e5()` (12/12).
+  *Mutationsprobe:* bei zwei Nennungen das erste Spiel wählen → Rückfrage-Assertion rot;
+  gemeinsame Schreibweise mit nicht markiertem Spiel ignoriert → E6-Assertionen rot (Antwort
+  aus Birmingham); E6 nur für exakte Treffer → „Bras“-Fall rot; Verdrängung nur für markierte
+  Besitzer (A28) → „Brass Birmingham“-Fall rot (Rückfrage statt Birmingham).
 
 - **REQ-SPF-8** — *While, gewähltes Spiel bleibt bei allgemeinen Folgefragen*
   Solange ein Spiel gewählt ist (ausdrücklich oder aus dem Freitext), bleiben Frage-Nachrichten
@@ -284,12 +315,17 @@ liest Quelltext.
   Suche, kein LLM; das Spiel gilt danach, auch wenn vorher ein anderes gewählt war (keine
   Ansage nach REQ-SPF-9, die Bestätigung nennt das Spiel). Im Verlauf ist sie wie
   heute keine Frage, die nach D' (d) beantwortet würde. Direkt nach einer Rückfrage gilt
-  weiterhin D' (a) bzw. (b) (REQ-SPF-11).
+  weiterhin D' (a) bzw. (b) (REQ-SPF-11). Gehört der Name zugleich einem nicht markierten Spiel
+  (E6), ist die Namensnachricht mehrdeutig: Rückfrage wie bei `Spiel: <Name>` (D'), danach D'.
   *Detektor:* Pipe-Test: „Brass“ (markiert) als erste Nachricht → genau „Ok, ab jetzt Brass:
   Birmingham.“, 0 Embedding-, 0 LLM-Aufrufe; „Spiel: Food Chain Magnate“, Bestätigung,
   „Brass bitte“, Bestätigung, „Wie viel Geld?“ → „S. 41 “. Unmarkiert: „Brass“ → Rückfrage wie
   `test_nur_ein_name_ohne_rueckfrage`. `spiel_im_chat`: („Wer beginnt?“, Rückfrage, „Brass“) →
-  beantwortet „Wer beginnt?“ (D' (a), unverändert).
+  beantwortet „Wer beginnt?“ (D' (a), unverändert). E6 (Index mit Lancashire, Alias „Brass“,
+  nur Birmingham markiert): „Brass“ → dieselbe Antwort wie auf „Spiel: Brass“ in diesem Index
+  (Rückfrage „Meintest du Brass: Birmingham oder Brass: Lancashire?“, 0 LLM-Aufrufe), danach
+  „Brass: Lancashire“ → „Ok, ab jetzt Brass: Lancashire.“ (D': die Namensnachricht war keine
+  Frage).
   *Mutationsprobe:* Namensnachricht als Frage durchgereicht → Embedding-Zähler rot.
 
 - **REQ-SPF-11** — *If/Then, Verhältnis zur Rückfragen-Kette* (E3)
@@ -441,10 +477,15 @@ liest Quelltext.
   *Detektor:* Laufzeittests in `test_chat.py` mit `assertLess(max(zeiten), …)` und Ausgabe von
   typisch/max.
   Beleg der Budgets: `vorabmessung.py` (A22) misst den optimierten Prototyp samt Verdrängung
-  (REQ-SPF-18) im Maximum mit 82 ms (Fall 2) und 799 ms (Fall 3) auf dem Mac des Betreibers, die
-  naive Umsetzung mit 292 ms und 2909 ms. Die Budgets lassen dem Prototyp etwa den Faktor 1,2
-  Luft und schließen die naive Umsetzung aus. Die Verdrängung braucht nur die exakten
-  Wortfolgen, die die Erkennung für REQ-SPF-5 ohnehin bestimmt. Wer die Budgets auf einem anderen Rechner prüft, misst dort beide
+  (REQ-SPF-18) und E6 im Maximum mit 81 ms (Fall 2) und 843 ms (Fall 3, Ausreißer; typisch
+  796 ms) auf dem Mac des Betreibers, die naive Umsetzung mit 292 ms und 2945 ms. Die Budgets
+  lassen dem Prototyp etwa den Faktor 1,2 Luft und schließen die naive Umsetzung aus. Die Verdrängung braucht nur die exakten
+  Wortfolgen, die die Erkennung für REQ-SPF-5 ohnehin bestimmt; E6 ändert nur, welche Namen
+  einer getroffenen Schreibweise zählen, nicht die Zahl der Vergleiche. Die Luft von etwa 1,2 ist
+  nur am Prototyp belegt. **Die Umsetzung weist sie an `rag.chat_nennungen` und `spiel_im_chat`
+  selbst nach**: Der Bericht der Implementierung nennt für Fall 2 und 3 typisch und max der
+  Laufzeittests auf demselben Rechner, auf dem `vorabmessung.py` lief, neben den
+  Prototyp-Zahlen. Wer die Budgets auf einem anderen Rechner prüft, misst dort beide
   Prototypen mit demselben Skript; ein verfehltes Budget ist ein roter Test, keine Lockerung.
   *Mutationsprobe:* keine (Laufzeit).
 
@@ -494,7 +535,8 @@ Freitext“ und müssen die Markierung nennen.
   Wortfolge **ganz** in dieser Wortfolge liegt und kürzer ist. Das gilt für exakte Nennungen
   (unscharfe, die ein Wort von B enthalten, sperrt schon REQ-SPF-5). Ist B nicht markiert, wählt
   seine Nennung selbst nichts (Opt-in); die Nachricht verhält sich dann, als nennte sie A nicht.
-  Unverändert bleiben: gleiche Wortfolge für zwei Spiele (gemeinsame Schreibweise, REQ-SPF-7),
+  Unverändert bleiben: gleiche Wortfolge für zwei Spiele (gemeinsame Schreibweise, mehrdeutig
+  nach REQ-SPF-7 einschließlich nicht markierter, E6),
   nur teilweise überlappende Wortfolgen (beide exakten Nennungen zählen) und alle Wege ohne
   Markierung (REQ-SPF-14).
   *Detektor:* (1) Pipe-Test (`TestChatVerlauf`-Aufbau mit dem dritten Spiel „Brass: Lancashire“
@@ -503,7 +545,9 @@ Freitext“ und müssen die Markierung nennen.
   Lancashire“, Bestätigung, dieselbe Frage → Antwort ohne Ansage, Fußzeile „*Quelle: Brass:
   Lancashire,“; „Spiel: Brass: Lancashire“, Bestätigung, „Brass: Lancashire“ → wie D' eine
   gewöhnliche Frage in Lancashire (Fußzeile Lancashire, keine Ansage, kein „Ok, ab jetzt“);
-  „Wie viel Geld gibt es bei Brass?“ → Brass: Birmingham. **Gegenprobe:** Lancashire aus dem
+  „Wie viel Geld gibt es bei Brass?“ → Rückfrage mit Brass: Birmingham und Brass: Lancashire
+  (E6, gemeinsamer Alias; REQ-SPF-7), mit Lancashire **ohne** den Alias „Brass“ → Brass:
+  Birmingham. **Gegenprobe:** Lancashire aus dem
   Index entfernt (neu bauen) → „Wie viel Geld gibt es bei Brass: Lancashire?“ → Antwort aus
   Birmingham (zeigt, dass der Test den Fall erreicht). (2) `spiel_im_chat`, Katalog „Food Chain
   Magnate“ (Aliase „FCM“, „Food Chain“, markiert) und „Food Chain Island“ (nicht markiert):
@@ -551,6 +595,13 @@ Keine. O1 bis O3 aus Fassung 1 und 2 sind entschieden (E2 bis E4).
   Nennung eines nicht markierten Spiels wählt dabei selbst nichts (Opt-in bleibt), sperrt aber
   die enthaltene kürzere. Damit wählt „Everdell: Pearlbrook“ bei beiden markiert Pearlbrook
   (früher G8/F2) (REQ-SPF-18).
+- **E6 Gemeinsame Schreibweise mit einem nicht markierten Spiel** (Tobias, 2026-12-23, im Chat,
+  „B“, auf den Befund aus Runde 3 des Spec-Kritikers): Eine Schreibweise, die ein markiertes und
+  ein nicht markiertes Spiel teilen, ist mehrdeutig: Rückfrage mit beiden Spielen als
+  Vorschlag, wie bei „Spiel: Brass“ im selben Index; im laufenden Chat ebenso Rückfrage, kein
+  stiller Verbleib, kein Wechsel. Markieren darf nie schlechter sein als D'. Betreiberhinweis:
+  Wer nur das markierte Spiel meint, entfernt den gemeinsamen Alias beim anderen (REQ-SPF-7,
+  -10, -18; A27).
 
 ## Annahmen
 
@@ -584,7 +635,8 @@ Keine. O1 bis O3 aus Fassung 1 und 2 sind entschieden (E2 bis E4).
   das nicht markierte mit, käme eine Rückfrage, und das Opt-in schützte nicht mehr vor den
   Allerweltsnamen. Folge: „Ist Stonesaga wie Azul?“ (Azul nicht markiert) wählt Stonesaga.
   Eine Ausnahme regelt E5 (REQ-SPF-18): Ein nicht markierter Titel wählt nichts, verdrängt aber
-  eine markierte Nennung, die ganz in ihm liegt.
+  eine markierte Nennung, die ganz in ihm liegt. Eine zweite regelt E6 (REQ-SPF-7): Teilt ein
+  nicht markiertes Spiel eine getroffene Schreibweise, zählt es für die Mehrdeutigkeit mit.
 - **A7 Ausdrückliche Wahl geht vor:** `Spiel: X: <Frage>` ist die stärkste Aussage des Nutzers;
   eine Nennung in `<Frage>` ist dort Inhalt (REQ-SPF-12 (2)).
 - **A8 `STANDARD_SPIEL` nachrangig:** Das Valve ist ein Rückfall für „keine Angabe“; eine
@@ -654,7 +706,8 @@ Keine. O1 bis O3 aus Fassung 1 und 2 sind entschieden (E2 bis E4).
   Nennung, die D'-Referenz und der Eigenschaftstest ändern sich nicht (REQ-SPF-14).
 - **A24 Nur echte Enthaltung:** verdrängt wird nur eine Nennung, deren Wortfolge ganz in der
   längeren liegt und kürzer ist. Gleiche Wortfolge zweier Spiele ist eine gemeinsame
-  Schreibweise und bleibt mehrdeutig (REQ-SPF-7). Teilweise Überlappung („Food Chain Magnate
+  Schreibweise und bleibt mehrdeutig (REQ-SPF-7), seit E6 auch, wenn eines der Spiele nicht
+  markiert ist. Teilweise Überlappung („Food Chain Magnate
   Island“ mit einem Spiel „Magnate Island“) verdrängt nicht: Keiner der Titel steckt im anderen,
   beide sind genannt wie bisher; für unscharfe gilt weiter REQ-SPF-5. Gehört die längere
   Schreibweise demselben Spiel (Name enthält Alias), ändert sich nichts.
@@ -668,6 +721,21 @@ Keine. O1 bis O3 aus Fassung 1 und 2 sind entschieden (E2 bis E4).
   ein Wort einer exakten Schreibweise eines anderen Spiels enthält. Eine unscharfe Nennung ganz
   innerhalb einer exakten längeren ist damit immer gesperrt. Die Verdrängung muss sie nicht
   eigens behandeln, eine Mutation „nur exakte verdrängen“ ist verhaltensgleich.
+- **A27 E6 auch für unscharfe Treffer:** Trifft eine Wortfolge unscharf eine Schreibweise, die
+  einem markierten und einem nicht markierten Spiel gehört („Bras“ gegen „brass“), zählen beide
+  Spiele. Grund: Der Nutzer meint dieselbe Schreibweise wie mit „Brass“; ein Tippfehler darf
+  nicht eindeutiger sein als die richtige Schreibung (sonst wählte „Bras“ Birmingham, „Brass“
+  fragte nach). Unscharfe Treffer auf Schreibweisen, die **nur** nicht markierten Spielen
+  gehören, erzeugen weiter keine Nennung (Opt-in, A6). Laufzeit: Die Kandidaten der
+  unscharfen Suche bleiben die Schreibweisen markierter Spiele; mitgeführt werden nur alle
+  Besitzer je Schreibweise.
+- **A28 Verdrängung je Besitzer:** E5 verdrängt eine kürzere Wortfolge für jedes Spiel, dem
+  die längere umfassende Schreibweise **nicht** gehört, auch für einen nicht markierten
+  Mitbesitzer. „Wie viel Geld gibt es bei Brass Birmingham?“ mit „Brass“ bei Birmingham und
+  Lancashire: „Brass“ liegt ganz in „Brass Birmingham“ (Birmingham), Lancashires Anspruch über
+  „Brass“ fällt weg, Birmingham bleibt eindeutig. Ohne diese Lesart ergäbe der volle Titel des
+  markierten Spiels eine Rückfrage, schlechter als `Spiel: Brass Birmingham` nach D'. Gefunden
+  beim Nachziehen des Prototyps (`vorabmessung.e5()`, Fall „Brass Birmingham“).
 - **A18 Listen in der Spec:** Die Listen aus REQ-SPF-15 Punkt 3 stehen wörtlich hier, damit die
   Umsetzung sie nicht passend wählen kann. Pflicht sind nur exakte Nennungen (folgen aus
   REQ-SPF-4/-6) und die Gegenfälle; Tippfehler und Beugungen sind der Messwert, den das Issue
@@ -719,6 +787,9 @@ Keine. O1 bis O3 aus Fassung 1 und 2 sind entschieden (E2 bis E4).
   wählt „Brass“ das markierte Brass: Birmingham (im laufenden Chat mit Ansage). Ist der längere
   Titel markiert, ergibt der Tippfehler zwei Nennungen (exakt „Brass“, unscharf der längere)
   und die Rückfrage nach REQ-SPF-7. Ein Titel außerhalb des Index verdrängt nie (wie G4).
+  Ebenso verdrängt ein unscharf getroffener längerer Titel nicht: Teilt ein nicht markiertes
+  Spiel den Alias „Brass“, ergibt „Bras Birmingam“ (beides Tippfehler) zwei Nennungen und die
+  Rückfrage (E6), während „Brass Birmingham“ eindeutig ist (A28).
 - **G7** Die Erkennung prüft Wörter aus Buchstaben und Ziffern; Titel aus Sonderzeichen allein
   oder in nicht-lateinischer Schrift sind nicht getestet.
 - **G9** Mit gesetztem `STANDARD_SPIEL` und ohne Wahl im Verlauf wechselt eine Freitext-Nennung

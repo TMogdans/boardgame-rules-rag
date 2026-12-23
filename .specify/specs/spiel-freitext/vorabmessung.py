@@ -45,11 +45,14 @@ def nennt(text, formen, exakt_alle, optimiert=True):
     markiert = {n for n, _ in formen}
     treffer = set()
     for i, j, namen in spannen:
-        for n in namen & markiert:
-            verdraengt = any(a <= i and j <= b and (a, b) != (i, j) and n not in andere
-                             for a, b, andere in spannen)
-            if not verdraengt:
-                treffer.add(n)
+        # E5 je Besitzer: verdraengt, wenn eine laengere exakte Wortfolge eines ANDEREN Spiels die
+        # Spanne ganz enthaelt. E6 (Fassung 4a): bleibt ein markierter Besitzer, zaehlen alle
+        # verbliebenen Besitzer der Schreibweise (auch nicht markierte) -> mehrdeutig.
+        bleiben = {n for n in namen
+                   if not any(a <= i and j <= b and (a, b) != (i, j) and n not in andere
+                              for a, b, andere in spannen)}
+        if bleiben & markiert:
+            treffer |= bleiben
     fc = [(n, f, len(f), Counter(f)) for n, f in formen]
     maxl = max(l for _, _, l, _ in fc)
     for i in range(len(toks)):
@@ -72,9 +75,9 @@ def nennt(text, formen, exakt_alle, optimiert=True):
                     if 2 * sum((cw & cf).values()) / (L + lf) < 0.8:
                         continue
                     if difflib.SequenceMatcher(None, w, f).ratio() >= 0.8:
-                        treffer.add(n)
+                        treffer |= exakt_alle.get(f, {n})   # E6/A27: auch unscharf alle Besitzer
                 elif rag._treffer_wert(w, f, 0.8, True) >= 0.8:
-                    treffer.add(n)
+                    treffer |= exakt_alle.get(f, {n})
     return treffer
 
 
@@ -87,12 +90,14 @@ def exakt_aus(kat):
 
 
 def e5():
-    """Faelle zu E5 (REQ-SPF-18): laengster Titel im Index verdraengt enthaltene kuerzere Nennungen."""
+    """Faelle zu E5 (REQ-SPF-18, laengster Titel verdraengt enthaltene kuerzere) und E6 (REQ-SPF-7,
+    gemeinsame Schreibweise mit nicht markiertem Spiel)."""
     def pruefe(spiele, markiert, text):
         kat, _ = rag.katalog_aus_index([{"spiel_id": rag.spiel_slug(n), "name": n, "aliase": a} for n, a in spiele])
         formen = [(n, rag.chat_norm(f)) for n in markiert for f in kat[n]]
         return sorted(nennt(text, formen, exakt_aus(kat)))
     brass = [("Brass: Birmingham", ["Brass"]), ("Brass: Lancashire", [])]
+    brass_geteilt = [("Brass: Birmingham", ["Brass"]), ("Brass: Lancashire", ["Brass"])]
     fcm = [("Food Chain Magnate", ["FCM", "Food Chain"]), ("Food Chain Island", [])]
     faelle = [
         (brass, ["Brass: Birmingham"], "Wie viel Geld gibt es bei Brass: Lancashire?", []),
@@ -105,6 +110,13 @@ def e5():
         ([("7 Wonders", []), ("7 Wonders: Duel", ["Duel"])], ["7 Wonders"], "Wer beginnt bei 7 Wonders Duel?", []),
         ([("Food Chain Magnate", []), ("Magnate Island", [])], ["Food Chain Magnate"],
          "Ist Food Chain Magnate Island ein Spiel?", ["Food Chain Magnate"]),
+        # E6 (Fassung 4a): gemeinsame Schreibweise mit einem nicht markierten Spiel -> beide genannt
+        (brass_geteilt, ["Brass: Birmingham"], "Wie viel Geld gibt es bei Brass?",
+         ["Brass: Birmingham", "Brass: Lancashire"]),
+        (brass_geteilt, ["Brass: Birmingham"], "Wie viel Geld gibt es bei Bras?",
+         ["Brass: Birmingham", "Brass: Lancashire"]),
+        (brass_geteilt, ["Brass: Birmingham"], "Wie viel Geld gibt es bei Brass: Lancashire?", []),
+        (brass_geteilt, ["Brass: Birmingham"], "Wie viel Geld gibt es bei Brass Birmingham?", ["Brass: Birmingham"]),
     ]
     ok = 0
     for spiele, markiert, text, soll in faelle:
