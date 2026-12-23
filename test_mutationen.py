@@ -28,7 +28,7 @@ import tempfile
 BASE = os.path.dirname(os.path.abspath(__file__))
 # Was in die Laufkopie gehoert: Code und die eingecheckten Testdaten -- nie echte Daten.
 KOPIEREN = ("*.py", "golden_set.example.json", "regression_referenz.json", "pipe_referenz.json",
-            "pipe_verlauf_referenz.json")
+            "pipe_verlauf_referenz.json", "chat_referenz.json")
 VORABMESSUNG = (os.path.join(".specify", "specs", "mehrbuch-bestand", "vorabmessung.json"),)
 
 
@@ -84,7 +84,8 @@ MBT = ("test_mehrbuch.py", "test_einlesen_reparatur.py", "test_zerschneiden.py",
        "test_kritiker_luecken.py")
 # Zeittests zaehlen nicht als Fang (Spec mehrbuch-bestand REQ-MB-19, F7-6): eine Mutation gilt nur als
 # gefangen, wenn ein Test ausserhalb der Zeitmessung rot wird.
-ZEITTESTS = ("test_mehrbuch.py::test_req_mb_19_", "test_ergaenzung_mehrbuch.py::test_req_ergmb_15_")
+ZEITTESTS = ("test_mehrbuch.py::test_req_mb_19_", "test_ergaenzung_mehrbuch.py::test_req_ergmb_15_",
+             "test_chat.py::test_req_spf_16_")
 
 
 def ist_zeittest(rot):
@@ -440,6 +441,19 @@ MUTATIONEN = [
      '                spiel = sorted(wb[chat_norm(w)])[0]\n'
      '                break\n'
      '    return "frage", spiel, letzte, None\n'),
+    # Spec spiel-freitext, REQ-SPF-14: Pflicht-Mutation. Die Markierung wird beim Lesen ignoriert, jedes Spiel
+    # zaehlt im Freitext -- verpackt um chat_woerterbuch(katalog, markiert=None), damit das Muster die Umsetzung
+    # ueberlebt. Vor der Umsetzung (chat_woerterbuch ohne markiert) rot aus falschem Grund (TypeError).
+    ("DW1m jedes Spiel gilt als markiert (Markierung beim Lesen ignoriert)",
+     "rag.py", "def chat_woerterbuch(katalog",
+     "def chat_woerterbuch(katalog, *_dw1m_a, **_dw1m_k):\n    return _dw1m_echt(katalog, markiert=set(katalog))\n\n\n"
+     "def _dw1m_echt(katalog"),
+    # REQ-SPF-13 (a): ein Gedaechtnis in der Pipe-Instanz (zuletzt beantwortetes Spiel) statt nur dem Verlauf
+    ("SPF13a Pipe merkt sich das zuletzt beantwortete Spiel und nimmt es ohne Wahl",
+     "openwebui_pipe.py", "        art, erg, bis, frage = rag.spiel_im_chat(als_text, wb)\n",
+     "        art, erg, bis, frage = rag.spiel_im_chat(als_text, wb)\n"
+     "        if art == \"frage\" and erg is not None:\n            self._spf13_letztes = erg\n"
+     "        elif art == \"frage\" and getattr(self, \"_spf13_letztes\", None):\n            erg = self._spf13_letztes\n"),
     ("DW2 Fenster wieder da (nur die letzten 20 Nutzer-Nachrichten)",
      "rag.py", '    nutzer = [i for i, m in enumerate(nachrichten) if m.get("role") == "user"]\n    if not nutzer:\n        return "frage", None, None, None',
      '    nutzer = [i for i, m in enumerate(nachrichten) if m.get("role") == "user"][-20:]\n    if not nutzer:\n        return "frage", None, None, None'),

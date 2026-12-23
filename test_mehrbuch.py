@@ -1560,5 +1560,154 @@ class TestVorabmessung(unittest.TestCase):
         rest = {k: v for k, v in m.items() if k not in ("docling_version", "pdfplumber_version")}
         self.assertTrue(all(type(b) is int for b in blaetter(rest)), list(blaetter(rest)))
 
+# ===================================================================================
+# Spec spiel-freitext (REQ-SPF-1, -2): Markierung "im_freitext" in spiel.json und im Index
+# ===================================================================================
+# Jeder Test einzeln mit @unittest.skip("devloop: REQ-SPF-<n> ..."); implement entfernt NUR das skip.
+# Erwartet: rag.spiele_im_index liefert je Spiel "im_freitext" (bool; fehlender Schluessel zaehlt als False).
+class TestFreitextMarkierung(ZweiBuecher):
+    """Ein Altbestand ("altspiel") und ein Mehr-Buecher-Bestand ("testwelt"), beide mit Alias."""
+
+    def setUp(self):
+        super().setUp()
+        self.alt = self.lege_alt_an()
+        self.lege_zwei_an()
+        self.setze(self.alt, aliase=["Uraltspiel"])
+        self.setze(SID, aliase=["Probewelt"])
+        self.schreibweisen = {self.alt: ("Altspiel", "Uraltspiel", "altspiel"), SID: (NAME, "Probewelt", SID)}
+
+    def spiel_json(self, sid):
+        return os.path.join(self.data, sid, "spiel.json")
+
+    def setze(self, sid, **felder):
+        """Felder in spiel.json setzen; Wert ... entfernt das Feld."""
+        with open(self.spiel_json(sid), encoding="utf-8") as f:
+            meta = json.load(f)
+        for k, v in felder.items():
+            if v is ...:
+                meta.pop(k, None)
+            else:
+                meta[k] = v
+        with open(self.spiel_json(sid), "w", encoding="utf-8") as f:
+            json.dump(meta, f, ensure_ascii=False, indent=2)
+
+    def im_index(self):
+        con = rag.oeffne_index(self.index)
+        try:
+            return {s["spiel_id"]: s for s in rag.spiele_im_index(con)}
+        finally:
+            con.close()
+
+    def markierung(self):
+        werte = {sid: s.get("im_freitext", False) for sid, s in self.im_index().items()}
+        self.assertTrue(all(type(w) is bool for w in werte.values()), werte)
+        return werte
+
+    def pipe_antwortet(self, p):
+        """Frage per regelfrage.spiel an beide Spiele: kein Fehler, kein "veraltet", Fusszeile des Spiels."""
+        for spiel in ("Altspiel", NAME):
+            text = self.frage_pipe(p, "Feuer", spiel=spiel)
+            self.assertNotIn("veraltet", text, spiel)
+            self.assertNotIn("Fehler", text, spiel)
+            self.assertIn(f"*Quelle: {spiel}", text)
+
+    @unittest.skip("devloop: REQ-SPF-2 Markierung in den Index ohne Neu-Einbetten, Ausgabezeile im Freitext")
+    def test_req_spf_2_uebernahme_ohne_neu_einbetten(self):
+        """[REQ-SPF-2] Markierung in beide spiel.json: Status "aktuell", 0 Embeddings, beide markiert, je Spiel
+        eine Ausgabezeile mit "im Freitext" und allen Schreibweisen; die Pipe meldet nie "veraltet" (vor und nach
+        dem Indexlauf); zurueck auf false bzw. Feld entfernt -> unmarkiert."""
+        erg, eingebettet = self.baue()
+        self.assertEqual({k: v[0] for k, v in erg.items()}, {self.alt: "neu", SID: "neu"})
+        self.assertEqual(self.markierung(), {self.alt: False, SID: False})
+        p = self.pipe(top_k=2)
+        self.pipe_antwortet(p)
+        self.setze(self.alt, im_freitext=True)
+        self.setze(SID, im_freitext=True)
+        self.pipe_antwortet(p)                                   # vor dem Indexlauf (G1): alte Markierung, kein Fehler
+        self.assertEqual(self.markierung(), {self.alt: False, SID: False})
+        zeilen = []
+        erg, eingebettet = self.baue(ausgabe=zeilen.append)
+        self.assertEqual({k: v[0] for k, v in erg.items()}, {self.alt: "aktuell", SID: "aktuell"})
+        self.assertEqual(eingebettet, [])
+        self.assertEqual(self.markierung(), {self.alt: True, SID: True})
+        freitext = [z for z in zeilen if "im Freitext" in z]
+        for sid, formen in self.schreibweisen.items():
+            with self.subTest(ausgabe=sid):
+                self.assertTrue([z for z in freitext if all(f.lower() in z.lower() for f in formen)], zeilen)
+        self.pipe_antwortet(p)
+        for wert in (False, ...):
+            with self.subTest(zurueck=wert):
+                self.setze(self.alt, im_freitext=wert)
+                self.setze(SID, im_freitext=wert)
+                erg, eingebettet = self.baue()
+                self.assertEqual(eingebettet, [])
+                self.assertEqual(self.markierung(), {self.alt: False, SID: False})
+                self.setze(self.alt, im_freitext=True)
+                self.setze(SID, im_freitext=True)
+                self.baue()
+                self.assertEqual(self.markierung(), {self.alt: True, SID: True})
+
+    @unittest.skip("devloop: REQ-SPF-1 im_freitext nur true markiert, andere Werte KonfigFehler fuer dieses Spiel")
+    def test_req_spf_1_ungueltiger_wert_ist_konfigfehler(self):
+        """[REQ-SPF-1] "ja", 1, null, [] -> KonfigFehler mit Pfad, Feld und Wert; der bisherige Indexeintrag des
+        Spiels bleibt (auch seine Markierung), das andere Spiel desselben Laufs wird uebernommen."""
+        self.setze(self.alt, im_freitext=True)
+        self.setze(SID, im_freitext=True)
+        self.baue()
+        self.assertEqual(self.markierung(), {self.alt: True, SID: True})
+        for kaputt, gut in ((self.alt, SID), (SID, self.alt)):
+            for wert in ("ja", 1, None, []):
+                with self.subTest(spiel=kaputt, wert=wert):
+                    self.setze(kaputt, im_freitext=True)
+                    self.setze(gut, im_freitext=True)
+                    self.baue()
+                    vorher = self.im_index()
+                    self.setze(kaputt, im_freitext=wert, aliase=["Neuer Alias"])
+                    self.setze(gut, im_freitext=False)
+                    zeilen = []
+                    with self.assertRaises(rag.KonfigFehler) as ctx:
+                        rag.aktualisiere_index(ausgabe=zeilen.append)
+                    text = str(ctx.exception) + "\n" + "\n".join(zeilen)
+                    self.assertIn(self.spiel_json(kaputt), text)
+                    self.assertTrue(self.nennt_wert(text, wert), text)
+                    nachher = self.im_index()
+                    self.assertEqual(nachher[kaputt], vorher[kaputt])
+                    self.assertIs(nachher[kaputt].get("im_freitext", False), True)
+                    self.assertIs(nachher[gut].get("im_freitext", False), False)       # das andere lief durch
+        self.setze(self.alt, im_freitext=True, aliase=["Uraltspiel"])
+        self.setze(SID, im_freitext=True, aliase=["Probewelt"])
+        self.baue()
+        self.assertEqual(self.markierung(), {self.alt: True, SID: True})
+
+    @staticmethod
+    def nennt_wert(text, wert):
+        """Feld im_freitext und der Wert (repr oder JSON) stehen nah beieinander in der Meldung."""
+        formen = {repr(wert), json.dumps(wert)}
+        i = text.find("im_freitext")
+        while i >= 0:
+            umgebung = text[max(0, i - 60):i + len("im_freitext") + 60]
+            if any(f in umgebung for f in formen):
+                return True
+            i = text.find("im_freitext", i + 1)
+        return False
+
+    @unittest.skip("devloop: REQ-SPF-1 lege_spiel_an laesst im_freitext stehen")
+    def test_req_spf_1_lege_spiel_an_laesst_das_feld_stehen(self):
+        """[REQ-SPF-1] Ein spaeteres lege_spiel_an (Ingest, migriere) auf eine markierte spiel.json laesst das Feld
+        unveraendert -- Alt- und Mehr-Buecher-Bestand; ein true/false-Feld bricht lies_spiel nicht ab (A1)."""
+        for sid, name in ((self.alt, "Altspiel"), (SID, NAME)):
+            for wert in (True, False):
+                with self.subTest(spiel=sid, wert=wert):
+                    self.setze(sid, im_freitext=wert)
+                    rag.lege_spiel_an(name, aliase=["Noch ein Alias"])
+                    with open(self.spiel_json(sid), encoding="utf-8") as f:
+                        meta = json.load(f)
+                    self.assertIs(meta["im_freitext"], wert)
+                    self.assertEqual(meta["aliase"], ["Noch ein Alias"])
+                    self.assertIs(rag.lies_spiel(sid)["im_freitext"], wert)
+        self.setze(self.alt, im_freitext="ja")
+        self.assertEqual(rag.lies_spiel(self.alt)["im_freitext"], "ja")       # lies_spiel prueft nicht (A1)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
