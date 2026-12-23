@@ -3,8 +3,18 @@
 - **Spec-ID:** spiel-freitext
 - **Kontext-Kürzel:** SPF
 - **Tier:** T3 (vorläufig, siehe Abschnitt „Tier“)
-- **Status:** Fassung 2 (2026-12-23), nicht abgenommen. Drei offene Produktentscheidungen
-  (O1 bis O3); die Anforderungen folgen jeweils der engsten Lesart (Option A).
+- **Status:** Fassung 3 (2026-12-23), nicht abgenommen. Alle Produktentscheidungen getroffen
+  (Abschnitt „Entscheidungen des Menschen“, E1 bis E4); keine offene Entscheidung.
+  - Fassung 3 trägt Tobias' Entscheidungen „O1 D, O2 A, O3 A“ ein (E2 bis E4). REQ-SPF-9 neu
+    gefasst: Ein anderes markiertes Spiel im laufenden Chat wechselt **mit sichtbarer Ansage**
+    statt einer Rückfrage (E2, Option D, in Fassung 2 nicht beschrieben); dazu Annahmen A19 bis
+    A21 (Wortlaut, Entfernen aus dem Verlauf, Rekonstruktion). REQ-SPF-10/-11 tragen E4/E3.
+    Hinweise aus Runde 2 des Spec-Kritikers: REQ-SPF-4 bekommt einen Detektor, der die
+    Längenregel wirklich prüft („Kingdom“, „Stones“; der Fuji-Fall lag schon ohne Längenregel
+    unter der Schwelle) und erfundene statt Live-Titel; Grenze G8 und Folge-Issue F2
+    (Grundspiel und Erweiterung beide markiert); die Vorabmessung liegt jetzt als Skript neben
+    der Spec (`vorabmessung.py`, A22), die Ersatzregel in REQ-SPF-16 ist gestrichen;
+    REQ-SPF-15 Punkt 2 und REQ-SPF-13 folgen E2.
   - Fassung 2 arbeitet Runde 1 des Spec-Kritikers ein (`spec-kritik.json`): Der Detektor von
     REQ-SPF-14 prüft jetzt die Wirkung gegen eine eingefrorene D'-Referenz statt eines
     `git diff` (Blocker: er widersprach den verlangten Docstring-Änderungen); DW1 bekommt eine
@@ -21,7 +31,7 @@
     Punkte; „Ändert die Entscheidung D'; Umsetzung über devloop“).
   - Chat mit Tobias, 2026-12-23: Allgemeine Fragen gehören zum zuletzt erfragten Spiel, sonst
     Rückfrage; Gedächtnis nur im Chat, ein neuer Chat beginnt mit der Rückfrage (angenommen mit
-    „ja“, siehe E1). Die Vergleichsfrage blieb offen (O1).
+    „ja“, siehe E1). Am selben Tag: „O1 D, O2 A, O3 A“ (E2 bis E4).
   - Entscheidung D' (keine eigene `.specify`-Spec): ihre Regeln stehen im Kommentarblock
     `rag.py:858–880`, in `spiel_im_chat` (`rag.py:990`), im Docstring von `_spiel_aus_verlauf`
     (`openwebui_pipe.py:522`), in `test_chat.py` (Kopf-Docstring, Katalog 52 Titel, 100 Fragen),
@@ -34,24 +44,27 @@
     `spiel.json` übernimmt `rag.py index` bei jedem Lauf ohne Neu-Einbetten
     (`aktualisiere_spiel`, `rag.py:1364`, Einfügen `:1396`; `_aktualisiere_buecher` `:1486`,
     Einfügen `:1518`).
-  - Vorabprobe der Station (Prototyp im Scratchpad, nicht im Repo): Erkennung über
-    Wortfolgen mit den Schwellen von `ordne_spiel` gegen den Katalog aus `test_chat.py` mit zehn
-    markierten Titeln (Markierung M aus REQ-SPF-15). Von den 100 Fragen nennen zwei ein
-    markiertes Spiel exakt („Wie in Carcassonne, oder?“, „Hat das was mit Codenames zu tun?“), und
-    eine trifft **unscharf ein markiertes Spiel über den Namen eines nicht markierten**:
-    „Kann ich wie in Dominion Karten kaufen?“ → „Kingdomino“. Der Treffer kommt von der
-    Wortfolge „in Dominion“ („indominion“ gegen „kingdomino“: difflib 0,800, Länge 10/10), also
-    über die Wortgrenze hinweg; eine Sperre nur für die Wortfolge „Dominion“ selbst fängt ihn
-    nicht (gemessen in Fassung 2). Daraus REQ-SPF-5 in der Überlappungsform. Mit dieser Regel
-    ergeben die Listen aus REQ-SPF-15 Punkt 3 im Prototyp: Liste A 16/16, Liste B 11/11,
-    Gegenfälle 0 Treffer.
-  - Laufzeit (Prototyp, Mac des Betreibers, Python 3, Median/Maximum über 5 Läufe):
+  - Vorabmessung der Station: `.specify/specs/spiel-freitext/vorabmessung.py` (A22; zwei
+    Prototypen der Erkennung, naiv und optimiert, ohne echte Daten, ohne Netz; aufrufen aus dem
+    Repo-Wurzelverzeichnis). Erkennung über Wortfolgen mit den Schwellen von `ordne_spiel` gegen
+    den Katalog aus `test_chat.py` mit zehn markierten Titeln (Markierung M aus REQ-SPF-15). Von
+    den 100 Fragen nennen zwei ein markiertes Spiel exakt („Wie in Carcassonne, oder?“, „Hat das
+    was mit Codenames zu tun?“). Ohne REQ-SPF-5 trifft eine dritte **unscharf ein markiertes
+    Spiel über den Namen eines nicht markierten**: „Kann ich wie in Dominion Karten kaufen?“ →
+    „Kingdomino“, über die Wortfolge „in Dominion“ („indominion“ gegen „kingdomino“: difflib
+    0,800, Länge 10/10), also über die Wortgrenze hinweg; eine Sperre nur für die Wortfolge
+    „Dominion“ selbst fängt das nicht. Daraus REQ-SPF-5 in der Überlappungsform. Mit dieser
+    Regel: Liste A 16/16, Liste B 11/11, Gegenfälle 0/6 mit Treffer (REQ-SPF-15 Punkt 3).
+  - Laufzeit (Skriptausgabe, Mac des Betreibers, Python 3, typisch = Median / Maximum über
+    5 Läufe):
     | Fall (REQ-SPF-16) | naiv | optimiert (Längenfilter, Zeichen-Multiset-Schranke vor difflib, Wortfolgen-Abbruch nach Länge) |
     |---|---|---|
-    | 2: 250 Spiele, 10 markiert, 50 Nutzer-Nachrichten | 155 / 157 ms | 70 / 71 ms |
-    | 3: 250 Spiele, 20 markiert, 250 Nutzer-Nachrichten | 1579 / 1583 ms | 706 / 727 ms |
-    Die synthetischen Titel („Spiel Nummer i Deluxe Edition“) sind gleich lang und damit der
-    ungünstige Fall für den Längenfilter.
+    | 2: 250 Spiele, 10 markiert, 50 Nutzer-Nachrichten | 262 / 265 ms | 73 / 74 ms |
+    | 3: 250 Spiele, 20 markiert, 250 Nutzer-Nachrichten | 2670 / 2704 ms | 719 / 725 ms |
+    Gemessen wird nur die Erkennung je Nachricht, nicht der ganze `spiel_im_chat`-Aufruf. Die
+    synthetischen Titel („Spiel Nummer i Deluxe Edition“) sind gleich lang und damit der
+    ungünstige Fall für den Längenfilter. (Fassung 2 nannte für die naive Variante 157/1583 ms;
+    jene Fassung hatte keine Überlappungssperre und brach Wortfolgen nach sechs Wörtern ab.)
   - Live-Stand (Drachenhort, nur als Verweis): Pipe `brettspiel_rag`, `INDEX_PATH`
     `/rag/code/data/index.sqlite`, `STANDARD_SPIEL` leer, sechs Spiele im Index (Aeon's End,
     Cozy Stickerville, Food Chain Magnate, Schrecken der Meere, Star Trek Ascendancy, Stonesaga).
@@ -151,15 +164,20 @@ liest Quelltext.
   markierte Spiele unscharf näher als `MEHRDEUTIG_ABSTAND` beieinander, nennt sie beide.
   Schreibweisen nicht markierter Spiele erzeugen nie eine Nennung. Vorschläge (unterhalb der
   Schwelle) gibt es im Freitext nicht.
-  *Detektor:* Katalog mit markiertem „Stonehaven Saga“ (Alias „Stonesaga“, neutral erfunden) und
-  nicht markiertem „Das Spiel“: „Wie funktioniert Angeln in Stonesage?“, „Stonesagas
-  Angelregel?“, „Stonesaga-Regeln zum Angeln?“, „Wie geht Angeln bei stone saga?“ → Nennung
-  „Stonehaven Saga“; „Wie endet das Spiel?“ → keine. Katalog mit **genau einem** markierten
-  Spiel „Fujiyama“ und dem Satz „Was ist Fuji?“ → keine Nennung (Längenregel gilt auch mit einem
-  markierten Spiel). Zwei markierte Spiele „Brass: Birmingham“ und „Brass: Lancashire“ mit
-  gemeinsamem Alias „Brass“: „Wie viel Geld bei Brass?“ → beide genannt (REQ-SPF-7).
-  *Mutationsprobe:* Längenregel bei einem markierten Spiel aus → „Fuji“-Fall rot; Schwelle
-  0,7 → Gegenfälle aus REQ-SPF-15 rot; nicht markierte Spiele mit erkannt → DW1 (REQ-SPF-14) rot.
+  *Detektor:* Katalog mit markiertem, erfundenem „Felsensaga“ und nicht markiertem „Das
+  Spiel“: „Wie funktioniert Angeln in Felsensage?“, „Felsensagas Angelregel?“,
+  „Felsensaga-Regeln zum Angeln?“, „Wie geht Angeln bei felsen saga?“ → Nennung „Felsensaga“;
+  „Wie endet das Spiel?“ und „Was ist ein Felsen?“ → keine (nachgerechnet mit
+  `vorabmessung.nennt`). **Längenregel mit genau einem markierten Spiel** (A4): Katalog, in dem
+  nur „Kingdomino“ markiert ist → „Wie groß ist mein Kingdom?“ keine Nennung („kingdom“ gegen
+  „kingdomino“: Ratio 0,824 ≥ 0,8, Länge 0,70 < 0,8); Katalog, in dem nur das erfundene
+  „Stonesago“ markiert ist → „Wie viele Stones?“ keine Nennung („stones“ gegen „stonesago“: Ratio 0,800, Länge 0,67). Ohne
+  Längenregel träfen beide (nachgerechnet mit `rag._treffer_wert(…, laengenregel=False)`).
+  Zwei markierte Spiele „Brass: Birmingham“ und „Brass: Lancashire“ mit gemeinsamem Alias
+  „Brass“: „Wie viel Geld bei Brass?“ → beide genannt (REQ-SPF-7).
+  *Mutationsprobe:* Längenregel bei einem markierten Spiel aus → „Kingdom“- und „Stones“-Fall
+  rot; Schwelle 0,7 → Gegenfälle aus REQ-SPF-15 rot; nicht markierte Spiele mit erkannt → DW1m
+  (REQ-SPF-14) rot.
 
 - **REQ-SPF-5** — *If/Then, exakte Schreibweise eines anderen Spiels geht vor* (Annahme A5)
   Wenn Wörter einer Nachricht die Schreibweise eines Spiels im Index exakt bilden (markiert
@@ -210,29 +228,46 @@ liest Quelltext.
   *Mutationsprobe:* Freitext-Wahl nur für die eine Nachricht (nicht im Verlauf gezählt) →
   Folgefragen-Test rot (Rückfrage statt FCM).
 
-- **REQ-SPF-9** — *If/Then, anderes markiertes Spiel im laufenden Chat* (O1, engste Lesart A)
-  Wenn ein Spiel X gewählt ist und eine Frage-Nachricht eindeutig ein anderes markiertes Spiel
-  Y nennt, dann sucht die Pipe nicht, ruft kein LLM und antwortet mit einer Rückfrage, die mit
-  `RUECKFRAGE` beginnt und Y und X vorschlägt (in dieser Reihenfolge). X bleibt gewählt, bis der
-  Nutzer antwortet. Antwortet er mit Y oder X (Form (a) oder ausdrückliche Wahl), wird nach
-  D' (d) die Nachricht mit der Nennung im gewählten Spiel beantwortet, und dieses Spiel gilt
-  danach. Ist seine Antwort eine neue Frage (c), bleibt X gewählt. Ist X nicht markiert (etwa
-  ausdrücklich gewählt), gilt dasselbe.
-  *Detektor:* Pipe-Test: „Spiel: Food Chain Magnate“, Bestätigung, „Wie viel Geld gibt es bei
-  Brass Birmingham?“ (beide markiert) → Rückfrage mit „Brass: Birmingham“ vor „Food Chain
-  Magnate“, 0 LLM-Aufrufe; Antwort „Brass“ → „S. 41 “, Fußzeile Brass, Embedding-Eingabe ist die
-  Frage mit der Nennung; folgende „Und die Kette?“ → Brass. Andere Antwort „Food Chain Magnate“
-  → „S. 11 “ und die Frage mit der Nennung beantwortet. Antwort „Wie baue ich die Kette?“ →
-  FCM. Mit Brass **nicht** markiert: dieselbe Frage → FCM ohne Rückfrage (wie heute
-  `test_wahl_gilt_bis_zur_naechsten`).
-  *Mutationsprobe:* bei anderem markierten Spiel still wechseln → Rückfrage-Assertion rot;
-  still im alten Spiel bleiben → ebenso rot.
+- **REQ-SPF-9** — *When, anderes markiertes Spiel im laufenden Chat: Wechsel mit Ansage* (E2;
+  Wortlaut, Entfernen und Rekonstruktion: Annahmen A19 bis A21)
+  Wenn ein Spiel X gewählt ist (ausdrücklich oder aus dem Freitext, markiert oder nicht) und
+  eine Frage-Nachricht eindeutig ein anderes markiertes Spiel Y nennt (exakt oder unscharf),
+  dann wechselt die Wahl auf Y, und die Pipe beantwortet diese Nachricht aus Y. Die Antwort
+  beginnt mit genau einer Ansage-Zeile, gefolgt von einer Leerzeile:
+  `*Gewechselt zu <Y>, vorher <X>. Falls <X> gemeint war: „Spiel: <X>: <deine Frage>“.*`
+  Danach folgen die Antwort und die Fußzeile wie gewohnt („Quelle: <Y>, …“). Y gilt für den
+  restlichen Chat wie eine ausdrückliche Wahl. Die Ansage beginnt weder mit `RUECKFRAGE` noch mit
+  `KEIN_REGELHEFT` und zählt für D' (a)/(d) nicht als Rückfrage. Sie geht in späteren Aufrufen
+  nicht an das LLM (wie Fußzeile und Hinweis). Beim späteren Lesen des Verlaufs ergibt sich der
+  Wechsel allein aus der Nutzer-Nachricht mit der Nennung, nicht aus der Ansage. Ohne
+  gewähltes Spiel gibt es keine Ansage (REQ-SPF-6; die Fußzeile zeigt das Spiel). Im
+  Sprachmodus ohne `spiel` wird nicht gewechselt (REQ-SPF-12 (6)).
+  *Detektor:* Pipe-Test, beide Spiele markiert: „Spiel: Food Chain Magnate“, Bestätigung, „Wie
+  viel Geld gibt es bei Brass Birmingham?“ → Text beginnt mit `*Gewechselt zu Brass:
+  Birmingham, vorher Food Chain Magnate. Falls Food Chain Magnate gemeint war: „Spiel: Food Chain
+  Magnate: <deine Frage>“.*` und Leerzeile, enthält „S. 41 “, endet mit der Fußzeile „*Quelle:
+  Brass: Birmingham,“; Embedding-Eingabe ist die Frage. Gleich mit unscharfer Nennung „… bei
+  Bras Birmingam?“ (Wechsel per Tippfehler, Ansage ebenso). Folgefrage „Und die Kette?“ mit der
+  vorigen Antwort (samt Ansage) im Verlauf → Fußzeile Brass, keine Ansage; die an das LLM
+  geschickte Assistant-Nachricht des Verlaufs enthält weder „Gewechselt zu“ noch „Quelle:“
+  (genau „Antwort“). Nach der Ansage die Nachricht „Food Chain Magnate“ → genau „Ok, ab jetzt
+  Food Chain Magnate.“ ohne Suche (Namensnachricht, E4); würde die Ansage als Rückfrage gelesen,
+  käme nach D' (a) eine Suche mit der Frage davor. „Spiel: Food Chain Magnate: Wie viel Geld?“
+  nach der Ansage → „S. 11 “. Mit Brass **nicht** markiert: dieselbe Frage → FCM ohne Ansage
+  (wie `test_wahl_gilt_bis_zur_naechsten`). Ist X ausdrücklich gewählt und nicht markiert
+  („Spiel: Azul“ im Katalog-Test), wird ebenso gewechselt. `spiel_im_chat` ergibt für den
+  Verlauf mit Ansage dasselbe Spiel wie für denselben Verlauf, in dem die Ansage-Zeile
+  entfernt ist.
+  *Mutationsprobe:* Wechsel ohne Ansage → Ansage-Assertion rot; still in X bleiben →
+  „S. 41 “-Assertion rot; Ansage im Verlauf an das LLM → Verlauf-Assertion rot; Ansage beginnt
+  mit `RUECKFRAGE` → Namensnachricht-Fall rot (Suche statt „Ok, ab jetzt …“); Wechsel nur bei
+  exakter Nennung → Tippfehler-Fall rot.
 
-- **REQ-SPF-10** — *When, Namensnachricht eines markierten Spiels* (O3, engste Lesart A)
+- **REQ-SPF-10** — *When, Namensnachricht eines markierten Spiels* (E4)
   Wenn die letzte Nutzer-Nachricht ohne Rückfrage davor eine Namensnachricht eines markierten
   Spiels ist, dann gilt sie als Wahl ohne Frage wie `Spiel: X`: Antwort „Ok, ab jetzt X.“, keine
-  Suche, kein LLM; das Spiel gilt danach, auch wenn vorher ein anderes gewählt war (eine
-  Namensnachricht ist keine Vergleichsfrage, REQ-SPF-9 greift nicht). Im Verlauf ist sie wie
+  Suche, kein LLM; das Spiel gilt danach, auch wenn vorher ein anderes gewählt war (keine
+  Ansage nach REQ-SPF-9, die Bestätigung nennt das Spiel). Im Verlauf ist sie wie
   heute keine Frage, die nach D' (d) beantwortet würde. Direkt nach einer Rückfrage gilt
   weiterhin D' (a) bzw. (b) (REQ-SPF-11).
   *Detektor:* Pipe-Test: „Brass“ (markiert) als erste Nachricht → genau „Ok, ab jetzt Brass:
@@ -242,13 +277,14 @@ liest Quelltext.
   beantwortet „Wer beginnt?“ (D' (a), unverändert).
   *Mutationsprobe:* Namensnachricht als Frage durchgereicht → Embedding-Zähler rot.
 
-- **REQ-SPF-11** — *If/Then, Verhältnis zur Rückfragen-Kette* (O2, engste Lesart A)
+- **REQ-SPF-11** — *If/Then, Verhältnis zur Rückfragen-Kette* (E3)
   Wenn die Nachricht direkt einer Rückfrage folgt, dann gelten D' (a) bis (d) unverändert und
   zuerst: (a) wählt und beantwortet die Frage vor der ersten Rückfrage der Kette; (b) ergibt
   einen Vorschlag, auch wenn das vorgeschlagene Spiel markiert ist („Stonesaga natürlich“ →
   „Kein Regelheft zu „…“ … Meintest du …?“). Nur wenn D' die Nachricht als neue Frage (c)
   einordnet, wirkt die Erkennung im Freitext (REQ-SPF-6, -7, -9) auf **diese** neue Frage: Mit
-  eindeutiger Nennung wird sie im genannten Spiel beantwortet, die alte Frage nicht.
+  eindeutiger Nennung wird sie im genannten Spiel beantwortet, die alte Frage nicht; war schon
+  ein anderes Spiel gewählt, mit Ansage nach REQ-SPF-9.
   *Detektor:* `spiel_im_chat`, Brass markiert: („Wer beginnt?“, R, „Wer beginnt bei Brass?“) →
   Brass gewählt, beantwortet wird Nachricht 2 (nicht 0); („Wer beginnt?“, R, „Brass
   natürlich“) → `("unbekannt", "Brass natürlich", None, ["Brass: Birmingham"])` wie heute;
@@ -269,7 +305,8 @@ liest Quelltext.
   heutigen Verhalten (dieses Spiel, keine Rückfrage). (5) Der alte Weg ohne `INDEX_PATH` ist
   unberührt. (6) Wenn der Aufruf `regelfrage.sprache` wahr setzt, aber kein `spiel` nennt
   (Sprachmodus ohne Fußzeile), dann wird der Freitext nicht ausgewertet; es gilt D' (Annahme
-  A16: ohne Fußzeile wäre die Wahl unsichtbar).
+  A16: ohne Fußzeile wäre die Wahl unsichtbar); damit gibt es dort auch keinen Wechsel nach
+  REQ-SPF-9 ohne sichtbare Ansage.
   *Detektor:* (1) Pipe-Test mit `regelfrage.spiel="Brass"` und Nachricht „Wie verdiene ich
   Geld in Food Chain Magnate?“ (beide markiert) → „S. 41 “; `test_regelfrage_feld_hat_vorrang`
   unverändert grün. (2) „Spiel: Brass: Ist das wie Food Chain Magnate?“ → Brass, keine
@@ -295,7 +332,8 @@ liest Quelltext.
   Vorrat (Fragen ohne Nennung, mit einer/zwei Nennungen markierter und nicht markierter Spiele,
   Namensnachrichten, ausdrückliche Wahlen, Formen (a), Vorschlags- und (c)-Antworten): Jede
   Assistant-Nachricht erzeugt der Test aus dem Ergebnis von `spiel_im_chat` für den Verlauf bis
-  dahin (Antwort mit Marker `[Spiel=<Name>]`, bzw. die Rückfrage-/Meldungstexte der Pipe). Nach
+  dahin (Antwort mit Marker `[Spiel=<Name>]`, bei einem Wechsel nach REQ-SPF-9 mit der
+  Ansage-Zeile davor, bzw. die Rückfrage-/Meldungstexte der Pipe). Nach
   jeder Antwort mit Marker G hängt der Test „Und wie endet es?“ an: Ergebnis ist G. Kein
   Gegenbeispiel; die Zahl der geprüften Paare steht in der Testausgabe.
   *Mutationsprobe:* Spiel in einem Pipe-Attribut zwischengespeichert und bevorzugt → (a) rot;
@@ -341,8 +379,9 @@ liest Quelltext.
      → kein Spiel (REQ-SPF-5); die übrigen 97 ergeben dasselbe wie in
      `test_erste_frage_legt_nie_ein_spiel_fest`.
   2. Im laufenden Chat (Start „Spiel: Food Chain Magnate“, „Spiel: Azul“, „Wechsel zu
-     Everdell“): die beiden Carcassonne-/Codenames-Fragen ergeben die Rückfrage nach REQ-SPF-9,
-     alle übrigen dasselbe wie in `test_laufender_chat_wechselt_nie_ueber_freitext`.
+     Everdell“): die beiden Carcassonne-/Codenames-Fragen wechseln nach REQ-SPF-9 auf
+     Carcassonne bzw. Codenames, alle übrigen ergeben dasselbe wie in
+     `test_laufender_chat_wechselt_nie_ueber_freitext`.
   3. Trefferquote markierter Spiele, je als erste Nachricht, mit den hier festgeschriebenen
      Listen (vor der Implementierung festgelegt; Änderungen sind eine Spec-Änderung):
      - **Liste A, Pflicht** (exakt, Alias, Umlaut, Bindestrich; folgt aus REQ-SPF-4 und -6, jede
@@ -386,11 +425,11 @@ liest Quelltext.
   Die README nennt für 2 und 3 „typisch“ und „max“.
   *Detektor:* Laufzeittests in `test_chat.py` mit `assertLess(max(zeiten), …)` und Ausgabe von
   typisch/max.
-  Beleg der Budgets: Ein optimierter Prototyp (Grundlage) braucht im Maximum 71 ms (Fall 2) und
-  727 ms (Fall 3) auf dem Mac des Betreibers, die naive Umsetzung 157 ms und 1583 ms. Die
-  Budgets lassen dem Prototyp etwa den Faktor 1,4 Luft und schließen die naive Umsetzung aus.
-  Gemessen wird auf dem Rechner, auf dem die Suite läuft; liegt er deutlich unter dem Mac,
-  nennt der PR die Zahlen beider Prototypen dort.
+  Beleg der Budgets: `vorabmessung.py` (A22) misst den optimierten Prototyp im Maximum mit
+  74 ms (Fall 2) und 725 ms (Fall 3) auf dem Mac des Betreibers, die naive Umsetzung mit 265 ms
+  und 2704 ms. Die Budgets lassen dem Prototyp etwa den Faktor 1,35 Luft und schließen die
+  naive Umsetzung aus. Wer die Budgets auf einem anderen Rechner prüft, misst dort beide
+  Prototypen mit demselben Skript; ein verfehltes Budget ist ein roter Test, keine Lockerung.
   *Mutationsprobe:* keine (Laufzeit).
 
 - **REQ-SPF-17** — *Architektur, Schnittstelle und Testdaten*
@@ -418,7 +457,7 @@ und Mutationen festhalten:
 |---|---|---|
 | „keine Erkennung von Spielnamen im Freitext, auch nicht in der ersten Nachricht“ (`rag.py:859–861`, `test_chat.py` Docstring, README :750) | gilt weiter für nicht markierte Spiele; markierte nach REQ-SPF-4 bis -11 | nur markierte |
 | „Eine reine Namensnachricht ohne Rückfrage ist eine gewöhnliche Frage im aktuellen Spiel“ (`rag.py:880`) | Namensnachricht eines markierten Spiels ist eine Wahl ohne Frage (REQ-SPF-10) | nur markierte |
-| „Ein Name in einer Frage (‚Und bei Azul?‘) … wechselt nicht“ (README :777) | Nennung eines anderen markierten Spiels → Rückfrage (REQ-SPF-9) | nur markierte |
+| „Ein Name in einer Frage (‚Und bei Azul?‘) … wechselt nicht“ (README :777) | Nennung eines anderen markierten Spiels → Wechsel mit Ansage (REQ-SPF-9, E2) | nur markierte |
 | Rückfragen-Kette (a)–(d) (`rag.py:867–877`) | unverändert; Freitext wirkt nur auf (c) (REQ-SPF-11) | alle |
 | Ohne Wahl: `STANDARD_SPIEL`, einziges Spiel, sonst Rückfrage (README :780) | davor die eindeutige Nennung (REQ-SPF-6, -12) | nur markierte |
 | `SCHNITTSTELLE = 10` (`rag.py:881`, `openwebui_pipe.py:49`) | 11 (REQ-SPF-17) | — |
@@ -432,46 +471,7 @@ Freitext“ und müssen die Markierung nennen.
 
 ## Offene Entscheidungen
 
-Drei Produktentscheidungen; die Anforderungen oben folgen jeweils der **engsten Lesart**
-(Option A). Der Spec-Kritiker legt sie dem Menschen vor.
-
-- **O1 Anderes markiertes Spiel mitten im Chat (Vergleichsfrage)** (REQ-SPF-9; Issue, offener
-  Punkt 1)
-  Zwei Beispiele, an denen sich die Optionen unterscheiden: (V) Vergleich „Ist das wie bei Food
-  Chain Magnate?“ im Stonesaga-Chat; (W) klarer Wechsel „Wie funktioniert Angeln in
-  Stonesaga?“ im FCM-Chat. Die Pipe kann (V) und (W) nicht unterscheiden; jede Option behandelt
-  beide gleich.
-  - **A (engste Lesart, Empfehlung):** Rückfrage bei **jeder** Nennung eines anderen
-    markierten Spiels, die das genannte und das bisherige Spiel vorschlägt; die Antwort wählt,
-    und die Frage wird im gewählten Spiel beantwortet. (V): Rückfrage, Antwort „Stonesaga“ →
-    Antwort aus Stonesaga. (W): ebenfalls Rückfrage, obwohl der Wechsel klar ist; Antwort
-    „Stonesaga“ → Antwort aus Stonesaga, der Chat bleibt danach dort. Folge: nie still
-    gewechselt und nie still im falschen Heft geblieben; jeder Wechsel per Freitext kostet eine
-    Runde (oder `Wechsel zu X` vorab).
-  - **B:** wechseln. (W): sofort richtig aus Stonesaga. (V): aus dem FCM-Heft beantwortet, und
-    alle Folgefragen bleiben in FCM; sichtbar nur an der Fußzeile.
-  - **C:** nicht wechseln, solange ein Spiel gewählt ist (Freitext wirkt nur ohne Wahl). (V):
-    richtig im Stonesaga-Heft. (W): still aus dem FCM-Heft beantwortet (wie heute nach D');
-    Wechsel nur mit `Wechsel zu X`.
-- **O2 Name im Freitext nach einer Rückfrage** (REQ-SPF-11; Issue, offener Punkt 2)
-  - **A (engste Lesart, Empfehlung):** D' (a)–(d) gelten zuerst; der Freitext wirkt nur auf eine
-    Nachricht, die D' als neue Frage (c) einordnet, und dann wird **diese** neue Frage
-    beantwortet. „Stonesaga natürlich“ ergibt wie heute den Vorschlag „Meintest du
-    Stonesaga?“. Folge: Die Kette bleibt, wie sie in den Kritikrunden von D' festgezurrt wurde; in
-    seltenen Fällen eine Runde mehr.
-  - **B:** Für markierte Spiele ersetzt die Nennung den Vorschlag (b): „Stonesaga natürlich“
-    wählt direkt und beantwortet die Frage vor der Rückfrage; (c) wie A. Folge: eine Runde
-    weniger, aber die Grenze zwischen (b) und (c) („höchstens 3 Wörter neben dem Namen, kein
-    Fragezeichen“) entscheidet dann darüber, **welche** Frage beantwortet wird.
-- **O3 Nur der Name als Nachricht** (REQ-SPF-10; nicht im Issue, folgt aus der Erkennung)
-  - **A (engste Lesart, Empfehlung):** Eine Namensnachricht eines markierten Spiels ist eine
-    Wahl ohne Frage („Ok, ab jetzt X.“), auch im laufenden Chat. Folge: „Stonesaga“ allein
-    wechselt; eine Suche nach dem bloßen Namen gibt es nicht. Konsistent mit D' (d), wo eine
-    Namensnachricht schon heute keine Frage ist.
-  - **B:** Sie ist eine Frage-Nachricht wie jede andere: ohne Wahl wird das Spiel gewählt und im
-    Heft nach dem Namen gesucht, im laufenden Chat greift O1. Folge: keine Sonderregel, aber
-    eine Antwort auf die „Frage“ „Stonesaga“ und im laufenden Chat eine Rückfrage auf eine
-    eindeutige Absicht.
+Keine. O1 bis O3 aus Fassung 1 und 2 sind entschieden (E2 bis E4).
 
 ## Entscheidungen des Menschen
 
@@ -480,6 +480,18 @@ Drei Produktentscheidungen; die Anforderungen oben folgen jeweils der **engsten 
   heute; kein Gedächtnis über Chats hinweg (unsichtbarer Zustand); ein neuer Chat beginnt ohne
   Wahl, also mit der Rückfrage (REQ-SPF-8, -13). Die Vergleichsfrage blieb ausdrücklich offen
   (O1).
+- Tobias, 2026-12-23, im Chat, Antwort „O1 D, O2 A, O3 A“ auf die Vorlage nach Runde 2 des
+  Spec-Kritikers (O1 mit A Rückfrage, B Wechsel, C kein Wechsel; D ist die in der Vorlage
+  ergänzte Variante „Wechsel mit sichtbarer Ansage“, in Fassung 2 nicht beschrieben). Die Nummerierung E2 bis E4 folgt auf E1.
+- **E2 Anderes markiertes Spiel im laufenden Chat (O1 → D):** Nennt eine Nachricht im laufenden
+  Chat eindeutig ein anderes markiertes Spiel, wird gewechselt und der Wechsel sichtbar
+  angesagt (erste Zeile der Antwort, Rückweg „Spiel: <X>“), danach Antwort aus dem neuen Spiel
+  mit Fußzeile; die neue Wahl gilt für den Rest des Chats. Gilt für Vergleichsfragen und klare
+  Wechsel gleichermaßen, auch bei unscharfer Nennung (REQ-SPF-9; A19 bis A21).
+- **E3 Name im Freitext nach einer Rückfrage (O2 → A):** D' (a) bis (d) gelten zuerst; der
+  Freitext wirkt nur auf eine neue Frage (c), und dann wird diese beantwortet (REQ-SPF-11).
+- **E4 Nur der Name als Nachricht (O3 → A):** Eine Namensnachricht eines markierten Spiels ist
+  eine Wahl ohne Frage („Ok, ab jetzt X.“), auch im laufenden Chat (REQ-SPF-10).
 
 ## Annahmen
 
@@ -519,7 +531,7 @@ Drei Produktentscheidungen; die Anforderungen oben folgen jeweils der **engsten 
 - **A9 Text der Rückfragen:** Alle neuen Rückfragen beginnen mit `RUECKFRAGE` und folgen der
   bestehenden Form für Mehrdeutiges (`openwebui_pipe.py:549`: „Meintest du X oder Y? Schreib zum
   Beispiel „Spiel: X“.“), damit D' (a)/(d) sie als Rückfrage erkennt und die Antwort die
-  richtige Frage beantwortet. Reihenfolge bei O1: genanntes Spiel zuerst, dann das bisherige.
+  richtige Frage beantwortet.
   Die Rückfrage ohne Wahl (`openwebui_pipe.py:364`) bleibt wörtlich, wie sie ist.
 - **A10 Wortgrenzen:** Bindestrich und Apostroph trennen Wörter, damit „Stonesaga-Regeln“ und
   „Aeon's End“ treffen; ein zusammengeschriebenes Kompositum („Stonesagaregeln“) trifft nicht
@@ -546,6 +558,30 @@ Drei Produktentscheidungen; die Anforderungen oben folgen jeweils der **engsten 
 - **A17 D'-Referenz als Datei:** Tests laufen ohne git (`test_pipe_alt.py`), der Stand
   `1e3a5c0` ist zur Testzeit also nicht ausführbar. Wie `pipe_referenz.json` wird er einmal
   erzeugt und eingecheckt; der Vergleich prüft die Wirkung, nicht den Quelltext der Tests.
+- **A19 Wortlaut der Ansage (E2):** `*Gewechselt zu <Y>, vorher <X>. Falls <X> gemeint war:
+  „Spiel: <X>: <deine Frage>“.*`, eine Zeile, kursiv wie die Fußzeile, dann eine Leerzeile.
+  Sie nennt beide Spiele und den Rückweg mit Frage, weil `Spiel: <X>` allein nur bestätigt und
+  die Frage nicht neu beantwortet. Sie beginnt mit `*Gewechselt zu `, also weder mit
+  `RUECKFRAGE` noch mit `KEIN_REGELHEFT`: Die nächste Nutzer-Nachricht ist damit kein
+  Wahl-Versuch nach D' (a)/(b), und eine Antwort „X“ ist eine Namensnachricht (E4), die
+  wechselt, statt nach (d) die Frage vor der Ansage zu beantworten.
+- **A20 Ansage nicht an das LLM:** `ohne_fusszeile` (`openwebui_pipe.py:70`) entfernt auf dem
+  Index-Weg zusätzlich eine Ansage-Zeile, die **am Anfang** einer Assistant-Nachricht steht
+  (verankertes Muster, wie `_FUSSZEILE_INDEX` am Ende). Grund wie bei der Fußzeile: Das Modell
+  soll im Verlauf nur seine eigene Antwort sehen; eine Zeile „vorher <X>“ lädt es ein, über X
+  zu reden. Nutzertext und Ansagen mitten in einer Antwort bleiben unangetastet.
+- **A21 Rekonstruktion aus der Nutzer-Nachricht, nicht aus der Ansage:** `spiel_im_chat` liest
+  den Verlauf wie heute aus den Nutzer-Nachrichten und den Rückfragen: Eine Frage-Nachricht mit
+  eindeutiger Nennung eines anderen markierten Spiels setzt beim Nachlesen dasselbe Spiel, das
+  die Pipe damals verwendet hat (REQ-SPF-13). Die Ansage ist reine Anzeige und wird nicht
+  ausgewertet; sonst gäbe es zwei Quellen für dieselbe Wahl, und eine in Open WebUI bearbeitete
+  oder neu erzeugte Antwort könnte die Wahl verschieben. Kein Zustand außerhalb des Chats.
+- **A22 Vorabmessung als Skript neben der Spec:** `.specify/specs/spiel-freitext/vorabmessung.py`
+  statt `messung/`: Es ist ein Beleg dieser Spec (wie `vorabmessung.json` der Specs
+  `mehrbuch-bestand` und `einlese-qualitaet`), kein Messwerkzeug des Betriebs. Es macht die
+  Budgets aus REQ-SPF-16 und die Listenwerte aus REQ-SPF-15 nachprüfbar, auch für die
+  Umsetzungsstation. Deshalb ist die Ersatzregel „der PR nennt die Zahlen“ gestrichen. Das
+  Skript liest nur `rag.py` und `test_chat.py`, schreibt nichts und braucht kein Netz.
 - **A18 Listen in der Spec:** Die Listen aus REQ-SPF-15 Punkt 3 stehen wörtlich hier, damit die
   Umsetzung sie nicht passend wählen kann. Pflicht sind nur exakte Nennungen (folgen aus
   REQ-SPF-4/-6) und die Gegenfälle; Tippfehler und Beugungen sind der Messwert, den das Issue
@@ -577,17 +613,24 @@ Drei Produktentscheidungen; die Anforderungen oben folgen jeweils der **engsten 
   „Kingdomino“, nur durch REQ-SPF-5 gesperrt, weil „Dominion“ selbst ein Spiel im Index ist).
   Schutz ist die Auswahl der markierten Spiele und ihrer Aliase; der Smoke misst das für die
   Live-Markierung.
-- **G5** Eine Vergleichsfrage mit zwei markierten Spielen bekommt eine Rückfrage; beantwortet
-  wird sie nur aus einem Heft.
+- **G5** Eine Vergleichsfrage, die zwei markierte Spiele nennt, bekommt eine Rückfrage
+  (REQ-SPF-7); eine, die nur das andere Spiel nennt („Ist das wie bei Food Chain Magnate?“ im
+  Stonesaga-Chat), wechselt mit Ansage (E2) und wird aus dem anderen Heft beantwortet. Aus zwei
+  Heften zugleich antwortet die Pipe nie.
 - **G6** Ein neuer Chat kennt das Spiel des vorigen nicht (E1); die erste allgemeine Frage
   bekommt die Rückfrage.
+- **G8** Sind ein Grundspiel und eine eigenständig geführte Erweiterung beide markiert
+  („Everdell“ und „Everdell: Pearlbrook“), nennt „Wie geht Everdell: Pearlbrook?“ beide (die
+  Wortfolge „Everdell“ ist eine exakte Nennung des Grundspiels) und ergibt die Rückfrage nach
+  REQ-SPF-7. Keine Regel in dieser Spec (F2).
 - **G7** Die Erkennung prüft Wörter aus Buchstaben und Ziffern; Titel aus Sonderzeichen allein
   oder in nicht-lateinischer Schrift sind nicht getestet.
 
 ## Folge-Issues
 
-- **F1** Antwort aus zwei Heften für Vergleichsfragen (G5), falls O1 so entschieden wird, dass
-  Vergleiche häufig in Rückfragen enden.
+- **F2** Längste exakte Nennung schluckt enthaltene kürzere (G8), damit eine markierte
+  Erweiterung neben ihrem markierten Grundspiel ohne Rückfrage gewählt wird.
+- **F1** Antwort aus zwei Heften für Vergleichsfragen (G5).
 
 ## Berührte Pfade
 
@@ -596,8 +639,10 @@ Drei Produktentscheidungen; die Anforderungen oben folgen jeweils der **engsten 
   `spiele_im_index` (Markierung mit Fallback), `katalog_aus_index`/`chat_woerterbuch` (Markierung
   in den Katalog), `spiel_im_chat` (Erkennung, Rückfragen nach REQ-SPF-7/-9, Namensnachricht),
   Ausgabe von `aktualisiere_index`, Kommentarblock „Spiel im Chat“, `SCHNITTSTELLE`
-- `openwebui_pipe.py`: `MIN_SCHNITTSTELLE`, `_RAG_INDEX_WEG`, `_spiel_aus_verlauf` (neue
-  Rückfrage-Art, Docstring); `_waehle_spiel` und `_antworte_index` nur falls nötig
+- `openwebui_pipe.py`: `MIN_SCHNITTSTELLE`, `_RAG_INDEX_WEG`, `_spiel_aus_verlauf` (Wechsel mit
+  Ansage, Rückfrage bei mehreren Nennungen, Docstring), `_antworte_index` (Ansage-Zeile vor der
+  Antwort), `ohne_fusszeile` (Ansage aus dem Verlauf entfernen, A20); `_waehle_spiel` nur falls
+  nötig
 - `test_chat.py`: neue Testklassen (Erkennung, Katalog mit Markierung M, Trefferliste,
   Eigenschaftstest, Laufzeit); bestehende Tests unverändert
 - `test_pipe_index.py`: neue Tests (Freitext-Wahl, Rückfragen, Vorrang, alter Index ohne
@@ -610,7 +655,8 @@ Drei Produktentscheidungen; die Anforderungen oben folgen jeweils der **engsten 
 - `chat_referenz.json`, `chat_referenz.py` (neu): D'-Referenz und ihr Erzeuger (REQ-SPF-14, A17)
 - `README.md`: Abschnitt „Viele Spiele (Index-Weg)“, Chat-Teil (`README.md:750–785`),
   `spiel.json`-Felder, Laufzeitzahlen
-- `.specify/specs/spiel-freitext/spec.md`: diese Spec
+- `.specify/specs/spiel-freitext/spec.md`, `spec-kritik.json`, `vorabmessung.py`: diese Spec,
+  Kritikprotokoll, Vorabmessung (A22)
 
 Kein Pfad trifft die Sicherheits-Globs (`**/auth/**`, `**/security/**`, `**/payment/**`).
 
@@ -672,12 +718,16 @@ Betreiber). Die Pipe wird in Python gegen die Kopie betrieben (`op.Pipe()` mit
    Live-Spiel im Text (etwa „Wie funktioniert der Nemesis-Zug in Aeon's End?“) → Rückfrage.
    Neuer Chat „Ist Stonesaga wie Food Chain Magnate?“ → Rückfrage mit beiden Namen; Antwort
    „Stonesaga“ → diese Frage, Fußzeile Stonesaga.
-4. **Vergleich im laufenden Chat (O1):** im Stonesaga-Chat „Ist das wie bei Food Chain
-   Magnate?“ → nach O1-A Rückfrage mit Food Chain Magnate und Stonesaga, kein LLM-Aufruf;
-   Antwort „Stonesaga“ → Antwort aus Stonesaga, folgende Frage bleibt in Stonesaga.
+4. **Wechsel im laufenden Chat (E2):** im Stonesaga-Chat „Ist das wie bei Food Chain
+   Magnate?“ → erste Zeile „*Gewechselt zu Food Chain Magnate, vorher Stonesaga. Falls
+   Stonesaga gemeint war: „Spiel: Stonesaga: <deine Frage>“.*“, dann Antwort aus FCM mit
+   Fußzeile FCM; „Und wie endet das Spiel?“ → FCM ohne Ansage. Im FCM-Chat „Wie funktioniert
+   Angeln in Stonesage?“ → Ansage „Gewechselt zu Stonesaga, vorher Food Chain Magnate …“,
+   Antwort aus Stonesaga. Prüfen, dass die Antwort des Modells die Ansage nicht aufgreift (sie
+   geht nicht in den Verlauf).
 5. **Namensnachricht und Kette:** neuer Chat „Food Chain Magnate“ → „Ok, ab jetzt Food Chain
-   Magnate.“ (O3-A). Neuer Chat „Wer beginnt?“ → Rückfrage → „Stonesaga natürlich“ → Vorschlag
-   „Meintest du Stonesaga?“ (O2-A) → „Stonesaga“ → beantwortet „Wer beginnt?“.
+   Magnate.“ (E4). Neuer Chat „Wer beginnt?“ → Rückfrage → „Stonesaga natürlich“ → Vorschlag
+   „Meintest du Stonesaga?“ (E3) → „Stonesaga“ → beantwortet „Wer beginnt?“.
 6. **Unverändert:** Aufruf mit `regelfrage: {"spiel": "Food Chain Magnate"}` und der Nachricht
    „Wie funktioniert Angeln in Stonesaga?“ → Fundstellen aus Food Chain Magnate. Zweiter neuer
    Chat nach Schritt 2 mit „Und wie endet das Spiel?“ → Rückfrage (E1).
@@ -695,7 +745,8 @@ Betreiber). Die Pipe wird in Python gegen die Kopie betrieben (`op.Pipe()` mit
   gewählten Live-`spiel.json` und `rag.py index --alle` auf dem Host schalten die Erkennung ein
   (G1). Der Live-Index bekommt dabei die neue Spalte (`_migriere_schema`); bis dahin liest die
   neue Pipe den alten Index ohne Fehler (REQ-SPF-3).
-- In Open WebUI: Schritte 2, 3 und 6 im echten Chat wiederholen; die Fußzeile nennt das Spiel.
+- In Open WebUI: Schritte 2, 3, 4 und 6 im echten Chat wiederholen; die Ansage steht als
+  erste Zeile über der Antwort; die Fußzeile nennt das Spiel.
   Home Assistant: eine Sprachfrage mit `regelfrage.spiel` antwortet wie vorher.
 
 ## Tier
