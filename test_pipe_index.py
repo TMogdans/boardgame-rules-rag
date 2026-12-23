@@ -889,7 +889,6 @@ class TestFassung4aPipe(FreitextBasis):
         with open(self.spiel_json(L), "w", encoding="utf-8") as f:
             json.dump(meta, f, ensure_ascii=False, indent=2)
 
-    @unittest.skip("devloop: REQ-SPF-18 (1) Brass: Lancashire verdraengt den markierten Alias Brass (Pipe)")
     def test_req_spf_18_laengster_titel_pipe(self):
         """[REQ-SPF-18] (1) "Brass: Lancashire" nennt Birmingham nicht: neuer Chat -> Rueckfrage, im Lancashire-Chat
         Antwort aus Lancashire ohne Ansage, "Brass: Lancashire" allein ist dort eine gewoehnliche Frage; "Brass"
@@ -927,7 +926,6 @@ class TestFassung4aPipe(FreitextBasis):
         text = self.chat(q)
         self.assertIn("*Quelle: Brass: Birmingham,", text)
 
-    @unittest.skip("devloop: REQ-SPF-7 E6 gemeinsamer Alias markiert/unmarkiert -> Rueckfrage (Pipe)")
     def test_req_spf_7_e6_pipe(self):
         """[REQ-SPF-7] E6: "Brass" -> Rueckfrage mit beiden, keine Suche, kein LLM; "Brass: Lancashire" darauf
         beantwortet die Frage aus Lancashire; im FCM-Chat dieselbe Rueckfrage ohne Ansage, danach "Und die
@@ -958,7 +956,6 @@ class TestFassung4aPipe(FreitextBasis):
         text = self.chat(*self.START, "Wie viel Geld gibt es bei Brass Birmingham?")
         self.assertTrue(text.startswith(ansage(BN, AN) + "\n\n"), text)
 
-    @unittest.skip("devloop: REQ-SPF-10 E6 Namensnachricht mit gemeinsamem Namen wie Spiel: <Name> (Pipe)")
     def test_req_spf_10_e6_pipe(self):
         """[REQ-SPF-10] E6: "Brass" ergibt dieselbe Antwort wie "Spiel: Brass" in diesem Index (Rueckfrage mit
         beiden, 0 LLM-Aufrufe); darauf "Brass: Lancashire" -> "Ok, ab jetzt Brass: Lancashire." (D')."""

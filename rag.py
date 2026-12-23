@@ -887,8 +887,15 @@ def ordne_spiel(anfrage, katalog, schwelle=0.8):
 #   Nennung: eine Wortfolge trifft eine Schreibweise eines markierten Spiels exakt oder
 #       unscharf wie ordne_spiel bei mehreren Spielen (Ratio >= 0,8, Laenge >= 0,8, immer);
 #       bilden Woerter exakt die Schreibweise irgendeines Spiels im Index, zaehlt keine
-#       Wortfolge mit diesen Woertern als unscharfe Nennung (REQ-SPF-4, -5).
-#   Genau ein markiertes Spiel genannt: es wird gewaehlt und diese Nachricht beantwortet,
+#       Wortfolge mit diesen Woertern als unscharfe Nennung (REQ-SPF-4, -5). Nur Titel IM
+#       INDEX sperren: "Stone Age" (nicht im Index) trifft eine markierte "Stonesaga" (G4).
+#   Laengster Titel (E5, REQ-SPF-18): eine exakte Nennung, die ganz in einer laengeren
+#       Schreibweise eines anderen Spiels im Index liegt, faellt weg ("Brass" in "Brass:
+#       Lancashire"); ein nicht markierter laengerer Titel waehlt dabei selbst nichts.
+#   Gemeinsame Schreibweise (E6): teilt ein nicht markiertes Spiel die getroffene
+#       Schreibweise ("Brass"), zaehlt es mit -> Rueckfrage, auch unscharf und im laufenden
+#       Chat. Wer nur das markierte meint, entfernt den Alias beim anderen.
+#   Genau ein Spiel genannt (markiert): es wird gewaehlt und diese Nachricht beantwortet,
 #       auch im laufenden Chat (Wechsel; die Pipe sagt ihn in der ersten Zeile an, die
 #       Ansage zaehlt nicht als Rueckfrage und wird hier nicht gelesen). Zwei oder mehr:
 #       Rueckfrage, das Spiel bleibt (REQ-SPF-6 bis -9).
@@ -958,14 +965,21 @@ def _zeichen(s):
 
 
 def chat_nennungen(text, wb, _matcher=None):
-    """(genannt, voll): markierte Spiele, die text nennt (REQ-SPF-4, -5), und die, die die GANZE
+    """(genannt, voll): Spiele, die text nennt (REQ-SPF-4, -5, -7, -18), und die, die die GANZE
     Wortfolge des Textes nennt (Namensnachricht). Ohne Markierung immer (set(), set()).
 
     Exakt: eine Wortfolge (Woerter ohne Trenner aneinander, chat_norm) ist eine Schreibweise.
     Unscharf: difflib-Ratio >= 0,8 und Laengenverhaeltnis >= 0,8 gegen eine Schreibweise eines
     markierten Spiels; zwei Spiele fast gleichauf (MEHRDEUTIG_ABSTAND) sind beide genannt. Eine
-    Wortfolge mit einem Wort, das zu einer exakten Schreibweise irgendeines Spiels gehoert, zaehlt
-    nie unscharf ("in Dominion" ist nicht "Kingdomino", wenn "Dominion" im Index ist).
+    Wortfolge mit einem Wort, das zu einer exakten Schreibweise irgendeines Spiels IM INDEX gehoert,
+    zaehlt nie unscharf ("in Dominion" ist nicht "Kingdomino", weil "Dominion" im Index ist). Ein
+    Titel ausserhalb des Index sperrt nichts: "Stone Age" trifft eine markierte "Stonesaga" (G4).
+    Laengster Titel (E5, REQ-SPF-18): Liegt eine exakte Wortfolge ganz in einer laengeren exakten
+    Schreibweise eines Spiels im Index (markiert oder nicht), faellt sie fuer jedes Spiel weg, dem
+    die laengere nicht gehoert (A28) -- "Brass" in "Brass: Lancashire". Gemeinsame Schreibweise
+    (E6): Getroffen wird eine Schreibweise; gehoert sie einem markierten Spiel, zaehlen ALLE ihre
+    Besitzer, auch nicht markierte (mehrdeutig -> Rueckfrage), exakt wie unscharf (A27). Eine
+    Schreibweise nur nicht markierter Spiele nennt nichts.
     Laufzeit (REQ-SPF-16): Laengenfilter, Zeichen-Multiset-Schranke (= quick_ratio) vor difflib,
     Abbruch der Wortfolge nach Laenge; _matcher: SequenceMatcher je Schreibweise fuer einen Aufruf."""
     if not getattr(wb, "markiert", None):
@@ -974,6 +988,7 @@ def chat_nennungen(text, wb, _matcher=None):
     n = len(toks)
     genannt, voll = set(), set()
     belegt = [False] * n
+    spannen = []                               # (i, j, Besitzer) jeder exakten Schreibweise im Index
     for i in range(n):
         w = ""
         for j in range(i, n):
@@ -984,10 +999,16 @@ def chat_nennungen(text, wb, _matcher=None):
             if namen:
                 for k in range(i, j + 1):
                     belegt[k] = True
-                treffer = namen & wb.markiert
-                genannt |= treffer
-                if i == 0 and j == n - 1:
-                    voll |= treffer
+                spannen.append((i, j, namen))
+    for i, j, namen in spannen:
+        # REQ-SPF-18 je Besitzer: weg, wenn eine laengere exakte Wortfolge eines anderen Spiels sie ganz enthaelt
+        bleiben = {name for name in namen
+                   if not any(a <= i and j <= b and (a, b) != (i, j) and name not in andere
+                              for a, b, andere in spannen)}
+        if bleiben & wb.markiert:              # E6: dann zaehlen alle verbliebenen Besitzer
+            genannt |= bleiben
+            if i == 0 and j == n - 1:
+                voll |= bleiben
     matcher = {} if _matcher is None else _matcher
     for i in range(n):
         w, zw = "", {}
@@ -1016,12 +1037,13 @@ def chat_nennungen(text, wb, _matcher=None):
                 m.set_seq1(w)
                 r = m.ratio()
                 if r >= FREITEXT_SCHWELLE:
-                    for name in namen:
-                        if r > werte.get(name, 0.0):
-                            werte[name] = r
+                    werte[f] = r
             if werte:
                 bester = max(werte.values())
-                knapp = {name for name, r in werte.items() if bester - r < MEHRDEUTIG_ABSTAND}
+                knapp = set()
+                for f, r in werte.items():
+                    if bester - r < MEHRDEUTIG_ABSTAND:
+                        knapp |= wb[f]         # A27: alle Besitzer der Schreibweise, auch nicht markierte
                 genannt |= knapp
                 if i == 0 and j == n - 1:
                     voll |= knapp
