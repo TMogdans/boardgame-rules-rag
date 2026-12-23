@@ -611,8 +611,15 @@ Keine. O1 bis O3 aus Fassung 1 und 2 sind entschieden (E2 bis E4).
 - **G4** Unscharfe Treffer auf Wörter oder Wortfolgen, die einer markierten Schreibweise
   ähneln, bleiben möglich (≥ 0,8, Länge ≥ 0,8), auch über Wortgrenzen hinweg („in Dominion“ ~
   „Kingdomino“, nur durch REQ-SPF-5 gesperrt, weil „Dominion“ selbst ein Spiel im Index ist).
-  Schutz ist die Auswahl der markierten Spiele und ihrer Aliase; der Smoke misst das für die
-  Live-Markierung.
+  REQ-SPF-5 sperrt nur Titel **im Index**. Ein Titel außerhalb des Index wird als das markierte
+  Spiel gelesen, wenn er ihm ähnelt; gemessen: Stonesaga markiert, „Stone Age“ nicht im Index
+  → „stoneage“ gegen „stonesaga“ Ratio 0,824, Länge 0,889 → Nennung von Stonesaga. „Wie geht
+  Angeln bei Stone Age?“ in einem neuen Chat wählt Stonesaga; „Ist das wie bei Stone Age?“ im
+  FCM-Chat ergibt `("frage", "Stonesaga", 2, None)`, die Pipe wechselt mit Ansage und antwortet
+  aus dem Stonesaga-Heft. Sichtbar sind Ansage und Fußzeile, der Rückweg ist „Spiel: <X>:
+  <Frage>“. Einen Schutz dagegen gibt es nicht; Smoke-Schritt 7 (nur die 100 Fragen aus
+  `test_chat.FRAGEN`) misst diese Klasse nicht. Der Betreiber spielt vor dem Markieren bekannte
+  Fremdtitel nahe den markierten Namen und Aliasen gegen `spiel_im_chat` durch (F3).
 - **G5** Eine Vergleichsfrage, die zwei markierte Spiele nennt, bekommt eine Rückfrage
   (REQ-SPF-7); eine, die nur das andere Spiel nennt („Ist das wie bei Food Chain Magnate?“ im
   Stonesaga-Chat), wechselt mit Ansage (E2) und wird aus dem anderen Heft beantwortet. Aus zwei
@@ -625,12 +632,31 @@ Keine. O1 bis O3 aus Fassung 1 und 2 sind entschieden (E2 bis E4).
   REQ-SPF-7. Keine Regel in dieser Spec (F2).
 - **G7** Die Erkennung prüft Wörter aus Buchstaben und Ziffern; Titel aus Sonderzeichen allein
   oder in nicht-lateinischer Schrift sind nicht getestet.
+- **G9** Mit gesetztem `STANDARD_SPIEL` und ohne Wahl im Verlauf wechselt eine Freitext-Nennung
+  eines markierten Spiels ohne Ansage: Die Antworten davor kamen aus `STANDARD_SPIEL`, das keine
+  Wahl im Verlauf ist; die Pipe zeigt das neue Spiel nur in der Fußzeile (spec-konform nach
+  REQ-SPF-6/-9 und A8; live ist `STANDARD_SPIEL` leer).
+- **G10** Bei einem Wechsel nach REQ-SPF-9 wertet `chat_wechsel` den Verlauf ein zweites Mal aus
+  (ohne die letzte Nachricht), um das vorher gewählte Spiel für die Ansage zu bestimmen. Das
+  kostet nur, wenn die letzte Nachricht das Spiel nennt, verdoppelt dann aber die Auswertung:
+  vom Kritiker gemessen Fall 3 aus REQ-SPF-16 mit Wechsel max ~324 ms (der Laufzeittest misst nur
+  `spiel_im_chat`); konstruiert (20 markierte Spiele × 11 Schreibweisen, Nachrichten mit 300
+  Wörtern) bis 12 s. Kein realer Nutzungspfad bekannt; nicht durch einen Laufzeittest belegt.
+- **G11** Eine Nachricht, die nur aus den Namen zweier **verschiedener** markierter Spiele besteht
+  („Food Chain Magnate Brass Birmingham“), ist keine Namensnachricht (keine einzelne Nennung),
+  sondern eine Frage mit zwei Nennungen: Rückfrage nach REQ-SPF-7, und nach der Antwort
+  („Brass: Birmingham“) wird nach D' (d) mit dem ganzen Namenstext gesucht. Eine Namensnachricht
+  mit gemeinsamem Alias („Brass“, zwei markierte Spiele) bestätigt dagegen nach der Rückfrage
+  nur („Ok, ab jetzt …“), wie `Spiel: Brass`.
 
 ## Folge-Issues
 
 - **F2** Längste exakte Nennung schluckt enthaltene kürzere (G8), damit eine markierte
   Erweiterung neben ihrem markierten Grundspiel ohne Rückfrage gewählt wird.
 - **F1** Antwort aus zwei Heften für Vergleichsfragen (G5).
+- **F3** Ausschlussliste bekannter Fremdtitel je markiertem Spiel (z. B. „Stone Age“ bei
+  Stonesaga), die wie ein exakter Titel im Index unscharfe Nennungen sperrt (G4), und ein
+  Prüfwerkzeug, das eine Titelliste gegen die Live-Markierung durchspielt.
 
 ## Berührte Pfade
 

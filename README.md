@@ -797,7 +797,20 @@ noch die Frage ein. Dann gilt:
       "Felsensage", "Bras Birmingam"). Zusammengeschriebenes ("Carcassonneregeln") trifft
       nicht. Bilden Woerter exakt den Namen eines anderen Spiels im Index (auch eines nicht
       markierten), zaehlt keine Wortfolge mit diesen Woertern unscharf: "Kann ich wie in
-      Dominion Karten kaufen?" ist nicht "Kingdomino".
+      Dominion Karten kaufen?" ist nicht "Kingdomino" -- aber nur, weil "Dominion" im Index
+      ist.
+    - **Grenze: Titel ausserhalb des Index.** Gegen Spiele, die nicht im Index stehen, gibt
+      es keinen Schutz. Aehnelt ein solcher Titel einer markierten Schreibweise, wird er als
+      das markierte Spiel gelesen. Gemessen: Stonesaga markiert, "Stone Age" nicht im Index
+      -> "stoneage" gegen "stonesaga" Ratio 0,824, Laengenverhaeltnis 0,889, also ein
+      Treffer. "Wie geht Angeln bei Stone Age?" waehlt in einem neuen Chat Stonesaga; "Ist
+      das wie bei Stone Age?" im laufenden Food-Chain-Magnate-Chat wechselt mit Ansage und
+      antwortet aus dem Stonesaga-Heft. Sichtbar ist das an Ansage und Fusszeile; der Nutzer
+      korrigiert mit `Spiel: Food Chain Magnate: <Frage>`. **Vor dem Markieren** sollte der
+      Betreiber bekannte Titel, die einem markierten Namen oder Alias aehneln (andere Spiele,
+      Erweiterungen, Vorgaenger), gegen `rag.spiel_im_chat` mit dem Live-Katalog durchspielen
+      und bei einem Treffer das Spiel nicht markieren oder den Alias aendern. Der Smoke der
+      Spec (100 Fragen) findet solche Faelle nicht. Spec G4, Folge-Issue F3.
     - Genau ein markiertes Spiel genannt und noch keines gewaehlt: es wird gewaehlt, diese
       Frage wird mit ihrem unveraenderten Text beantwortet, die Fusszeile nennt das Spiel.
       Folgefragen ohne Nennung bleiben in diesem Spiel.
@@ -819,7 +832,10 @@ noch die Frage ein. Dann gilt:
       (`regelfrage.sprache` ohne `spiel`: ohne Fusszeile waere die Wahl unsichtbar).
     - Gemessen mit dem Katalog aus `test_chat.py` (52 Titel, zehn markiert): Tippfehler und
       Beugungen (Liste B der Spec) Treffer 11/11; von den 100 Fragen ohne Spielangabe waehlen
-      nur die zwei, die ein markiertes Spiel nennen, ein Spiel.
+      nur die zwei, die ein markiertes Spiel nennen, ein Spiel. Das gilt fuer diesen Katalog
+      und diese Fragen, nicht fuer jede Live-Markierung (siehe die Grenze oben).
+    - Mit gesetztem `STANDARD_SPIEL` und ohne Wahl im Chat wechselt eine Nennung ohne
+      Ansage; das neue Spiel steht nur in der Fusszeile (Spec G9).
   - Ohne Wahl: eine eindeutige Nennung eines markierten Spiels (siehe oben), sonst Valve
     `STANDARD_SPIEL`, sonst das einzige Spiel im Index, sonst die Rueckfrage "Zu welchem
     Spiel ist die Frage? Schreib zum Beispiel „Spiel: …“".
@@ -832,7 +848,11 @@ noch die Frage ein. Dann gilt:
     151 ms (max 156 ms) -- Budget der Spec 100 bzw. 1000 ms. Auf demselben Rechner misst
     `.specify/specs/spiel-freitext/vorabmessung.py` den Prototyp der Spec mit 78/755 ms (max),
     die naive Umsetzung mit 289/2820 ms; die Umsetzung haelt je Schreibweise einen
-    `SequenceMatcher` und zaehlt die Zeichen der Wortfolge fortlaufend mit.
+    `SequenceMatcher` und zaehlt die Zeichen der Wortfolge fortlaufend mit. Gemessen ist nur
+    `spiel_im_chat`: Bei einem Wechsel mit Ansage wertet die Pipe den Verlauf ein zweites Mal
+    aus (`chat_wechsel`), das verdoppelt dann die Zeit (Spec G10; vom Kritiker im Fall mit
+    251 Nutzer-Nachrichten max ~324 ms gemessen, konstruiert mit sehr langen Nachrichten und
+    vielen Aliasen bis 12 s).
 - Die Fusszeile nennt auf dem Index-Weg das Spiel:
   `Quelle: Food Chain Magnate, Seite 11 -- Abgerufen: S. 11 (0.912)`. Nicht im Sprachmodus;
   der alte Weg (ohne `INDEX_PATH`) behaelt seine Fusszeile und ist fuer `regelfrage.spiel`
