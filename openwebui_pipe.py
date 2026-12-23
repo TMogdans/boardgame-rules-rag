@@ -44,9 +44,15 @@ _FUSSZEILE_INDEX = re.compile(r"(?:\n\n)?---\n\*Quelle: [^\n]*\*\s*\Z")
 # Hinweis des Entscheidungsschritts bei B (rag.entscheid_hinweis), vor der Fusszeile. Er nennt
 # Seiten ohne deren Text -- aus demselben Grund wie die Fusszeile nicht in den Verlauf.
 _HINWEIS_TEILWEISE = re.compile(r"(?:\n\n)?Hinweis: nur teilweise belegt[^\n]*\s*\Z")
+# Ansage eines Wechsels aus dem Freitext (Spec spiel-freitext, REQ-SPF-9, A19): erste Zeile der Antwort.
+# Sie beginnt weder mit rag.RUECKFRAGE noch mit rag.KEIN_REGELHEFT und zaehlt damit nicht als Rueckfrage.
+# Am Antwortanfang verankert (A20): Sie geht wie die Fusszeile nicht in den Verlauf -- eine Zeile
+# "vorher <X>" luede das Modell ein, ueber X zu reden. Nutzertext und Ansagen mitten im Text bleiben.
+ANSAGE_START = "*Gewechselt zu "
+_ANSAGE = re.compile(r"\A\*Gewechselt zu [^\n]*\*[ \t]*(?:\n[ \t]*)*")
 # Mindest-Schnittstelle des geladenen rag.py fuer den Index-Weg (rag.SCHNITTSTELLE).
 # Ein aelterer Clone im Mount ergaebe sonst AttributeError mitten in der Antwort.
-MIN_SCHNITTSTELLE = 10     # 10: Buch-Ergaenzung (REQ-ERGMB-12) -- ein aelteres rag.py ginge still an ihr vorbei
+MIN_SCHNITTSTELLE = 11     # 11: Spiel im Freitext (REQ-SPF-17) -- ein aelteres rag.py kennte die Markierung nicht
 _RAG_ALTER_WEG = ("lies_drop_types", "baue_knowledge_chunks", "l2norm", "embed", "retrieve", "baue_nachrichten",
                    "setze_verlauf_ein")
 # Nur mit Valve ENTSCHEIDUNG gebraucht -- ein aelterer Clone bleibt ohne es nutzbar.
@@ -55,7 +61,7 @@ _RAG_INDEX_WEG = _RAG_ALTER_WEG + ("oeffne_index", "spiele_im_index", "katalog_a
                                    "chat_woerterbuch", "spiel_im_chat", "RUECKFRAGE", "KEIN_REGELHEFT", "index_konfig",
                                    "stand_im_index", "altbestand_fingerprint", "lade_spiel", "knowledge_pfad",
                                    "ergaenzung_pfad", "KonfigFehler", "bestand_fingerprint", "wissens_dateien",
-                                   "fundstelle")
+                                   "fundstelle", "chat_wechsel")
 
 
 # ---------- reine Helfer (ohne Netz, testbar) ----------
@@ -75,6 +81,7 @@ def ohne_fusszeile(text, index_weg=False):
     """
     if index_weg:
         text = _FUSSZEILE_INDEX.sub("", text)
+        text = _ANSAGE.sub("", text)
     return _HINWEIS_TEILWEISE.sub("", _FEHLERZEILE.sub("", _FUSSZEILE.sub("", text)))
 
 
@@ -96,6 +103,11 @@ def zerlege_verlauf(messages, index_weg=False):
         elif m.get("role") == "assistant":
             verlauf.append({"role": "assistant", "content": ohne_fusszeile(text_von(m.get("content")), index_weg)})
     return text_von(messages[letzte].get("content")).strip(), verlauf
+
+
+def ansage(neu, alt):
+    """Ansage-Zeile eines Wechsels aus dem Freitext (REQ-SPF-9, A19); <deine Frage> steht woertlich da."""
+    return f"{ANSAGE_START}{neu}, vorher {alt}. Falls {alt} gemeint war: „Spiel: {alt}: <deine Frage>“.*"
 
 
 def fundstellen(hits):
@@ -342,7 +354,9 @@ class Pipe:
             finally:
                 con.close()
             katalog, ids = rag.katalog_aus_index(spiele)
-            self._katalog, self._katalog_key = (spiele, katalog, ids, rag.chat_woerterbuch(katalog)), key
+            # Markierung aus dem Index (REQ-SPF-2); fehlt der Schluessel, ist das Spiel nicht markiert (REQ-SPF-3)
+            markiert = {s["name"] for s in spiele if s.get("im_freitext")}
+            self._katalog, self._katalog_key = (spiele, katalog, ids, rag.chat_woerterbuch(katalog, markiert)), key
         return self._katalog
 
     def _waehle_spiel(self, anfrage, v):
@@ -519,23 +533,29 @@ class Pipe:
         if not rf.get("sprache"):
             yield fundstellen(hits)
 
-    def _spiel_aus_verlauf(self, messages, v):
-        """(spiel_id, Nachrichten bis zur eigentlichen Frage, Meldung) fuer den Chat.
+    def _spiel_aus_verlauf(self, messages, v, freitext=True):
+        """(spiel_id, Nachrichten bis zur eigentlichen Frage, Meldung, vorher) fuer den Chat.
 
-        Regeln in rag.spiel_im_chat (Spec D'): das Spiel wird NUR explizit gewaehlt
+        Regeln in rag.spiel_im_chat (Spec D'): das Spiel wird explizit gewaehlt
         ("Spiel: X", "Wechsel zu X", optional ": <Frage>"; direkt nach unserer
-        Rueckfrage auch "X", "fuer X", "bei X", "Spiel X" ...). Keine Erkennung im Freitext.
+        Rueckfrage auch "X", "fuer X", "bei X", "Spiel X" ...). Im Freitext zaehlen nur Spiele
+        mit "im_freitext": true im Index (Spec spiel-freitext): eine eindeutige Nennung waehlt,
+        im laufenden Chat mit Ansage -- vorher ist dann das zuvor gewaehlte Spiel (REQ-SPF-9);
+        zwei Nennungen ergeben eine Rueckfrage. freitext=False (Sprachmodus ohne Fusszeile,
+        REQ-SPF-12 (6)): keine Erkennung im Freitext, wie D'.
         """
         with self._lock:
             rag = self._lade_rag(v)
             spiele, katalog, ids, wb = self._lade_katalog(rag, v)
         if not spiele:
             spiel_id, meldung = self._waehle_spiel(None, v)
-            return spiel_id, messages, meldung
+            return spiel_id, messages, meldung, None
+        if not freitext:
+            wb = rag.chat_woerterbuch(katalog)
         als_text = [{"role": m.get("role"), "content": text_von(m.get("content"))} for m in messages]
         art, erg, bis, frage = rag.spiel_im_chat(als_text, wb)
         if art == "gewechselt":
-            return None, messages, f"Ok, ab jetzt {erg}."
+            return None, messages, f"Ok, ab jetzt {erg}.", None
         if art == "unbekannt":
             # Wahl(-Versuch) eines Spiels, das es so nicht gibt: nie still im alten Spiel
             # antworten. Das bisherige Spiel bleibt gewaehlt, die Frage bleibt gemerkt --
@@ -544,24 +564,26 @@ class Pipe:
             meintest = f" Meintest du {' oder '.join(vorschlaege[:3])}?" if vorschlaege else ""
             beispiel = vorschlaege[0] if vorschlaege else spiele[0]["name"]
             return None, messages, (f"{rag.KEIN_REGELHEFT}{erg}“ im Index.{meintest} "
-                                    f"Schreib zum Beispiel „Spiel: {beispiel}“.")
+                                    f"Schreib zum Beispiel „Spiel: {beispiel}“."), None
         if art == "mehrdeutig":
             return None, messages, (f"{rag.RUECKFRAGE} Meintest du {' oder '.join(erg[:3])}? "
-                                    f"Schreib zum Beispiel „Spiel: {erg[0]}“.")
+                                    f"Schreib zum Beispiel „Spiel: {erg[0]}“."), None
         teil = messages if bis is None else messages[:bis + 1]
         if frage:                   # "Spiel: X: <Frage>" -> gesucht wird mit <Frage>
             teil = teil[:-1] + [dict(teil[-1], content=frage)]
         if erg is None:
             spiel_id, meldung = self._waehle_spiel(None, v)
-            return spiel_id, teil, meldung
-        return ids[erg], teil, None
+            return spiel_id, teil, meldung, None
+        return ids[erg], teil, None, rag.chat_wechsel(als_text, wb, (art, erg, bis, frage))
 
     async def _antworte_index(self, messages, rf):
         v = self.valves
+        vorher = None
         if rf.get("spiel") is not None:
             spiel_id, meldung = await asyncio.to_thread(self._waehle_spiel, rf["spiel"], v)
         else:
-            spiel_id, messages, meldung = await asyncio.to_thread(self._spiel_aus_verlauf, messages, v)
+            spiel_id, messages, meldung, vorher = await asyncio.to_thread(
+                self._spiel_aus_verlauf, messages, v, not rf.get("sprache"))
         if meldung:
             yield meldung
             return
@@ -570,6 +592,9 @@ class Pipe:
             yield "Keine Frage gefunden."
             return
         name = next((s["name"] for s in self._katalog[0] if s["spiel_id"] == spiel_id), spiel_id)
+        if vorher:
+            # Wechsel aus dem Freitext (REQ-SPF-9): erste Zeile, dann Leerzeile, dann die Antwort aus dem neuen Spiel
+            yield ansage(name, vorher) + "\n\n"
         try:
             nachrichten, hits = await asyncio.to_thread(self._suche_spiel, frage, v, spiel_id)
             entscheid = await self._entscheid_fuer(frage, hits, bool(rf.get("sprache")))

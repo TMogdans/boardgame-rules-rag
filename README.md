@@ -586,8 +586,9 @@ python test_openwebui_pipe.py  # Pipe: gleiche Chunks, gleicher Prompt wie die C
 Es gibt keine eine beste Methode -- es haengt davon ab, was auf der Seite steht.
 
 **Mehrere Spiele:** Jedes Spiel bekommt ein eigenes Verzeichnis `data/<spiel_id>/`
-(gitignored) mit `knowledge.jsonl`, `spiel.json` (Name, Aliase, Sprache, Quell-PDF) und
-optional `golden_set.json`. Alle Ingestion-Skripte nehmen dafuer dieselben Optionen und
+(gitignored) mit `knowledge.jsonl`, `spiel.json` (Name, Aliase, Sprache, Quell-PDF;
+von Hand optional `"im_freitext": true`, siehe "Viele Spiele (Index-Weg)" -- die Ingestion laesst
+das Feld stehen) und optional `golden_set.json`. Alle Ingestion-Skripte nehmen dafuer dieselben Optionen und
 schreiben nur in das Verzeichnis dieses einen Spiels; jeder Chunk traegt `spiel` und
 `spiel_id`. Die `spiel_id` ist ein Slug aus dem Namen ("Brass: Birmingham" ->
 `brass-birmingham`), `--sprache` (de/en) ist die Sprache des Hefts und steuert die
@@ -747,9 +748,10 @@ noch die Frage ein. Dann gilt:
   (Fujian/Fuji: 0,67 -> kein Vorschlag; Foodsharing Magnet -> Food Chain Magnate bleibt).
   Mit genau einem Spiel gilt das Verhalten von ed36f99 ("Food Chain Magnate Regeln" trifft).
   Dieselbe Zuordnung (`rag.ordne_spiel`) gilt fuer `--spiel` auf der Kommandozeile.
-- Ohne `regelfrage.spiel` (Chat) wird das Spiel **nur explizit** gewaehlt
-  (`rag.spiel_im_chat`); Spielnamen im Freitext werden nie erkannt, auch nicht in der
-  ersten Nachricht ("Wie endet das Spiel?" ist keine Wahl des Spiels "Das Spiel"):
+- Ohne `regelfrage.spiel` (Chat) wird das Spiel **explizit** gewaehlt
+  (`rag.spiel_im_chat`); Namen nicht markierter Spiele im Freitext werden nie erkannt, auch
+  nicht in der ersten Nachricht ("Wie endet das Spiel?" ist keine Wahl des Spiels "Das
+  Spiel"). Markierte Spiele (`"im_freitext": true`) zaehlen auch im Freitext, siehe unten:
   - `Spiel: X` (auch `Spiel:X`, `spiel: x`) oder `Wechsel zu X` -- optional `:<Frage>`
     dahinter (`Spiel: Azul: Wer beginnt?`, `Spiel: Azul:wer beginnt?`). `Spiel X` ohne
     Doppelpunkt ist keine Wahl ("Spiel solo", "Spiel nochmal"). X ist ein Name oder Alias,
@@ -774,15 +776,63 @@ noch die Frage ein. Dann gilt:
     Wahl mit eigener Frage (`Spiel: X: <Frage>`) beantwortet ihre Frage.
     Als Rueckfrage zaehlt nur eine Assistant-Nachricht, die mit einem der beiden Texte
     beginnt.
-  - Die Wahl gilt fuer den ganzen Chat bis zur naechsten, ohne Fenster. Ein Name in einer
-    Frage ("Und bei Azul?") oder eine Namensnachricht ohne Rueckfrage wechselt nicht --
-    die Fusszeile zeigt, welches Heft geantwortet hat.
-  - Ohne Wahl: Valve `STANDARD_SPIEL`, sonst das einzige Spiel im Index, sonst die
-    Rueckfrage "Zu welchem Spiel ist die Frage? Schreib zum Beispiel „Spiel: …“".
+  - Die Wahl gilt fuer den ganzen Chat bis zur naechsten, ohne Fenster -- gemerkt wird
+    nur im Verlauf des Chats, ein neuer Chat beginnt ohne Wahl. Ein Name eines nicht
+    markierten Spiels in einer Frage ("Und bei Azul?") oder seine Namensnachricht ohne
+    Rueckfrage wechselt nicht -- die Fusszeile zeigt, welches Heft geantwortet hat.
+  - **Spiel im Freitext, nur fuer markierte Spiele** (Spec `spiel-freitext`): Je Spiel
+    `"im_freitext": true` in `spiel.json` (nur `true`/`false`, jeder andere Wert ist ein
+    Fehler in `rag.py index` fuer dieses Spiel; fehlt das Feld, ist das Spiel nicht
+    markiert). Wirksam nach `rag.py index` -- ohne Neu-Einbetten, der Stand bleibt
+    "aktuell"; der Lauf gibt je markiertem Spiel eine Zeile `im Freitext: <Name>, <Aliase>,
+    <spiel_id>` aus: alle Woerter, die im Chat wirken. Ein Alias, der ein gewoehnliches
+    Wort ist ("Root", "Go"), waehlt sonst das Spiel aus jeder Frage, die ihn enthaelt.
+    Eine Pipe mit einem Index ohne die Spalte (Stand davor) behandelt jedes Spiel als
+    nicht markiert. In einer Frage (keine ausdrueckliche Wahl; nach einer Rueckfrage
+    gelten (a) bis (d) zuerst, der Freitext wirkt nur im Fall (c)):
+    - Eine Wortfolge nennt ein markiertes Spiel, wenn sie Name, Alias oder `spiel_id`
+      exakt trifft (wie oben: Gross/Klein, Umlaute, Bindestrich und Apostroph trennen
+      Woerter -- "Spirit-Island-Regeln", "Food-Chain-Magnate") oder unscharf (Ratio
+      >= 0,8 und Laengenverhaeltnis >= 0,8, auch bei nur einem markierten Spiel:
+      "Felsensage", "Bras Birmingam"). Zusammengeschriebenes ("Carcassonneregeln") trifft
+      nicht. Bilden Woerter exakt den Namen eines anderen Spiels im Index (auch eines nicht
+      markierten), zaehlt keine Wortfolge mit diesen Woertern unscharf: "Kann ich wie in
+      Dominion Karten kaufen?" ist nicht "Kingdomino".
+    - Genau ein markiertes Spiel genannt und noch keines gewaehlt: es wird gewaehlt, diese
+      Frage wird mit ihrem unveraenderten Text beantwortet, die Fusszeile nennt das Spiel.
+      Folgefragen ohne Nennung bleiben in diesem Spiel.
+    - Ein **anderes** markiertes Spiel im laufenden Chat: Wechsel mit Ansage. Die Antwort
+      beginnt mit der Zeile
+      `*Gewechselt zu <Y>, vorher <X>. Falls <X> gemeint war: „Spiel: <X>: <deine Frage>“.*`,
+      dann Leerzeile, Antwort aus Y und Fusszeile Y; Y gilt fuer den restlichen Chat. Die
+      Ansage ist keine Rueckfrage und geht wie die Fusszeile nicht an das LLM; der Wechsel
+      ergibt sich beim Weiterschreiben aus der Nutzer-Nachricht, nicht aus der Ansage.
+    - Zwei oder mehr markierte Spiele genannt ("Ist Food Chain Magnate wie Brass?"):
+      Rueckfrage "Zu welchem Spiel ist die Frage? Meintest du X oder Y? …", keine Suche,
+      kein LLM; das gewaehlte Spiel bleibt. Die Antwort "Brass" beantwortet nach (d) genau
+      diese Frage.
+    - Nur der Name eines markierten Spiels ("Brass", "Brass bitte", auch mit Tippfehler)
+      ohne Rueckfrage davor: Wahl ohne Frage wie `Spiel: X` ("Ok, ab jetzt X."), auch im
+      laufenden Chat. Direkt nach einer Rueckfrage gelten (a)/(b) unveraendert ("Brass
+      natuerlich" -> Vorschlag).
+    - Nicht im Freitext: mit `regelfrage.spiel` (das Feld gilt) und im Sprachmodus
+      (`regelfrage.sprache` ohne `spiel`: ohne Fusszeile waere die Wahl unsichtbar).
+    - Gemessen mit dem Katalog aus `test_chat.py` (52 Titel, zehn markiert): Tippfehler und
+      Beugungen (Liste B der Spec) Treffer 11/11; von den 100 Fragen ohne Spielangabe waehlen
+      nur die zwei, die ein markiertes Spiel nennen, ein Spiel.
+  - Ohne Wahl: eine eindeutige Nennung eines markierten Spiels (siehe oben), sonst Valve
+    `STANDARD_SPIEL`, sonst das einzige Spiel im Index, sonst die Rueckfrage "Zu welchem
+    Spiel ist die Frage? Schreib zum Beispiel „Spiel: …“".
   - Laufzeit: gemessen bei 250 Spielen x 500 Nutzer-Nachrichten typisch 0,1 ms
     (max 0,1), wenn jede Nachricht eine Wahl mit Frage ist typisch 3,5 ms (max 3,6),
     wenn jede Nachricht eine Antwort auf eine Rueckfrage ist (Vorschlagssuche) typisch
-    133 ms (max 137).
+    133 ms (max 137). Mit markierten Spielen (Erkennung im Freitext je Nachricht, 25-Wort-
+    Saetze, gleich lange synthetische Titel): 250 Spiele, 10 markiert, 50 Nutzer-Nachrichten
+    typisch 17 ms (max 17 ms); 250 Spiele, 20 markiert, 251 Nutzer-Nachrichten typisch
+    151 ms (max 156 ms) -- Budget der Spec 100 bzw. 1000 ms. Auf demselben Rechner misst
+    `.specify/specs/spiel-freitext/vorabmessung.py` den Prototyp der Spec mit 78/755 ms (max),
+    die naive Umsetzung mit 289/2820 ms; die Umsetzung haelt je Schreibweise einen
+    `SequenceMatcher` und zaehlt die Zeichen der Wortfolge fortlaufend mit.
 - Die Fusszeile nennt auf dem Index-Weg das Spiel:
   `Quelle: Food Chain Magnate, Seite 11 -- Abgerufen: S. 11 (0.912)`. Nicht im Sprachmodus;
   der alte Weg (ohne `INDEX_PATH`) behaelt seine Fusszeile und ist fuer `regelfrage.spiel`

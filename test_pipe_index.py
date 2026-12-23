@@ -613,7 +613,6 @@ class TestFreitextPipe(FreitextBasis):
     FRAGE_FCM = "Wie verdiene ich Geld in Food Chain Magnate?"
     START = ("Spiel: Food Chain Magnate", "Ok, ab jetzt Food Chain Magnate.")
 
-    @unittest.skip("devloop: REQ-SPF-6 eindeutige Nennung ohne gewaehltes Spiel waehlt und beantwortet")
     def test_req_spf_6_eindeutige_nennung_ohne_wahl(self):
         """[REQ-SPF-6] Ohne Wahl waehlt eine eindeutige Nennung (exakt oder unscharf) das markierte Spiel und
         beantwortet die Nachricht mit ihrem unveraenderten Text; ist das genannte Spiel nicht markiert: Rueckfrage."""
@@ -636,7 +635,6 @@ class TestFreitextPipe(FreitextBasis):
         self.assertEqual(self.neue_llm_aufrufe(n), 0)
         self.assertEqual(self.frage_embeds(), [])
 
-    @unittest.skip("devloop: REQ-SPF-7 zwei markierte Spiele genannt -> Rueckfrage, dann D' (d)")
     def test_req_spf_7_zwei_nennungen_rueckfrage(self):
         """[REQ-SPF-7] Zwei markierte Spiele in einer Frage: Rueckfrage mit beiden Namen und "Spiel: <erstes>",
         keine Suche, kein LLM; die Antwort "Brass" beantwortet dann genau diese Frage in Brass."""
@@ -658,7 +656,6 @@ class TestFreitextPipe(FreitextBasis):
         self.assertTrue(r2.startswith(RUECKFRAGE_TEXT), r2)
         self.assertIn("*Quelle: Food Chain Magnate,", self.chat(*self.START, q, r2, "Und wie endet das Spiel?"))
 
-    @unittest.skip("devloop: REQ-SPF-8 Folgefragen bleiben im Spiel aus dem Freitext")
     def test_req_spf_8_folgefragen_bleiben(self):
         """[REQ-SPF-8] Nach der Freitext-Wahl bleiben Folgefragen ohne Nennung und mit Nennung nur des
         gewaehlten Spiels in diesem Spiel, ohne Rueckfrage und ohne Ansage."""
@@ -674,7 +671,6 @@ class TestFreitextPipe(FreitextBasis):
         self.assertIn("*Quelle: Food Chain Magnate,", self.chat(self.FRAGE_FCM, a1, "Und wie endet das Spiel?", a2,
                                                                 "Wie baue ich die Kette in Food Chain Magnate?"))
 
-    @unittest.skip("devloop: REQ-SPF-9 Wechsel mit Ansage auf ein anderes markiertes Spiel")
     def test_req_spf_9_wechsel_mit_ansage(self):
         """[REQ-SPF-9] Im FCM-Chat nennt eine Frage Brass (exakt oder per Tippfehler): Antwort aus Brass, erste
         Zeile die Ansage, dann Leerzeile, Fusszeile Brass; die Frage wird unveraendert gesucht."""
@@ -691,7 +687,6 @@ class TestFreitextPipe(FreitextBasis):
                 self.assertEqual(self.frage_embeds(), [[q]])
                 self.assertTrue(self.llm_bekam[-1]["messages"][-1]["content"].endswith(f"Frage: {q}"))
 
-    @unittest.skip("devloop: REQ-SPF-9 Ansage geht nicht an das LLM und zaehlt nicht als Rueckfrage")
     def test_req_spf_9_ansage_im_verlauf(self):
         """[REQ-SPF-9] Nach der Ansage: Folgefrage bleibt in Brass ohne neue Ansage, das LLM sieht nur
         "Antwort"; "Food Chain Magnate" ist eine Namensnachricht (Ok, ab jetzt ...), keine Antwort auf eine
@@ -715,7 +710,6 @@ class TestFreitextPipe(FreitextBasis):
         self.assertIn("*Quelle: Food Chain Magnate,", text)
         self.assertNotIn("Gewechselt zu", text)
 
-    @unittest.skip("devloop: REQ-SPF-9 nicht markiertes Ziel wechselt nicht")
     def test_req_spf_9_kein_wechsel_auf_nicht_markiertes(self):
         """[REQ-SPF-9] Ist Brass nicht markiert, bleibt die Frage im FCM-Chat in FCM, ohne Ansage
         (wie test_wahl_gilt_bis_zur_naechsten)."""
@@ -726,7 +720,6 @@ class TestFreitextPipe(FreitextBasis):
         self.assertNotIn("S. 41 ", text)
         self.assertNotIn("Gewechselt zu", text)
 
-    @unittest.skip("devloop: REQ-SPF-10 Namensnachricht eines markierten Spiels in der Pipe")
     def test_req_spf_10_namensnachricht(self):
         """[REQ-SPF-10] "Brass" (markiert) als erste Nachricht: nur Bestaetigung, keine Suche, kein LLM; im
         laufenden Chat ebenso (ohne Ansage), danach gilt Brass. Unmarkiert: Rueckfrage wie
@@ -742,7 +735,6 @@ class TestFreitextPipe(FreitextBasis):
         self.markiere(B, wert=False)
         self.assertTrue(self.chat("Brass").startswith(RUECKFRAGE_TEXT))
 
-    @unittest.skip("devloop: REQ-SPF-11 neue Frage nach einer Rueckfrage mit Nennung")
     def test_req_spf_11_neue_frage_nach_rueckfrage(self):
         """[REQ-SPF-11] Nach der Rueckfrage: "Wer beginnt bei Brass?" ist eine neue Frage (c) und wird in Brass
         beantwortet (nicht die alte); "Brass" beantwortet die alte Frage (D' (a))."""
@@ -758,7 +750,6 @@ class TestFreitextPipe(FreitextBasis):
         self.assertIn("S. 41 ", text)
         self.assertEqual(self.frage_embeds(), [["Wie verdiene ich Geld?"]])
 
-    @unittest.skip("devloop: REQ-SPF-12 Vorrang: regelfrage.spiel, ausdrueckliche Wahl, STANDARD_SPIEL, ein Spiel, Sprache")
     def test_req_spf_12_vorrang_der_uebrigen_wege(self):
         """[REQ-SPF-12] (1) regelfrage.spiel geht vor; (2) "Spiel: X: <Frage>" geht vor Nennungen in <Frage>;
         (3) STANDARD_SPIEL nur ohne Nennung; (6) Sprachmodus ohne spiel: kein Freitext (Rueckfrage)."""
@@ -784,7 +775,6 @@ class TestFreitextPipe(FreitextBasis):
         self.assertEqual(self.neue_llm_aufrufe(n), 0)
         self.assertEqual(self.chat("Brass", sprache=True)[:len(RUECKFRAGE_TEXT)], RUECKFRAGE_TEXT)
 
-    @unittest.skip("devloop: REQ-SPF-12 (4) genau ein Spiel im Index wie heute")
     def test_req_spf_12_ein_spiel_im_index(self):
         """[REQ-SPF-12] (4) Mit genau einem (markierten) Spiel im Index: dieses Spiel, keine Rueckfrage -- mit
         und ohne Nennung."""
@@ -799,7 +789,6 @@ class TestFreitextPipe(FreitextBasis):
                 if q != "Food Chain Magnate":
                     self.assertIn("S. 11 ", text)
 
-    @unittest.skip("devloop: REQ-SPF-12 (5) alter Weg und seine Referenzen unveraendert")
     def test_req_spf_12_alter_weg_referenzen_unveraendert(self):
         """[REQ-SPF-12] (5) pipe_referenz.json und pipe_verlauf_referenz.json sind byte-gleich zum Stand vor der
         Spec (test_pipe_alt.py prueft die Pipe dagegen)."""
@@ -810,7 +799,6 @@ class TestFreitextPipe(FreitextBasis):
             with open(os.path.join(BASE, datei), "rb") as f:
                 self.assertEqual(hashlib.sha256(f.read()).hexdigest(), summe, datei)
 
-    @unittest.skip("devloop: REQ-SPF-13 kein Zustand ueber Aufrufe: neuer Chat bekommt die Rueckfrage")
     def test_req_spf_13_neuer_chat_ohne_gedaechtnis(self):
         """[REQ-SPF-13] (a) Dieselbe Pipe-Instanz: nach einem Chat mit Freitext-Wahl bekommt ein neuer Chat ohne
         Wahl und ohne Nennung die Rueckfrage, ohne LLM-Aufruf."""
@@ -823,7 +811,6 @@ class TestFreitextPipe(FreitextBasis):
 
 
 class TestFreitextAlterIndex(FreitextBasis):
-    @unittest.skip("devloop: REQ-SPF-3 Index ohne Markierungsspalte (Schema 1e3a5c0) oder NULL: nichts markiert")
     def test_req_spf_3_index_ohne_markierungsspalte(self):
         """[REQ-SPF-3] Beide Spiele sind in spiel.json markiert; im Index steht die Markierung als NULL bzw. fehlt
         die Spalte (Schema von 1e3a5c0, read-only): spiele_im_index meldet False, die Pipe antwortet wie D'."""
@@ -867,7 +854,6 @@ class TestFreitextAlterIndex(FreitextBasis):
 class TestDeploymentFreitext(PipeIndexBasis):
     clone_mit = TestDeployment.clone_mit
 
-    @unittest.skip("devloop: REQ-SPF-17 Pipe verlangt Schnittstelle 11")
     def test_req_spf_17_rag_mit_schnittstelle_10_ist_zu_alt(self):
         """[REQ-SPF-17] Ein rag.py mit SCHNITTSTELLE = 10 (Stand vor der Spec) ergibt die klare Meldung statt
         eines AttributeError; das heutige rag.py hat Schnittstelle 11."""

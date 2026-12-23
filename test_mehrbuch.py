@@ -1611,7 +1611,6 @@ class TestFreitextMarkierung(ZweiBuecher):
             self.assertNotIn("Fehler", text, spiel)
             self.assertIn(f"*Quelle: {spiel}", text)
 
-    @unittest.skip("devloop: REQ-SPF-2 Markierung in den Index ohne Neu-Einbetten, Ausgabezeile im Freitext")
     def test_req_spf_2_uebernahme_ohne_neu_einbetten(self):
         """[REQ-SPF-2] Markierung in beide spiel.json: Status "aktuell", 0 Embeddings, beide markiert, je Spiel
         eine Ausgabezeile mit "im Freitext" und allen Schreibweisen; die Pipe meldet nie "veraltet" (vor und nach
@@ -1647,7 +1646,6 @@ class TestFreitextMarkierung(ZweiBuecher):
                 self.baue()
                 self.assertEqual(self.markierung(), {self.alt: True, SID: True})
 
-    @unittest.skip("devloop: REQ-SPF-1 im_freitext nur true markiert, andere Werte KonfigFehler fuer dieses Spiel")
     def test_req_spf_1_ungueltiger_wert_ist_konfigfehler(self):
         """[REQ-SPF-1] "ja", 1, null, [] -> KonfigFehler mit Pfad, Feld und Wert; der bisherige Indexeintrag des
         Spiels bleibt (auch seine Markierung), das andere Spiel desselben Laufs wird uebernommen."""
@@ -1691,7 +1689,6 @@ class TestFreitextMarkierung(ZweiBuecher):
             i = text.find("im_freitext", i + 1)
         return False
 
-    @unittest.skip("devloop: REQ-SPF-1 lege_spiel_an laesst im_freitext stehen")
     def test_req_spf_1_lege_spiel_an_laesst_das_feld_stehen(self):
         """[REQ-SPF-1] Ein spaeteres lege_spiel_an (Ingest, migriere) auf eine markierte spiel.json laesst das Feld
         unveraendert -- Alt- und Mehr-Buecher-Bestand; ein true/false-Feld bricht lies_spiel nicht ab (A1)."""
