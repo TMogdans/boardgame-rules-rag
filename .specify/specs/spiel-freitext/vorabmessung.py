@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Vorabmessung der Station specify zu Spec spiel-freitext (REQ-SPF-5, -15, -16) -- Beleg, kein Produktcode.
+"""Vorabmessung der Station specify zu Spec spiel-freitext (REQ-SPF-4, -7, -15, -16, -18) -- Beleg, kein Produktcode.
 
-Zwei Prototypen der Freitext-Erkennung (naiv, optimiert) gegen den Katalog aus test_chat.py
-und gegen den synthetischen Katalog aus TestLaufzeit. Keine echten Daten, kein Netz.
+Prototyp der Freitext-Erkennung gegen den Katalog aus test_chat.py und gegen den synthetischen
+Katalog aus TestLaufzeit. Keine echten Daten, kein Netz. Seit Fassung 5 (E7) NUR EXAKT; die
+unscharfe Variante (unscharf=True, naiv/optimiert) bleibt nur als Vergleich fuer die Laufzeit.
 
     python .specify/specs/spiel-freitext/vorabmessung.py      (aus dem Repo-Wurzelverzeichnis)
 
 Ausgabe: Laufzeit Median/Maximum ueber 5 Laeufe fuer Fall 2 und 3 aus REQ-SPF-16; Treffer der
-Listen A, B und der Gegenfaelle aus REQ-SPF-15 Punkt 3 mit der Ueberlappungsregel aus REQ-SPF-5.
+Listen A, B und der Gegenfaelle aus REQ-SPF-15 Punkt 3 (nur exakt, E7); Faelle zu E5/E6
+(REQ-SPF-18, -7); Warnungen des Indexlaufs (REQ-SPF-19, E8) samt Laufzeit.
 """
 import os
 import re
@@ -28,7 +30,7 @@ def woerter(text):
     return [t for t in (rag.chat_norm(t) for t in re.findall(r"\w+", text)) if t]
 
 
-def nennt(text, formen, exakt_alle, optimiert=True):
+def nennt(text, formen, exakt_alle, optimiert=True, unscharf=False):
     """Markierte Spiele, die text nennt. formen: [(Name, chat_norm-Form)] der markierten Spiele.
     exakt_alle: {chat_norm-Schreibweise: {Namen}} ALLER Spiele im Index (markiert oder nicht).
     Fassung 4 (E5): eine exakte Nennung, deren Wortfolge echt in der exakten Wortfolge eines
@@ -53,6 +55,8 @@ def nennt(text, formen, exakt_alle, optimiert=True):
                               for a, b, andere in spannen)}
         if bleiben & markiert:
             treffer |= bleiben
+    if not unscharf:                 # E7 (Fassung 5): im Freitext nur exakte Nennungen
+        return treffer
     fc = [(n, f, len(f), Counter(f)) for n, f in formen]
     maxl = max(l for _, _, l, _ in fc)
     for i in range(len(toks)):
@@ -113,10 +117,13 @@ def e5():
         # E6 (Fassung 4a): gemeinsame Schreibweise mit einem nicht markierten Spiel -> beide genannt
         (brass_geteilt, ["Brass: Birmingham"], "Wie viel Geld gibt es bei Brass?",
          ["Brass: Birmingham", "Brass: Lancashire"]),
-        (brass_geteilt, ["Brass: Birmingham"], "Wie viel Geld gibt es bei Bras?",
-         ["Brass: Birmingham", "Brass: Lancashire"]),
+        (brass_geteilt, ["Brass: Birmingham"], "Wie viel Geld gibt es bei Bras?", []),   # E7: nur exakt
         (brass_geteilt, ["Brass: Birmingham"], "Wie viel Geld gibt es bei Brass: Lancashire?", []),
         (brass_geteilt, ["Brass: Birmingham"], "Wie viel Geld gibt es bei Brass Birmingham?", ["Brass: Birmingham"]),
+        # G12 (Fassung 5): Tippfehler im LAENGEREN Titel verdraengt nicht; das exakte "Brass" bleibt
+        (brass, ["Brass: Birmingham"], "Wie viel Geld gibt es bei Brass Lancashir?", ["Brass: Birmingham"]),
+        (brass_geteilt, ["Brass: Birmingham"], "Wie viel Geld gibt es bei Brass Lancashir?",
+         ["Brass: Birmingham", "Brass: Lancashire"]),
     ]
     ok = 0
     for spiele, markiert, text, soll in faelle:
@@ -135,16 +142,15 @@ def laufzeit():
             "gespielt habe und der Marker auf dem Feld neben der Stadt liegt oder nicht")
     for fall, markiert, nutzer in ((2, 10, 50), (3, 20, 250)):
         formen = [(n, rag.chat_norm(f)) for n in list(kat)[:markiert] for f in kat[n]]
-        for opt in (False, True):
+        for art, kw in (("exakt (E7)          ", {}), ("unscharf, optimiert ", {"unscharf": True})):
             zeiten = []
             for _ in range(5):
                 t = time.perf_counter()
                 for _ in range(nutzer):
-                    nennt(satz, formen, exakt, opt)
+                    nennt(satz, formen, exakt, **kw)
                 zeiten.append((time.perf_counter() - t) * 1000)
-            print(f"Fall {fall} ({markiert} markiert, {nutzer} Nutzer-Nachrichten) "
-                  f"{'optimiert' if opt else 'naiv     '}: typisch {statistics.median(zeiten):.0f} ms, "
-                  f"max {max(zeiten):.0f} ms")
+            print(f"Fall {fall} ({markiert} markiert, {nutzer} Nutzer-Nachrichten) {art}: "
+                  f"typisch {statistics.median(zeiten):.1f} ms, max {max(zeiten):.1f} ms")
 
 
 M = ["Food Chain Magnate", "Spirit Island", "Terraforming Mars", "Carcassonne", "Codenames", "Flügelschlag",
@@ -159,9 +165,12 @@ LISTE_A = [("Wie punktet man in Food Chain Magnate?", "Food Chain Magnate"), ("W
            ("Was ist Wingspan im Deutschen?", "Flügelschlag"), ("Wie baut man Gehege in Arche Nova?", "Arche Nova"),
            ("Wie funktioniert Ark Nova solo?", "Arche Nova"),
            ("Was macht die Kreuzspinne bei Quacksalber?", "Die Quacksalber von Quedlinburg"),
-           ("Kingdomino: wer beginnt?", "Kingdomino"), ("Wie endet Concordia?", "Concordia")]
-LISTE_B = [("Wie funktioniert Angeln in Food Chain Magnat?", "Food Chain Magnate"),
-           ("Was kostet Werbung bei Food-Chain-Magnate?", "Food Chain Magnate"), ("Wie in Carcasonne?", "Carcassonne"),
+           ("Kingdomino: wer beginnt?", "Kingdomino"), ("Wie endet Concordia?", "Concordia"),
+           ("Was kostet Werbung bei Food-Chain-Magnate?", "Food Chain Magnate"),
+           # Tippfehler im Namen, aber der Alias "Food Chain" steht exakt darin -> exakte Nennung
+           ("Wie funktioniert Angeln in Food Chain Magnat?", "Food Chain Magnate")]
+# Liste B (Fassung 5, E7): Tippfehler und Beugungen -- Soll: KEINE Nennung (Wert = das Spiel, das unscharf gemeint waere)
+LISTE_B = [("Wie in Carcasonne?", "Carcassonne"),
            ("Wie viele Karten in Terraformin Mars?", "Terraforming Mars"), ("Was ist Spirit Iland?", "Spirit Island"),
            ("Gehege in Arche Nowa?", "Arche Nova"), ("Wie geht Kingdomio?", "Kingdomino"),
            ("Concordias Ende?", "Concordia"), ("Wer gewinnt in Codename?", "Codenames"),
@@ -174,15 +183,77 @@ GEGEN = ["Carcassonneregeln?", "Kann ich wie in Dominion Karten kaufen?", "Wie v
 def listen():
     formen = [(n, rag.chat_norm(f)) for n in M for f in T.KATALOG[n]]
     exakt = exakt_aus(T.KATALOG)
-    for name, liste in (("A", LISTE_A), ("B", LISTE_B)):
-        ok = sum(nennt(q, formen, exakt) == {s} for q, s in liste)
-        print(f"Liste {name}: Treffer {ok}/{len(liste)}")
+    ok = sum(nennt(q, formen, exakt) == {s} for q, s in LISTE_A)
+    print(f"Liste A (Pflicht, exakt): Treffer {ok}/{len(LISTE_A)}")
+    ohne = sum(nennt(q, formen, exakt) == set() for q, _ in LISTE_B)
+    print(f"Liste B (Tippfehler/Beugung, Soll keine Nennung): ohne Nennung {ohne}/{len(LISTE_B)}")
+    print(f"Liste B unscharf (nur Vergleich, Fassung 4a): Treffer "
+          f"{sum(nennt(q, formen, exakt, unscharf=True) == {s} for q, s in LISTE_B)}/{len(LISTE_B)}")
+    kat_c = dict(T.KATALOG)
+    kat_c.update(rag.katalog_aus_index([{"spiel_id": "felsensaga", "name": "Felsensaga", "aliase": []},
+                                         {"spiel_id": "stonesago", "name": "Stonesago", "aliase": []}])[0])
+    formen_c = formen + [(n, rag.chat_norm(f)) for n in ("Felsensaga", "Stonesago") for f in kat_c[n]]
+    liste_c = ["Wie funktioniert Angeln in Felsensage?", "Wie geht Angeln bei Stone Age?",
+               "Kann ich wie in Domiinon Karten kaufen?", "Wie viel Geld gibt es bei Bras Birmingam?"]
+    print("Liste C (Tippfehler/Fremdtitel, Soll keine Nennung):",
+          [(q, sorted(nennt(q, formen_c, exakt_aus(kat_c)))) for q in liste_c])
     print(f"Gegenfaelle mit Treffer: {sum(bool(nennt(q, formen, exakt)) for q in GEGEN)}/{len(GEGEN)}")
     erste = [(q, sorted(nennt(q, formen, exakt))) for q in T.FRAGEN]
     print("100 Fragen mit Nennung:", [x for x in erste if x[1]])
 
 
+def warnungen(kat, markiert):
+    # kat: {Name: [Schreibweisen im Original: Name, Aliase, spiel_id]} -- NICHT katalog_aus_index (dort sind die
+    # Wortgrenzen schon weg); die Wortfolge wird wie im Chat aus den Woertern der Schreibweise gebildet.
+    """REQ-SPF-19 (E8): Paare (markiertes M, anderes B, Schreibweise von M), bei denen eine Schreibweise
+    von M als echte Wortfolge (kuerzer) in einer Schreibweise von B liegt und B diese Schreibweise nicht
+    selbst traegt (sonst E6: Rueckfrage, kein stilles Waehlen)."""
+    eigene = {n: {rag.chat_norm(f) for f in fs} for n, fs in kat.items()}
+    folgen = {n: [woerter(f) for f in fs] for n, fs in kat.items()}
+    out = set()
+    for m in markiert:
+        for f in eigene[m]:
+            for b, ws in folgen.items():
+                if b == m or f in eigene[b]:
+                    continue
+                for w in ws:
+                    if any("".join(w[i:j]) == f for i in range(len(w)) for j in range(i + 1, len(w) + 1)
+                           if j - i < len(w)):
+                        out.add((m, b, f))
+    return sorted(out)
+
+
+def warnfaelle():
+    def k(spiele):
+        return {n: [n, *a, rag.spiel_slug(n)] for n, a in spiele}
+    bb, bl, blg = ("Brass: Birmingham", ["Brass"]), ("Brass: Lancashire", []), ("Brass: Lancashire", ["Brass"])
+    faelle = [([bb, bl], ["Brass: Birmingham"], [("Brass: Birmingham", "Brass: Lancashire", "brass")]),
+              ([bb], ["Brass: Birmingham"], []),
+              ([bb, bl], [], []),
+              ([bb, blg], ["Brass: Birmingham"], []),
+              ([bb, bl], ["Brass: Birmingham", "Brass: Lancashire"], [("Brass: Birmingham", "Brass: Lancashire", "brass")]),
+              ([("Go", []), ("Gorilla Kings", [])], ["Go"], []),
+              ([("Everdell", []), ("Everdell: Pearlbrook", ["Pearlbrook"])], ["Everdell"],
+               [("Everdell", "Everdell: Pearlbrook", "everdell")])]
+    ok = 0
+    for spiele, markiert, soll in faelle:
+        ist = warnungen(k(spiele), markiert)
+        ok += ist == soll
+        print(("OK " if ist == soll else "XX ") + f"{[n for n, _ in spiele]} markiert {markiert}: {ist}")
+    print(f"Warnfaelle: {ok}/{len(faelle)}")
+    print("Warnungen Katalog test_chat.py (SPIELE, roh) mit Markierung M:", warnungen(k(T.SPIELE), M))
+    print("... mit allen 52 markiert:", warnungen(k(T.SPIELE), [n for n, _ in T.SPIELE]))
+    kat = {f"Spiel Nummer {i} Deluxe Edition": [f"Spiel Nummer {i} Deluxe Edition", f"SN{i}", f"s{i}"] for i in range(250)}
+    zeiten = []
+    for _ in range(5):
+        t = time.perf_counter()
+        warnungen(kat, list(kat)[:20])
+        zeiten.append((time.perf_counter() - t) * 1000)
+    print(f"Warnpruefung 250 Spiele, 20 markiert: typisch {statistics.median(zeiten):.0f} ms, max {max(zeiten):.0f} ms")
+
+
 if __name__ == "__main__":
     listen()
     e5()
+    warnfaelle()
     laufzeit()

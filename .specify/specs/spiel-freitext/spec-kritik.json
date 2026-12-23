@@ -148,6 +148,37 @@
           "text": "Budget-Luft ~1,2 nur am Prototyp belegt; Nachweis an rag.chat_nennungen/spiel_im_chat verlangen."
         }
       ]
+    },
+    {
+      "runde": 4,
+      "fassung": "5",
+      "blocker": 0,
+      "offeneEntscheidungen": 1,
+      "befunde": [
+        {
+          "nr": 1,
+          "kategorie": "offene_entscheidung",
+          "schwere": "hinweis",
+          "req": "REQ-SPF-18",
+          "text": "A29: 'Brass Lancashir' -> Birmingham widerspricht E6 'Markieren darf nie schlechter sein als D''."
+        },
+        {
+          "nr": 2,
+          "kategorie": "hinweis",
+          "schwere": "hinweis",
+          "req": "REQ-SPF-6",
+          "text": "Detektor: 'derselbe Text mit Brass markiert, FCM nicht markiert' bezieht sich grammatisch auf den Tippfehlertext; gemeint ist der exakte Text."
+        },
+        {
+          "nr": 3,
+          "kategorie": "hinweis",
+          "schwere": "hinweis",
+          "req": "REQ-SPF-18",
+          "text": "Verwaiste Verweise: REQ-SPF-18-Kopf A23-A26 (A26 gestrichen), Tabelle D 'REQ-SPF-4 bis -11' inkl. -5, Docstring vorabmessung.py:11 'Ueberlappungsregel aus REQ-SPF-5'. Zusatz: Domiinon toetet 'unscharf wieder an' nur ueber 'in Domiinon' genau an der Schwelle 0,80."
+        }
+      ],
+      "stopp": "decision",
+      "eingearbeitet": "Fassung 5a"
     }
   ],
   "rueckkanten": [
@@ -276,6 +307,55 @@
       "req": "REQ-SPF-18",
       "kritikerHatteEsGenannt": false,
       "befund": "fassung 4a: eigene Nachmessung vorabmessung.e5(), 'Brass Birmingham' mit gemeinsamem Alias ergab Rueckfrage -> A28"
+    },
+    {
+      "datum": "2026-12-23",
+      "req": "REQ-SPF-4",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 2 #1",
+      "quelle": "code-kritik runde 3"
+    },
+    {
+      "datum": "2026-12-23",
+      "req": "REQ-SPF-5",
+      "kritikerHatteEsGenannt": false,
+      "befund": "code-kritik runde 3: Sperre liess falsch geschriebene markierte Titel nie unscharf treffen; gestrichen mit E7",
+      "quelle": "code-kritik runde 3"
+    },
+    {
+      "datum": "2026-12-23",
+      "req": "REQ-SPF-7",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 3 #1",
+      "quelle": "code-kritik runde 3"
+    },
+    {
+      "datum": "2026-12-23",
+      "req": "REQ-SPF-9",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 2 #5",
+      "quelle": "code-kritik runde 3"
+    },
+    {
+      "datum": "2026-12-23",
+      "req": "REQ-SPF-15",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 1 #3",
+      "quelle": "code-kritik runde 3"
+    },
+    {
+      "datum": "2026-12-23",
+      "req": "REQ-SPF-16",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 3 #2",
+      "quelle": "code-kritik runde 3"
+    },
+    {
+      "datum": "2026-12-23",
+      "req": "REQ-SPF-18",
+      "kritikerHatteEsGenannt": true,
+      "befund": "runde 3 #1",
+      "quelle": "code-kritik runde 3"
     }
   ],
   "entscheidungen": {
@@ -303,6 +383,25 @@
         "E6"
       ],
       "quelle": "spec-kritik runde 3"
+    },
+    {
+      "datum": "2026-12-23",
+      "antwort": "A",
+      "eingetragen": [
+        "E7"
+      ],
+      "quelle": "code-kritik runde 3",
+      "inhalt": "Im Freitext nur exakte Nennungen, keine Tippfehler-Toleranz; ausdrueckliche Wahl bleibt wie D'"
+    },
+    {
+      "datum": "2026-12-23",
+      "antwort": "ok, b",
+      "eingetragen": [
+        "E8",
+        "REQ-SPF-19"
+      ],
+      "quelle": "spec-kritik runde 4",
+      "inhalt": "Chat wie Fassung 5 (A29 bleibt), dazu Warnung in rag.py index bei enthaltener Schreibweise eines markierten Spiels"
     }
   ]
 }
