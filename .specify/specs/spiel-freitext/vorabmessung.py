@@ -29,16 +29,29 @@ def woerter(text):
 
 
 def nennt(text, formen, exakt_alle, optimiert=True):
-    """Markierte Spiele, die text nennt. formen: [(Name, chat_norm-Form)] der markierten Spiele."""
+    """Markierte Spiele, die text nennt. formen: [(Name, chat_norm-Form)] der markierten Spiele.
+    exakt_alle: {chat_norm-Schreibweise: {Namen}} ALLER Spiele im Index (markiert oder nicht).
+    Fassung 4 (E5): eine exakte Nennung, deren Wortfolge echt in der exakten Wortfolge eines
+    anderen Spiels liegt, faellt weg ("Brass" in "Brass Lancashire")."""
     toks = woerter(text)
     belegt = set()
+    spannen = []                     # (i, j, Namen) jeder exakten Schreibweise irgendeines Spiels
     for i in range(len(toks)):
         for j in range(i + 1, len(toks) + 1):
-            if "".join(toks[i:j]) in exakt_alle:
+            namen = exakt_alle.get("".join(toks[i:j]))
+            if namen:
                 belegt |= set(range(i, j))
+                spannen.append((i, j, set(namen)))
+    markiert = {n for n, _ in formen}
+    treffer = set()
+    for i, j, namen in spannen:
+        for n in namen & markiert:
+            verdraengt = any(a <= i and j <= b and (a, b) != (i, j) and n not in andere
+                             for a, b, andere in spannen)
+            if not verdraengt:
+                treffer.add(n)
     fc = [(n, f, len(f), Counter(f)) for n, f in formen]
     maxl = max(l for _, _, l, _ in fc)
-    treffer = set()
     for i in range(len(toks)):
         w = ""
         for j in range(i, len(toks)):
@@ -49,10 +62,7 @@ def nennt(text, formen, exakt_alle, optimiert=True):
             ueberlappt = any(k in belegt for k in range(i, j + 1))
             cw = None
             for n, f, lf, cf in fc:
-                if w == f:
-                    treffer.add(n)
-                    continue
-                if ueberlappt:
+                if w == f or ueberlappt:     # exakte Nennungen kamen oben (mit E5-Verdraengung)
                     continue
                 if optimiert:
                     if L < 0.8 * lf or lf < 0.8 * L:
@@ -68,11 +78,47 @@ def nennt(text, formen, exakt_alle, optimiert=True):
     return treffer
 
 
+def exakt_aus(kat):
+    ex = {}
+    for n, fs in kat.items():
+        for f in fs:
+            ex.setdefault(rag.chat_norm(f), set()).add(n)
+    return ex
+
+
+def e5():
+    """Faelle zu E5 (REQ-SPF-18): laengster Titel im Index verdraengt enthaltene kuerzere Nennungen."""
+    def pruefe(spiele, markiert, text):
+        kat, _ = rag.katalog_aus_index([{"spiel_id": rag.spiel_slug(n), "name": n, "aliase": a} for n, a in spiele])
+        formen = [(n, rag.chat_norm(f)) for n in markiert for f in kat[n]]
+        return sorted(nennt(text, formen, exakt_aus(kat)))
+    brass = [("Brass: Birmingham", ["Brass"]), ("Brass: Lancashire", [])]
+    fcm = [("Food Chain Magnate", ["FCM", "Food Chain"]), ("Food Chain Island", [])]
+    faelle = [
+        (brass, ["Brass: Birmingham"], "Wie viel Geld gibt es bei Brass: Lancashire?", []),
+        (brass[:1], ["Brass: Birmingham"], "Wie viel Geld gibt es bei Brass: Lancashire?", ["Brass: Birmingham"]),
+        (brass, ["Brass: Birmingham"], "Wie viel Geld gibt es bei Brass?", ["Brass: Birmingham"]),
+        (fcm, ["Food Chain Magnate"], "Wie endet Food Chain Island?", []),
+        (fcm[:1], ["Food Chain Magnate"], "Wie endet Food Chain Island?", ["Food Chain Magnate"]),
+        ([("Everdell", []), ("Everdell: Pearlbrook", ["Pearlbrook"])], ["Everdell", "Everdell: Pearlbrook"],
+         "Wie geht Everdell: Pearlbrook?", ["Everdell: Pearlbrook"]),
+        ([("7 Wonders", []), ("7 Wonders: Duel", ["Duel"])], ["7 Wonders"], "Wer beginnt bei 7 Wonders Duel?", []),
+        ([("Food Chain Magnate", []), ("Magnate Island", [])], ["Food Chain Magnate"],
+         "Ist Food Chain Magnate Island ein Spiel?", ["Food Chain Magnate"]),
+    ]
+    ok = 0
+    for spiele, markiert, text, soll in faelle:
+        ist = pruefe(spiele, markiert, text)
+        ok += ist == soll
+        print(("OK " if ist == soll else "XX ") + f"{text!r}: {ist} (soll {soll})")
+    print(f"E5-Faelle: {ok}/{len(faelle)}")
+
+
 def laufzeit():
     spiele = [{"spiel_id": f"s{i}", "name": f"Spiel Nummer {i} Deluxe Edition", "aliase": [f"SN{i}"]}
               for i in range(250)]
     kat, _ = rag.katalog_aus_index(spiele)
-    exakt = {rag.chat_norm(f) for n in kat for f in kat[n]}
+    exakt = exakt_aus(kat)
     satz = ("Wie viel Geld bekomme ich eigentlich in der dritten Runde wenn ich vorher zwei Karten "
             "gespielt habe und der Marker auf dem Feld neben der Stadt liegt oder nicht")
     for fall, markiert, nutzer in ((2, 10, 50), (3, 20, 250)):
@@ -115,7 +161,7 @@ GEGEN = ["Carcassonneregeln?", "Kann ich wie in Dominion Karten kaufen?", "Wie v
 
 def listen():
     formen = [(n, rag.chat_norm(f)) for n in M for f in T.KATALOG[n]]
-    exakt = {rag.chat_norm(f) for n in T.KATALOG for f in T.KATALOG[n]}
+    exakt = exakt_aus(T.KATALOG)
     for name, liste in (("A", LISTE_A), ("B", LISTE_B)):
         ok = sum(nennt(q, formen, exakt) == {s} for q, s in liste)
         print(f"Liste {name}: Treffer {ok}/{len(liste)}")
@@ -126,4 +172,5 @@ def listen():
 
 if __name__ == "__main__":
     listen()
+    e5()
     laufzeit()
