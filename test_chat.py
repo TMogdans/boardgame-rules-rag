@@ -18,6 +18,11 @@ Spiel im Chat (rag.spiel_im_chat) -- abgenommene Spec D' (Tobias):
   naechsten Wahl, ohne Fenster. KEINE Erkennung von Spielnamen im Freitext -- auch
   nicht in der ersten Nachricht. Eine reine Namensnachricht ohne Rueckfrage ist eine
   gewoehnliche Frage im aktuellen Spiel.
+  Seit Spec spiel-freitext (.specify/specs/spiel-freitext/spec.md) gilt das nur noch fuer
+  NICHT markierte Spiele: Ein Spiel mit "im_freitext": true in spiel.json (im Index) wird
+  auch aus dem Freitext gewaehlt (REQ-SPF-4 bis -11), ein anderes markiertes Spiel im
+  laufenden Chat wechselt mit Ansage (REQ-SPF-9), seine Namensnachricht ist eine Wahl ohne
+  Frage (REQ-SPF-10). Ohne Markierung bleibt alles wie oben (REQ-SPF-14, chat_referenz.json).
 
     python test_chat.py
 
@@ -433,6 +438,478 @@ class TestLaufzeit(unittest.TestCase):
             zeiten.append(time.perf_counter() - t)
         self.assertEqual(erg[1], "Spiel Nummer 7 Deluxe Edition")
         self.assertLess(max(zeiten), 0.05, f"max {max(zeiten)*1000:.1f} ms")
+
+
+# ===================================================================================
+# Spec spiel-freitext (REQ-SPF-4 bis -16): Spiel aus dem Freitext, nur fuer markierte Spiele
+# ===================================================================================
+# Spec-PR: jeder Test ist einzeln mit @unittest.skip("devloop: REQ-SPF-<n> ...") markiert und traegt
+# [REQ-SPF-<n>] in der ersten Docstring-Zeile. implement entfernt NUR das skip.
+#
+# Vom Test erwartete Schnittstellen (aus der Spec abgeleitet, Namen hier festgelegt):
+#   rag.spiele_im_index(con): je Spiel zusaetzlich "im_freitext" (bool); ein fehlender Schluessel
+#       zaehlt wie False (REQ-SPF-3; test_index.test_metadaten vergleicht die Eintraege exakt)
+#   rag.katalog_aus_index(eintraege): nimmt Eintraege mit "im_freitext" an (unveraenderte Rueckgabe)
+#   rag.chat_woerterbuch(katalog, markiert=None): markiert = Menge der kanonischen Namen der
+#       markierten Spiele; None oder leer = keine Markierung (D', REQ-SPF-14)
+#   rag.spiel_im_chat(nachrichten, wb): Signatur und 4-Tupel wie D'; dazu
+#       Freitext-Wahl -> ("frage", Name, bis, None); zwei oder mehr markierte Nennungen
+#       -> ("mehrdeutig", [Namen], None, None); Namensnachricht eines markierten Spiels ohne
+#       Rueckfrage -> ("gewechselt", Name, None, None)
+#   Ansage (REQ-SPF-9, A19): erste Zeile der Pipe-Antwort, siehe ansage()
+M = {"Food Chain Magnate", "Spirit Island", "Terraforming Mars", "Carcassonne", "Codenames", "Flügelschlag",
+     "Arche Nova", "Die Quacksalber von Quedlinburg", "Kingdomino", "Concordia"}
+
+
+def wb_aus(eintraege):
+    """Woerterbuch wie in der Pipe: Eintraege wie rag.spiele_im_index (mit im_freitext)."""
+    katalog, _ = rag.katalog_aus_index(eintraege)
+    return rag.chat_woerterbuch(katalog, markiert={e["name"] for e in eintraege if e.get("im_freitext")})
+
+
+def wb_markiert(spiele, markiert):
+    """spiele: [(Name, [Aliase])] wie SPIELE; markiert: Namen mit "im_freitext": true."""
+    return wb_aus([{"spiel_id": rag.spiel_slug(n), "name": n, "aliase": a, "im_freitext": n in markiert}
+                   for n, a in spiele])
+
+
+def wahl_in(wb, *wechsel):
+    return rag.spiel_im_chat(chat(*wechsel), wb)
+
+
+def gewaehlt(erg):
+    """Das Spiel, in dem beantwortet bzw. das bestaetigt wird -- sonst None (Rueckfrage/Meldung)."""
+    return erg[1] if erg[0] in ("frage", "gewechselt") else None
+
+
+def ansage(neu, alt):
+    """Ansage-Zeile aus REQ-SPF-9 / A19 (<deine Frage> steht woertlich da)."""
+    return f"*Gewechselt zu {neu}, vorher {alt}. Falls {alt} gemeint war: „Spiel: {alt}: <deine Frage>“.*"
+
+
+def r_mehrdeutig(namen):
+    """Rueckfrage der Pipe bei mehreren Namen (openwebui_pipe._spiel_aus_verlauf, "mehrdeutig")."""
+    return f"{rag.RUECKFRAGE} Meintest du {' oder '.join(namen[:3])}? Schreib zum Beispiel „Spiel: {namen[0]}“."
+
+
+# ---------- Eigenschaftstest (REQ-SPF-13 (b)) und D'-Referenz (REQ-SPF-14 (a)) ----------
+EIGENSCHAFT_SEED = 20261223
+EIGENSCHAFT_CHATS = 500
+EIGENSCHAFT_MAX_NUTZER = 12
+VORRAT = {
+    "ohne_nennung": ["Wer beginnt?", "Wie viel Geld gibt es?", "Und zu dritt?", "Wie wird gewertet?", "Kann ich passen?",
+                     "Was passiert am Rundenende?"],
+    "eine_markierte": ["Wie wertet man Wiesen in Carcassonne?", "Wer beginnt bei FCM?", "Wie geht Kingdomio?",
+                       "Wie in Carcasonne?", "Wie endet Concordia?", "Was ist Wingspan im Deutschen?",
+                       "Wie baut man Gehege in Arche Nova?"],
+    "eine_unmarkierte": ["Wie im Spiel Azul?", "Darf ich Root spielen?", "Ist das wie beim Skat?", "Wie endet das Spiel?",
+                         "Wie viel Geld bei Brass?"],
+    "zwei_nennungen": ["Ist Carcassonne wie Concordia?", "Spielt man Codenames wie Arche Nova?", "Ist Concordia wie Azul?",
+                       "Kann ich wie in Dominion Karten kaufen?", "Ist Azul wie Root?"],
+    "namensnachricht": ["Carcassonne", "Azul", "FCM bitte", "Concordia danke", "Root", "Kingdomino"],
+    "ausdruecklich": ["Spiel: Azul", "Spiel: Concordia: Wer beginnt?", "Wechsel zu Everdell", "Spiel: Azull",
+                      "Spiel: Kingdomino", "Spiel: Brass", "Spiel: Carcassonne: Ist das wie Concordia?"],
+    "form_a": ["für Azul", "bei Carcassonne", "Das Spiel heißt Kingdomino", "Spiel Azul", "Concordia bitte"],
+    "vorschlag": ["Azull", "Azul natürlich", "Fod Chain", "Carcassonne natürlich", "Wechsle zu Concordia"],
+    "form_c": ["Und wer zieht als Zweiter?", "Wer beginnt bei Concordia?", "Wie baue ich die Kette in Arche Nova?",
+               "Keine Ahnung, wie viele Karten?"],
+}
+
+
+def eigenschafts_chats(modul, wb, anzahl=EIGENSCHAFT_CHATS, seed=EIGENSCHAFT_SEED):
+    """Chats fuer REQ-SPF-13 (b) / REQ-SPF-14 (a): [{"chat": [Texte, abwechselnd Nutzer/Assistent],
+    "ergebnisse": [[Index der Nutzer-Nachricht, Ergebnis von spiel_im_chat bis dorthin], ...]}].
+
+    Die Nutzer-Nachrichten haengen nur vom Seed ab, nicht von den Ergebnissen; jede Assistant-
+    Nachricht entsteht aus dem Ergebnis wie in der Pipe: Antwort mit Marker [Spiel=<Name>] (bei
+    einem Wechsel nach REQ-SPF-9 mit der Ansage-Zeile davor), "Ok, ab jetzt X.", die Rueckfrage
+    ohne Wahl (R), die Rueckfrage bei mehreren Namen oder die KEIN_REGELHEFT-Meldung.
+    modul: rag (oder das rag.py eines frueheren Stands, chat_referenz.py --erzeuge)."""
+    import random
+    rnd = random.Random(seed)
+    arten = sorted(VORRAT)
+    chats = []
+    for _ in range(anzahl):
+        nutzer = [rnd.choice(VORRAT[rnd.choice(arten)]) for _ in range(rnd.randint(1, EIGENSCHAFT_MAX_NUTZER))]
+        texte, ergebnisse, aktuell = [], [], None
+        for n in nutzer:
+            texte.append(n)
+            i = len(texte) - 1
+            erg = modul.spiel_im_chat(chat(*texte), wb)
+            erg = json_wert(erg)
+            ergebnisse.append([i, erg])
+            art = erg[0]
+            if art == "frage" and erg[1]:
+                antwort = f"Antwort [Spiel={erg[1]}]"
+                if (aktuell and erg[1] != aktuell and erg[2] == i and modul.explizite_wahl(n, wb) is None):
+                    antwort = ansage(erg[1], aktuell) + "\n\n" + antwort
+            elif art == "frage":
+                antwort = modul.RUECKFRAGE + " Schreib zum Beispiel „Spiel: Azul“. Im Index: 52 Spiele."
+            elif art == "gewechselt":
+                antwort = f"Ok, ab jetzt {erg[1]}."
+            elif art == "mehrdeutig":
+                antwort = (f"{modul.RUECKFRAGE} Meintest du {' oder '.join(erg[1][:3])}? "
+                           f"Schreib zum Beispiel „Spiel: {erg[1][0]}“.")
+            else:
+                vorschlaege = erg[3] or []
+                meintest = f" Meintest du {' oder '.join(vorschlaege[:3])}?" if vorschlaege else ""
+                antwort = (f"{modul.KEIN_REGELHEFT}{erg[1]}“ im Index.{meintest} "
+                           f"Schreib zum Beispiel „Spiel: {vorschlaege[0] if vorschlaege else 'Azul'}“.")
+            if art in ("frage", "gewechselt") and erg[1]:
+                aktuell = erg[1]
+            texte.append(antwort)
+        chats.append({"chat": texte, "ergebnisse": ergebnisse})
+    return chats
+
+
+def json_wert(erg):
+    """Ergebnis so, wie es in chat_referenz.json steht (Tupel -> Liste)."""
+    import json
+    return json.loads(json.dumps(list(erg), ensure_ascii=False))
+
+
+class TestFreitextNennung(unittest.TestCase):
+    """REQ-SPF-4 und -5: was als Nennung zaehlt (am Ergebnis von spiel_im_chat als erste Nachricht)."""
+
+    @unittest.skip("devloop: REQ-SPF-4 Nennung exakt/unscharf, nicht markierte nie")
+    def test_req_spf_4_nennung_exakt_unscharf_und_wortgrenzen(self):
+        """[REQ-SPF-4] Felsensaga (markiert, erfunden) wird exakt, gebeugt, mit Bindestrich, getrennt und mit
+        Tippfehler genannt; das nicht markierte "Das Spiel" und das Teilwort "Felsen" nennen nichts."""
+        wb = wb_markiert([("Felsensaga", []), ("Das Spiel", [])], {"Felsensaga"})
+        for q in ("Wie funktioniert Angeln in Felsensage?", "Felsensagas Angelregel?", "Felsensaga-Regeln zum Angeln?",
+                  "Wie geht Angeln bei felsen saga?"):
+            with self.subTest(q=q):
+                self.assertEqual(wahl_in(wb, q), ("frage", "Felsensaga", 0, None))
+        for q in ("Wie endet das Spiel?", "Was ist ein Felsen?"):
+            with self.subTest(q=q):
+                self.assertEqual(wahl_in(wb, q), ("frage", None, 0, None))
+
+    @unittest.skip("devloop: REQ-SPF-4 Laengenregel auch mit genau einem markierten Spiel (A4)")
+    def test_req_spf_4_laengenregel_mit_einem_markierten_spiel(self):
+        """[REQ-SPF-4] Laengenregel auch bei genau einem markierten Spiel: "Kingdom" nennt Kingdomino nicht,
+        "Stones" nennt Stonesago nicht -- beide laegen ohne Laengenregel ueber der Schwelle."""
+        # Gegenprobe: der Fall liegt wirklich nur an der Laengenregel
+        self.assertGreaterEqual(rag._treffer_wert("kingdom", "kingdomino", 0.8, laengenregel=False), 0.8)
+        self.assertGreaterEqual(rag._treffer_wert("stones", "stonesago", 0.8, laengenregel=False), 0.8)
+        wb = wb_markiert(SPIELE, {"Kingdomino"})
+        self.assertEqual(wahl_in(wb, "Wie groß ist mein Kingdom?"), ("frage", None, 0, None))
+        self.assertEqual(wahl_in(wb, "Wie geht Kingdomino?"), ("frage", "Kingdomino", 0, None))
+        for spiele in ([("Stonesago", [])], [("Stonesago", []), ("Das Spiel", [])], SPIELE + [("Stonesago", [])]):
+            with self.subTest(spiele=len(spiele)):
+                wb = wb_markiert(spiele, {"Stonesago"})
+                self.assertEqual(wahl_in(wb, "Wie viele Stones?"), ("frage", None, 0, None))
+                self.assertEqual(wahl_in(wb, "Wie viele Steine in Stonesago?"), ("frage", "Stonesago", 0, None))
+
+    @unittest.skip("devloop: REQ-SPF-4 gemeinsamer Alias zweier markierter Spiele nennt beide")
+    def test_req_spf_4_gemeinsamer_alias_nennt_beide(self):
+        """[REQ-SPF-4] "Brass" ist Alias von zwei markierten Spielen -> beide genannt, kein Spiel gewaehlt
+        (Rueckfrage nach REQ-SPF-7)."""
+        eintraege = [{"spiel_id": "brass-birmingham", "name": "Brass: Birmingham", "aliase": ["Brass"], "im_freitext": True},
+                     {"spiel_id": "brass-lancashire", "name": "Brass: Lancashire", "aliase": ["Brass"], "im_freitext": True},
+                     {"spiel_id": "azul", "name": "Azul", "aliase": [], "im_freitext": False}]
+        erg = wahl_in(wb_aus(eintraege), "Wie viel Geld bei Brass?")
+        self.assertEqual(erg[0], "mehrdeutig", erg)
+        self.assertEqual(sorted(erg[1]), ["Brass: Birmingham", "Brass: Lancashire"])
+        self.assertIsNone(gewaehlt(erg))
+
+    @unittest.skip("devloop: REQ-SPF-5 exakte Schreibweise eines anderen Spiels sperrt unscharfe Nennungen")
+    def test_req_spf_5_exakter_name_sperrt_ueberlappende_unscharfe_nennung(self):
+        """[REQ-SPF-5] "in Dominion" trifft Kingdomino unscharf -- gesperrt, weil "Dominion" ein Spiel im Index
+        exakt nennt; ohne Dominion im Katalog traefe es (Gegenprobe). Die Sperre gilt nur fuer Wortfolgen mit
+        "Dominion"."""
+        q = "Kann ich wie in Dominion Karten kaufen?"
+        self.assertEqual(wahl_in(wb_markiert(SPIELE, M), q), ("frage", None, 0, None))
+        ohne_dominion = [(n, a) for n, a in SPIELE if n != "Dominion"]
+        self.assertEqual(len(ohne_dominion), len(SPIELE) - 1)
+        self.assertEqual(wahl_in(wb_markiert(ohne_dominion, M), q), ("frage", "Kingdomino", 0, None))
+        self.assertEqual(wahl_in(wb_markiert(SPIELE, M), "Spielt man Dominion wie Kingdomio?"),
+                         ("frage", "Kingdomino", 0, None))
+
+
+class TestFreitextImChat(unittest.TestCase):
+    """REQ-SPF-7 bis -11 am Ergebnis von spiel_im_chat."""
+
+    @unittest.skip("devloop: REQ-SPF-7 Nachricht mit zwei Nennungen aendert das gewaehlte Spiel nicht")
+    def test_req_spf_7_zwei_nennungen_rueckfrage_und_altes_spiel_bleibt(self):
+        """[REQ-SPF-7] Zwei markierte Spiele genannt -> Rueckfrage (mehrdeutig); im Verlauf bleibt das alte Spiel,
+        eine Antwort der Form (a) beantwortet die Frage mit beiden Namen."""
+        wb = wb_markiert(SPIELE, M)
+        q = "Ist Carcassonne wie Concordia?"
+        erg = wahl_in(wb, "Spiel: Azul", "Ok, ab jetzt Azul.", q)
+        self.assertEqual(erg[0], "mehrdeutig", erg)
+        self.assertEqual(sorted(erg[1]), ["Carcassonne", "Concordia"])
+        rm = r_mehrdeutig(sorted(erg[1]))
+        self.assertEqual(wahl_in(wb, "Spiel: Azul", "Ok, ab jetzt Azul.", q, rm, "Und dann?"), ("frage", "Azul", 4, None))
+        self.assertEqual(wahl_in(wb, "Spiel: Azul", "Ok, ab jetzt Azul.", q, rm, "Concordia"),
+                         ("frage", "Concordia", 2, None))
+        self.assertEqual(wahl_in(wb, q, rm, "Spiel: Carcassonne"), ("frage", "Carcassonne", 0, None))
+        erste = wahl_in(wb, q)
+        self.assertEqual((erste[0], sorted(erste[1])), ("mehrdeutig", ["Carcassonne", "Concordia"]))
+
+    @unittest.skip("devloop: REQ-SPF-8 Freitext-Wahl gilt ohne Fenster")
+    def test_req_spf_8_freitext_wahl_gilt_ohne_fenster(self):
+        """[REQ-SPF-8] Nach einer Freitext-Wahl bleiben 250 Folgefragen ohne Nennung (und Nennungen nicht
+        markierter Spiele) im gewaehlten Spiel."""
+        wb = wb_markiert(SPIELE, M)
+        v = ["Wie wertet man Wiesen in Carcassonne?", "A."]
+        v += ["Ist das wie bei Root?", "A.", "Wie bei Brass Birmingham?", "A.", "Wie endet das Spiel?", "A."]
+        for i in range(250):
+            v += [f"Folgefrage {i}?", "A."]
+        v.append("Und noch eine?")
+        self.assertEqual(wahl_in(wb, *v), ("frage", "Carcassonne", len(v) - 1, None))
+        # nur das gewaehlte Spiel genannt: bleibt, keine Rueckfrage
+        self.assertEqual(wahl_in(wb, "Wie wertet man Wiesen in Carcassonne?", "A.", "Wie endet Carcassonne?"),
+                         ("frage", "Carcassonne", 2, None))
+
+    @unittest.skip("devloop: REQ-SPF-9 Wechsel auf ein anderes markiertes Spiel im laufenden Chat")
+    def test_req_spf_9_wechsel_auf_anderes_markiertes_spiel(self):
+        """[REQ-SPF-9] Ein anderes markiertes Spiel in einer Frage wechselt (auch von einem ausdruecklich
+        gewaehlten, nicht markierten Spiel, auch per Tippfehler); die Ansage-Zeile im Verlauf aendert nichts
+        und ist keine Rueckfrage."""
+        wb = wb_markiert(SPIELE, M)
+        start = ("Spiel: Azul", "Ok, ab jetzt Azul.")
+        self.assertEqual(wahl_in(wb, *start, "Wie wertet man Wiesen in Carcassonne?"), ("frage", "Carcassonne", 2, None))
+        self.assertEqual(wahl_in(wb, *start, "Wie in Carcasonne?"), ("frage", "Carcassonne", 2, None))
+        self.assertEqual(wahl_in(wb, "Wer beginnt bei FCM?", "A.", "Wie endet Concordia?"), ("frage", "Concordia", 2, None))
+        # nicht markiertes Spiel genannt: kein Wechsel (D')
+        self.assertEqual(wahl_in(wb, "Wer beginnt bei FCM?", "A.", "Ist das wie bei Azul?"),
+                         ("frage", "Food Chain Magnate", 2, None))
+        # Verlauf mit Ansage == Verlauf ohne Ansage-Zeile (A21)
+        mit = ansage("Carcassonne", "Azul") + "\n\nAntwort."
+        for weiter in ("Und dann?", "Azul", "Root", "Concordia", "Spiel: Azul"):
+            with self.subTest(weiter=weiter):
+                a = wahl_in(wb, *start, "Wie wertet man Wiesen in Carcassonne?", mit, weiter)
+                b = wahl_in(wb, *start, "Wie wertet man Wiesen in Carcassonne?", "Antwort.", weiter)
+                self.assertEqual(a, b)
+        # die Ansage ist keine Rueckfrage: "Azul" danach ist kein Wahl-Versuch (D' (a)), "Und dann?" keine (c)
+        self.assertEqual(wahl_in(wb, *start, "Wie wertet man Wiesen in Carcassonne?", mit, "Und dann?"),
+                         ("frage", "Carcassonne", 4, None))
+        self.assertEqual(wahl_in(wb, *start, "Wie wertet man Wiesen in Carcassonne?", mit, "Azul"),
+                         ("frage", "Carcassonne", 4, None))
+
+    @unittest.skip("devloop: REQ-SPF-10 Namensnachricht eines markierten Spiels ist eine Wahl ohne Frage")
+    def test_req_spf_10_namensnachricht_markiert(self):
+        """[REQ-SPF-10] Namensnachricht eines markierten Spiels ohne Rueckfrage -> nur Bestaetigung, auch im
+        laufenden Chat; im Verlauf setzt sie das Spiel; nach einer Rueckfrage gilt D' (a) unveraendert."""
+        wb = wb_markiert(SPIELE, {"Brass: Birmingham", "Food Chain Magnate"})
+        self.assertEqual(wahl_in(wb, "Brass"), ("gewechselt", "Brass: Birmingham", None, None))
+        self.assertEqual(wahl_in(wb, "Brass bitte"), ("gewechselt", "Brass: Birmingham", None, None))
+        self.assertEqual(wahl_in(wb, "Spiel: Food Chain Magnate", "Ok, ab jetzt Food Chain Magnate.", "Brass bitte"),
+                         ("gewechselt", "Brass: Birmingham", None, None))
+        self.assertEqual(wahl_in(wb, "Spiel: Food Chain Magnate", "Ok, ab jetzt Food Chain Magnate.", "Brass bitte",
+                                 "Ok, ab jetzt Brass: Birmingham.", "Wie viel Geld?"),
+                         ("frage", "Brass: Birmingham", 4, None))
+        self.assertEqual(wahl_in(wb, "Wer beginnt?", R, "Brass"), ("frage", "Brass: Birmingham", 0, None))
+        # nicht markiert: wie D' (gewoehnliche Frage)
+        self.assertEqual(wahl_in(wb, "Azul"), ("frage", None, 0, None))
+        self.assertEqual(wahl_in(wb, "Spiel: Food Chain Magnate", "Ok.", "Azul"), ("frage", "Food Chain Magnate", 2, None))
+
+    @unittest.skip("devloop: REQ-SPF-11 D' (a)-(d) zuerst, Freitext nur auf neue Fragen (c)")
+    def test_req_spf_11_rueckfragen_kette(self):
+        """[REQ-SPF-11] Nach einer Rueckfrage gelten D' (a) bis (d) zuerst; nur eine neue Frage (c) mit Nennung
+        waehlt per Freitext und wird selbst beantwortet."""
+        wb = wb_markiert(SPIELE, {"Brass: Birmingham", "Food Chain Magnate"})
+        self.assertEqual(wahl_in(wb, "Wer beginnt?", R, "Wer beginnt bei Brass?"), ("frage", "Brass: Birmingham", 2, None))
+        self.assertEqual(wahl_in(wb, "Wer beginnt?", R, "Brass natürlich"),
+                         ("unbekannt", "Brass natürlich", None, ["Brass: Birmingham"]))
+        self.assertEqual(wahl_in(wb, "Wer beginnt?", R, "Brass"), ("frage", "Brass: Birmingham", 0, None))
+        m = rag.KEIN_REGELHEFT + "Fod Chain“ im Index. Meintest du Food Chain Magnate? Schreib zum Beispiel „Spiel: Food Chain Magnate“."
+        self.assertEqual(wahl_in(wb, "Wer beginnt?", R, "Fod Chain"), ("unbekannt", "Fod Chain", None, ["Food Chain Magnate"]))
+        self.assertEqual(wahl_in(wb, "Wer beginnt?", R, "Fod Chain", m, "FCM"), ("frage", "Food Chain Magnate", 0, None))
+        self.assertEqual(wahl_in(wb, "Wann verdient man Geld?", R, "Fod Chain", m, "Wie baue ich die Kette in Brass?"),
+                         ("frage", "Brass: Birmingham", 4, None))
+        # (c) mit Nennung, waehrend schon ein anderes Spiel gewaehlt ist: Wechsel (die Pipe sagt ihn an)
+        self.assertEqual(wahl_in(wb, "Spiel: Azul", "Ok.", "Spiel: Azull", rag.KEIN_REGELHEFT + "Azull“ im Index. Meintest du Azul?",
+                                 "Wie baue ich die Kette in Brass?"), ("frage", "Brass: Birmingham", 4, None))
+
+
+class TestFreitextEigenschaft(unittest.TestCase):
+    @unittest.skip("devloop: REQ-SPF-13 Eigenschaftstest: Antwort bleibt beim Weiterschreiben gueltig")
+    def test_req_spf_13_jede_antwort_bleibt_im_verlauf_gueltig(self):
+        """[REQ-SPF-13] 500 Chats (fester Seed): Nach jeder Antwort mit Marker G (und jeder Bestaetigung
+        "Ok, ab jetzt G.") ergibt "Und wie endet es?" wieder G."""
+        wb = wb_markiert(SPIELE, M)
+        chats = eigenschafts_chats(rag, wb)
+        paare, gegen, wechsel = 0, [], 0
+        for c in chats:
+            texte = c["chat"]
+            for i, erg in c["ergebnisse"]:
+                g = gewaehlt(erg)
+                if g is None:
+                    continue
+                wechsel += texte[i + 1].startswith("*Gewechselt zu ")
+                probe = chat(*texte[:i + 2], "Und wie endet es?")
+                r = rag.spiel_im_chat(probe, wb)
+                paare += 1
+                if (r[0], r[1]) != ("frage", g):
+                    gegen.append((texte[:i + 2], g, r))
+        print(f"\n  REQ-SPF-13: {len(chats)} Chats, {paare} Paare (Antwort, Folgefrage) geprueft, "
+              f"davon {wechsel} nach einem Wechsel mit Ansage, {len(gegen)} Gegenbeispiele")
+        # der Vorrat erreicht die Faelle, um die es geht (sonst prueft der Test nichts)
+        self.assertGreater(paare, 1000)
+        self.assertGreater(wechsel, 50)
+        self.assertEqual(gegen[:3], [])
+
+
+class TestDStrichReferenz(unittest.TestCase):
+    @unittest.skip("devloop: REQ-SPF-14 ohne Markierung gleich zur eingefrorenen D'-Referenz (1e3a5c0)")
+    def test_req_spf_14_ohne_markierung_wie_d_strich(self):
+        """[REQ-SPF-14] Jeder Eintrag aus chat_referenz.json (erzeugt mit rag.py von 1e3a5c0) ergibt mit dem
+        heutigen Code und unmarkiertem Katalog denselben Wert -- mit chat_woerterbuch ohne und mit leerer
+        Markierung."""
+        import json
+        import os
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "chat_referenz.json"), encoding="utf-8") as f:
+            ref = json.load(f)
+        self.assertIn("1e3a5c0", ref["_erzeugt_mit"])
+        eintraege = [{"spiel_id": rag.spiel_slug(n), "name": n, "aliase": a} for n, a in ref["spiele"]]
+        katalog, _ = rag.katalog_aus_index(eintraege)
+        for name, wb in (("ohne markiert", rag.chat_woerterbuch(katalog)),
+                         ("markiert leer", rag.chat_woerterbuch(katalog, markiert=set())),
+                         ("im_freitext False", wb_aus([dict(e, im_freitext=False) for e in eintraege]))):
+            verglichen, falsch = 0, []
+            for verlauf, soll in ref["einzeln"]:
+                verglichen += 1
+                ist = json_wert(rag.spiel_im_chat(chat(*verlauf), wb))
+                if ist != soll:
+                    falsch.append((verlauf, soll, ist))
+            for c in ref["chats"]:
+                for i, soll in c["ergebnisse"]:
+                    verglichen += 1
+                    ist = json_wert(rag.spiel_im_chat(chat(*c["chat"][:i + 1]), wb))
+                    if ist != soll:
+                        falsch.append((c["chat"][:i + 1], soll, ist))
+            print(f"\n  REQ-SPF-14 ({name}): {verglichen} Eintraege verglichen, {len(falsch)} abweichend")
+            with self.subTest(wb=name):
+                self.assertGreater(verglichen, 3000)
+                self.assertEqual(falsch[:3], [])
+
+
+class TestTestkatalogMitMarkierung(unittest.TestCase):
+    """REQ-SPF-15: Katalog aus test_chat.py (52 Titel) mit Markierung M, die 100 Fragen und die Listen."""
+
+    LISTE_A = [("Wie punktet man in Food Chain Magnate?", "Food Chain Magnate"), ("Wer beginnt bei FCM?", "Food Chain Magnate"),
+               ("Wie geht der Marketingteil in Food Chain?", "Food Chain Magnate"),
+               ("Spirit-Island-Regeln zur Angst?", "Spirit Island"),
+               ("Wie viele Karten in Terraforming Mars?", "Terraforming Mars"),
+               ("Was kostet ein Projekt bei Terraforming?", "Terraforming Mars"),
+               ("Wie wertet man Wiesen in Carcassonne?", "Carcassonne"), ("Wer gibt in Codenames die Hinweise?", "Codenames"),
+               ("Wie viele Eier legt man in Flügelschlag?", "Flügelschlag"),
+               ("Wie viele Eier bei Fluegelschlag?", "Flügelschlag"), ("Was ist Wingspan im Deutschen?", "Flügelschlag"),
+               ("Wie baut man Gehege in Arche Nova?", "Arche Nova"), ("Wie funktioniert Ark Nova solo?", "Arche Nova"),
+               ("Was macht die Kreuzspinne bei Quacksalber?", "Die Quacksalber von Quedlinburg"),
+               ("Kingdomino: wer beginnt?", "Kingdomino"), ("Wie endet Concordia?", "Concordia")]
+    LISTE_B = [("Wie funktioniert Angeln in Food Chain Magnat?", "Food Chain Magnate"),
+               ("Was kostet Werbung bei Food-Chain-Magnate?", "Food Chain Magnate"), ("Wie in Carcasonne?", "Carcassonne"),
+               ("Wie viele Karten in Terraformin Mars?", "Terraforming Mars"), ("Was ist Spirit Iland?", "Spirit Island"),
+               ("Gehege in Arche Nowa?", "Arche Nova"), ("Wie geht Kingdomio?", "Kingdomino"),
+               ("Concordias Ende?", "Concordia"), ("Wer gewinnt in Codename?", "Codenames"),
+               ("Fluegelschlags Eier?", "Flügelschlag"),
+               ("Wann explodiert der Kessel bei den Quacksalbern von Quedlinburg?", "Die Quacksalber von Quedlinburg")]
+    GEGENFAELLE = ["Carcassonneregeln?", "Kann ich wie in Dominion Karten kaufen?", "Wie viel Mars-Geld?",
+                   "Ist das Konkordanz?", "Welche Nova?", "Code?"]
+    TREFFER_ERSTE = {"Wie in Carcassonne, oder?": "Carcassonne", "Hat das was mit Codenames zu tun?": "Codenames"}
+
+    @property
+    def wb(self):
+        if not hasattr(self, "_wb"):
+            self._wb = wb_markiert(SPIELE, M)
+        return self._wb
+
+    @unittest.skip("devloop: REQ-SPF-15 Listen und Markierung M wie in der Spec")
+    def test_req_spf_15_listen_wie_in_der_spec(self):
+        """[REQ-SPF-15] Die Listen stehen woertlich in der Spec (A18); Laengen und Markierung M gegen den Katalog."""
+        self.assertEqual((len(self.LISTE_A), len(self.LISTE_B), len(self.GEGENFAELLE)), (16, 11, 6))
+        self.assertEqual(len(M), 10)
+        self.assertTrue(M <= set(KATALOG))
+        self.assertTrue({s for _, s in self.LISTE_A + self.LISTE_B} <= M)
+        self.assertTrue(set(self.TREFFER_ERSTE) <= set(FRAGEN))
+        self.assertIn("Kann ich wie in Dominion Karten kaufen?", FRAGEN)
+
+    @unittest.skip("devloop: REQ-SPF-15 Punkt 1: die 100 Fragen als erste Nachricht")
+    def test_req_spf_15_erste_nachricht(self):
+        """[REQ-SPF-15] Punkt 1: genau Carcassonne- und Codenames-Frage waehlen ihr Spiel, die Dominion-Frage
+        keines, die uebrigen 97 wie test_erste_frage_legt_nie_ein_spiel_fest."""
+        soll = lambda q: (("unbekannt", q.split(":", 1)[1].strip(), None, []) if q.lower().startswith("spiel:")
+                          else ("frage", self.TREFFER_ERSTE.get(q), 0, None))
+        falsch = [(q, r) for q in FRAGEN if (r := wahl_in(self.wb, q)) != soll(q)]
+        self.assertEqual(falsch, [])
+        self.assertEqual(wahl_in(self.wb, "Kann ich wie in Dominion Karten kaufen?"), ("frage", None, 0, None))
+        self.assertEqual(sum(1 for q in FRAGEN if gewaehlt(wahl_in(self.wb, q))), 2)
+
+    @unittest.skip("devloop: REQ-SPF-15 Punkt 2: die 100 Fragen im laufenden Chat")
+    def test_req_spf_15_laufender_chat(self):
+        """[REQ-SPF-15] Punkt 2: nach den drei Starts wechseln nur die Carcassonne- und die Codenames-Frage
+        (REQ-SPF-9), alle uebrigen wie test_laufender_chat_wechselt_nie_ueber_freitext."""
+        for start in ("Spiel: Food Chain Magnate", "Spiel: Azul", "Wechsel zu Everdell"):
+            vorher = rag.explizite_wahl(start, WB)[0][0]
+            falsch = [(q, r) for q in FRAGEN if not q.lower().startswith("spiel:")
+                      and (r := wahl_in(self.wb, start, "Ok.", q)) != ("frage", self.TREFFER_ERSTE.get(q, vorher), 2, None)]
+            with self.subTest(start=start):
+                self.assertEqual(falsch, [])
+
+    @unittest.skip("devloop: REQ-SPF-15 Punkt 3: Liste A (Pflicht), Liste B (Messwert), Gegenfaelle")
+    def test_req_spf_15_trefferlisten(self):
+        """[REQ-SPF-15] Punkt 3: Liste A trifft vollstaendig, Gegenfaelle waehlen kein Spiel, keine Frage waehlt
+        ein anderes als das genannte Spiel; Liste B ist ein Messwert ("Treffer x/11")."""
+        fehl = []
+        for q, s in self.LISTE_A + self.LISTE_B:
+            g = gewaehlt(wahl_in(self.wb, q))
+            if g is not None and g != s:
+                fehl.append((q, s, g))
+        for q in self.GEGENFAELLE:
+            g = gewaehlt(wahl_in(self.wb, q))
+            if g is not None:
+                fehl.append((q, None, g))
+        self.assertEqual(fehl, [], "Fehlzuordnung")
+        a = [(q, wahl_in(self.wb, q)) for q, s in self.LISTE_A]
+        self.assertEqual([(q, r) for (q, r), (_, s) in zip(a, self.LISTE_A) if r != ("frage", s, 0, None)], [])
+        for q in self.GEGENFAELLE:
+            with self.subTest(gegen=q):
+                self.assertEqual(wahl_in(self.wb, q), ("frage", None, 0, None))
+        verfehlt = [q for q, s in self.LISTE_B if gewaehlt(wahl_in(self.wb, q)) != s]
+        print(f"\n  REQ-SPF-15 Liste B: Treffer {len(self.LISTE_B) - len(verfehlt)}/{len(self.LISTE_B)}"
+              + "".join(f"\n    verfehlt: {q}" for q in verfehlt))
+
+
+class TestLaufzeitMitMarkierung(unittest.TestCase):
+    """REQ-SPF-16: spiel_im_chat ohne Netz, Maximum ueber 5 Laeufe; Ausgabe typisch (Median) und max."""
+
+    SATZ = ("Wie viel Geld bekomme ich eigentlich in der dritten Runde wenn ich vorher zwei Karten "
+            "gespielt habe und der Marker auf dem Feld neben der Stadt liegt oder nicht")
+
+    def messe(self, markiert, paare):
+        import statistics
+        spiele = [{"spiel_id": f"s{i}", "name": f"Spiel Nummer {i} Deluxe Edition", "aliase": [f"SN{i}"],
+                   "im_freitext": i < markiert} for i in range(250)]
+        wb = wb_aus(spiele)
+        verlauf = chat(*(["Spiel: SN7", "Ok."] + [self.SATZ, "Antwort."] * paare + [self.SATZ]))
+        zeiten = []
+        for _ in range(5):
+            t = time.perf_counter()
+            erg = rag.spiel_im_chat(verlauf, wb)
+            zeiten.append(time.perf_counter() - t)
+        self.assertEqual(erg, ("frage", "Spiel Nummer 7 Deluxe Edition", len(verlauf) - 1, None))
+        n_nutzer = sum(1 for m in verlauf if m["role"] == "user")
+        print(f"\n  REQ-SPF-16 ({markiert} markiert, {len(verlauf)} Nachrichten, {n_nutzer} Nutzer): "
+              f"typisch {statistics.median(zeiten) * 1000:.0f} ms, max {max(zeiten) * 1000:.0f} ms")
+        return n_nutzer, zeiten
+
+    @unittest.skip("devloop: REQ-SPF-16 Fall 2: 250 Spiele, 10 markiert, 50 Nutzer-Nachrichten <= 100 ms")
+    def test_req_spf_16_zehn_markiert_100_nachrichten(self):
+        """[REQ-SPF-16] Fall 2: 250 Spiele, 10 markiert, 50 Nutzer-Nachrichten (die erste eine ausdrueckliche
+        Wahl), max ueber 5 Laeufe unter 100 ms."""
+        n, zeiten = self.messe(10, 48)
+        self.assertEqual(n, 50)
+        self.assertLess(max(zeiten), 0.100, f"max {max(zeiten) * 1000:.1f} ms")
+
+    @unittest.skip("devloop: REQ-SPF-16 Fall 3: 250 Spiele, 20 markiert, 500 Nachrichten <= 1000 ms")
+    def test_req_spf_16_zwanzig_markiert_500_nachrichten(self):
+        """[REQ-SPF-16] Fall 3: 250 Spiele, 20 markiert, "500 Nachrichten" genau wie TestLaufzeit (501 Nachrichten,
+        251 Nutzer-Nachrichten), max unter 1000 ms."""
+        n, zeiten = self.messe(20, 249)
+        self.assertEqual(n, 251)
+        self.assertLess(max(zeiten), 1.0, f"max {max(zeiten) * 1000:.1f} ms")
 
 
 if __name__ == "__main__":
