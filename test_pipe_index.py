@@ -613,7 +613,6 @@ class TestFreitextPipe(FreitextBasis):
     FRAGE_FCM = "Wie verdiene ich Geld in Food Chain Magnate?"
     START = ("Spiel: Food Chain Magnate", "Ok, ab jetzt Food Chain Magnate.")
 
-    @unittest.skip("devloop: REQ-SPF-6 eindeutige Nennung nur exakt, Fod Chian Magnet -> Rueckfrage")
     def test_req_spf_6_eindeutige_nennung_ohne_wahl(self):
         """[REQ-SPF-6] Ohne Wahl waehlt eine eindeutige Nennung (nur exakt, E7) das markierte Spiel und beantwortet
         die Nachricht mit ihrem unveraenderten Text; ein Tippfehler ("Fod Chian Magnet") nennt nichts -> Rueckfrage;
@@ -642,7 +641,6 @@ class TestFreitextPipe(FreitextBasis):
         self.assertEqual(self.neue_llm_aufrufe(n), 0)
         self.assertEqual(self.frage_embeds(), [])
 
-    @unittest.skip("devloop: REQ-SPF-4 (3) Tippfehler nennt nichts, Pipe laeuft nach D'")
     def test_req_spf_4_tippfehler_pipe(self):
         """[REQ-SPF-4] (3) Beide markiert: neuer Chat "Bras Birmingam" -> Rueckfrage, 0 Embedding-, 0 LLM-Aufrufe;
         im FCM-Chat dieselbe Frage -> Antwort aus FCM ("S. 11 ") ohne Ansage; neuer Chat "Fod Chian Magnet" ->
@@ -662,7 +660,6 @@ class TestFreitextPipe(FreitextBasis):
         self.assertTrue(text.startswith(RUECKFRAGE_TEXT), text)
         self.assertEqual(self.neue_llm_aufrufe(n), 0)
 
-    @unittest.skip("devloop: REQ-SPF-10 Tippfehler Bras ist keine Namensnachricht (Pipe)")
     def test_req_spf_10_tippfehler_pipe(self):
         """[REQ-SPF-10] Nur Brass: Birmingham markiert, ohne Lancashire: "Bras" allein als erste Nachricht ist
         keine Namensnachricht (E7), sondern wie nach D' eine Frage ohne Wahl -> Rueckfrage, 0 LLM-Aufrufe, kein
@@ -712,7 +709,6 @@ class TestFreitextPipe(FreitextBasis):
         self.assertIn("*Quelle: Food Chain Magnate,", self.chat(self.FRAGE_FCM, a1, "Und wie endet das Spiel?", a2,
                                                                 "Wie baue ich die Kette in Food Chain Magnate?"))
 
-    @unittest.skip("devloop: REQ-SPF-9 Wechsel nur bei exakter Nennung, Bras Birmingam bleibt in FCM")
     def test_req_spf_9_wechsel_mit_ansage(self):
         """[REQ-SPF-9] Im FCM-Chat nennt eine Frage Brass exakt: Antwort aus Brass, erste Zeile die Ansage, dann
         Leerzeile, Fusszeile Brass; die Frage wird unveraendert gesucht. Mit Tippfehler ("Bras Birmingam") kein
@@ -975,7 +971,6 @@ class TestFassung4aPipe(FreitextBasis):
         text = self.chat(q)
         self.assertIn("*Quelle: Brass: Birmingham,", text)
 
-    @unittest.skip("devloop: REQ-SPF-7 E6 Pipe; Tippfehler Bras ohne Nennung (E7)")
     def test_req_spf_7_e6_pipe(self):
         """[REQ-SPF-7] E6: "Brass" -> Rueckfrage mit beiden, keine Suche, kein LLM; "Brass: Lancashire" darauf
         beantwortet die Frage aus Lancashire; im FCM-Chat dieselbe Rueckfrage ohne Ansage, danach "Und die

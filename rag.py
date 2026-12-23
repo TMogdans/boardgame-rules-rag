@@ -880,21 +880,22 @@ def ordne_spiel(anfrage, katalog, schwelle=0.8):
 # nie still im alten Spiel beantwortet; das alte Spiel bleibt gewaehlt. Eine reine
 # Namensnachricht eines nicht markierten Spiels ohne Rueckfrage ist eine gewoehnliche
 # Frage im aktuellen Spiel.
-# Spec spiel-freitext (.specify/specs/spiel-freitext/spec.md): Spiele mit "im_freitext": true
+# Spec spiel-freitext (.specify/specs/spiel-freitext/spec.md, Fassung 5a): Spiele mit "im_freitext": true
 # in spiel.json (im Index, chat_woerterbuch(katalog, markiert=...)) zaehlen auch im Freitext --
 # nur in Frage-Nachrichten, also ohne ausdrueckliche Wahl und nach einer Rueckfrage nur im Fall
 # (c); (a) bis (d) gehen vor (REQ-SPF-11):
-#   Nennung: eine Wortfolge trifft eine Schreibweise eines markierten Spiels exakt oder
-#       unscharf wie ordne_spiel bei mehreren Spielen (Ratio >= 0,8, Laenge >= 0,8, immer);
-#       bilden Woerter exakt die Schreibweise irgendeines Spiels im Index, zaehlt keine
-#       Wortfolge mit diesen Woertern als unscharfe Nennung (REQ-SPF-4, -5). Nur Titel IM
-#       INDEX sperren: "Stone Age" (nicht im Index) trifft eine markierte "Stonesaga" (G4).
-#   Laengster Titel (E5, REQ-SPF-18): eine exakte Nennung, die ganz in einer laengeren
+#   Nennung (E7, REQ-SPF-4): eine Wortfolge (Woerter ohne Trenner aneinander, chat_norm) ist EXAKT
+#       eine Schreibweise eines markierten Spiels. Keine Tippfehler-Toleranz im Freitext: "Felsensage",
+#       "Concordias", "Stone Age" nennen nichts, die Nachricht laeuft nach D' (Rueckfrage bzw. das
+#       bisherige Spiel). Unscharf (ordne_spiel, Vorschlaege) bleibt nur die ausdrueckliche Wahl.
+#   Laengster Titel (E5, REQ-SPF-18): eine Nennung, die ganz in einer laengeren exakten
 #       Schreibweise eines anderen Spiels im Index liegt, faellt weg ("Brass" in "Brass:
-#       Lancashire"); ein nicht markierter laengerer Titel waehlt dabei selbst nichts.
+#       Lancashire"); ein nicht markierter laengerer Titel waehlt dabei selbst nichts. Ein
+#       Tippfehler im laengeren Titel verdraengt nicht ("Brass Lancashir" -> Brass, A29, G12);
+#       `rag.py index` warnt vor solchen Paaren (REQ-SPF-19, warnungen_freitext).
 #   Gemeinsame Schreibweise (E6): teilt ein nicht markiertes Spiel die getroffene
-#       Schreibweise ("Brass"), zaehlt es mit -> Rueckfrage, auch unscharf und im laufenden
-#       Chat. Wer nur das markierte meint, entfernt den Alias beim anderen.
+#       Schreibweise ("Brass"), zaehlt es mit -> Rueckfrage, auch im laufenden Chat. Wer nur
+#       das markierte meint, entfernt den Alias beim anderen.
 #   Genau ein Spiel genannt (markiert): es wird gewaehlt und diese Nachricht beantwortet,
 #       auch im laufenden Chat (Wechsel; die Pipe sagt ihn in der ersten Zeile an, die
 #       Ansage zaehlt nicht als Rueckfrage und wird hier nicht gelesen). Zwei oder mehr:
@@ -911,7 +912,6 @@ _ANTWORT = re.compile(r"^\s*(?:f(?:ü|ue|u)r\s|bei\s|spiel\s|das\s+spiel\s+hei(?
 _HINTEN = ("bitte", "danke")
 _VORSCHLAG_EXTRA_WOERTER = 3   # "Azul natuerlich", "Wechsle zu Azul": Name plus hoechstens 3 Woerter
 _WORT = re.compile(r"[^\W_]+")  # Wort im Freitext: Buchstaben und Ziffern (Bindestrich, Apostroph trennen)
-FREITEXT_SCHWELLE = 0.8        # wie ordne_spiel; Laenge MIN_LAENGENVERHAELTNIS immer (REQ-SPF-4, A4)
 
 
 def chat_norm(s):
@@ -925,14 +925,9 @@ def chat_norm(s):
 
 class ChatWoerterbuch(dict):
     """{chat_norm(Schreibweise): {Name}} wie bisher (exakte Suche per Dict), dazu die markierten
-    Spiele (REQ-SPF-1) und, nur wenn welche markiert sind, die vorberechneten Schreibweisen fuer die
-    Freitext-Erkennung: Laenge, Zeichen-Multiset (Schranke vor difflib) und Kandidaten je Laenge."""
+    Spiele (REQ-SPF-1) und die Laenge der laengsten Schreibweise (Abbruch der Wortfolgen)."""
     markiert = frozenset()
-    maxkey = 0                 # laengste Schreibweise aller Spiele (exakte Wortfolgen)
-    maxform = 0                # laengste Schreibweise eines markierten Spiels
-    formen = ()                # [(Schreibweise, Laenge, ((Zeichen, Anzahl), ...), Namen markiert)]
-    je_laenge = None           # {Laenge der Wortfolge: [Formen mit Laengenverhaeltnis >= 0,8]}
-    maxwort = 0                # laengste Wortfolge, die noch eine Form treffen kann
+    maxkey = 0                 # laengste Schreibweise aller Spiele (exakte Wortfolgen, REQ-SPF-18)
 
 
 def chat_woerterbuch(katalog, markiert=None):
@@ -945,49 +940,27 @@ def chat_woerterbuch(katalog, markiert=None):
     wb.markiert = frozenset(n for n in (markiert or ()) if n in katalog)
     if wb.markiert:
         wb.maxkey = max(len(k) for k in wb)
-        wb.formen = [(f, len(f), tuple(_zeichen(f).items()), namen & wb.markiert)
-                     for f, namen in sorted(wb.items()) if namen & wb.markiert]
-        wb.maxform = max(l for _, l, _, _ in wb.formen)
-        wb.je_laenge = {}
-        for L in range(1, int(wb.maxform / MIN_LAENGENVERHAELTNIS) + 2):
-            passend = [x for x in wb.formen if min(L, x[1]) / max(L, x[1]) >= MIN_LAENGENVERHAELTNIS]
-            if passend:
-                wb.je_laenge[L] = passend
-        wb.maxwort = max(wb.je_laenge)
     return wb
 
 
-def _zeichen(s):
-    z = {}
-    for ch in s:
-        z[ch] = z.get(ch, 0) + 1
-    return z
-
-
-def chat_nennungen(text, wb, _matcher=None):
-    """(genannt, voll): Spiele, die text nennt (REQ-SPF-4, -5, -7, -18), und die, die die GANZE
+def chat_nennungen(text, wb):
+    """(genannt, voll): Spiele, die text nennt (REQ-SPF-4, -7, -18), und die, die die GANZE
     Wortfolge des Textes nennt (Namensnachricht). Ohne Markierung immer (set(), set()).
 
-    Exakt: eine Wortfolge (Woerter ohne Trenner aneinander, chat_norm) ist eine Schreibweise.
-    Unscharf: difflib-Ratio >= 0,8 und Laengenverhaeltnis >= 0,8 gegen eine Schreibweise eines
-    markierten Spiels; zwei Spiele fast gleichauf (MEHRDEUTIG_ABSTAND) sind beide genannt. Eine
-    Wortfolge mit einem Wort, das zu einer exakten Schreibweise irgendeines Spiels IM INDEX gehoert,
-    zaehlt nie unscharf ("in Dominion" ist nicht "Kingdomino", weil "Dominion" im Index ist). Ein
-    Titel ausserhalb des Index sperrt nichts: "Stone Age" trifft eine markierte "Stonesaga" (G4).
+    Nur exakt (E7): eine Wortfolge (Woerter ohne Trenner aneinander, chat_norm) ist eine Schreibweise
+    eines markierten Spiels. Tippfehler, Beugungen und aehnliche Titel nennen nichts.
     Laengster Titel (E5, REQ-SPF-18): Liegt eine exakte Wortfolge ganz in einer laengeren exakten
     Schreibweise eines Spiels im Index (markiert oder nicht), faellt sie fuer jedes Spiel weg, dem
     die laengere nicht gehoert (A28) -- "Brass" in "Brass: Lancashire". Gemeinsame Schreibweise
     (E6): Getroffen wird eine Schreibweise; gehoert sie einem markierten Spiel, zaehlen ALLE ihre
-    Besitzer, auch nicht markierte (mehrdeutig -> Rueckfrage), exakt wie unscharf (A27). Eine
-    Schreibweise nur nicht markierter Spiele nennt nichts.
-    Laufzeit (REQ-SPF-16): Laengenfilter, Zeichen-Multiset-Schranke (= quick_ratio) vor difflib,
-    Abbruch der Wortfolge nach Laenge; _matcher: SequenceMatcher je Schreibweise fuer einen Aufruf."""
+    verbliebenen Besitzer, auch nicht markierte (mehrdeutig -> Rueckfrage). Eine Schreibweise nur
+    nicht markierter Spiele nennt nichts.
+    Laufzeit (REQ-SPF-16): je Startwort nur Wortfolgen bis zur Laenge der laengsten Schreibweise,
+    jede ein Dict-Zugriff."""
     if not getattr(wb, "markiert", None):
         return set(), set()
     toks = [t for t in (chat_norm(w) for w in _WORT.findall(text or "")) if t]
     n = len(toks)
-    genannt, voll = set(), set()
-    belegt = [False] * n
     spannen = []                               # (i, j, Besitzer) jeder exakten Schreibweise im Index
     for i in range(n):
         w = ""
@@ -997,10 +970,11 @@ def chat_nennungen(text, wb, _matcher=None):
                 break
             namen = wb.get(w)
             if namen:
-                for k in range(i, j + 1):
-                    belegt[k] = True
                 spannen.append((i, j, namen))
+    genannt, voll = set(), set()
     for i, j, namen in spannen:
+        if not namen & wb.markiert:            # nur nicht markierte Besitzer: nennt nichts (Opt-in)
+            continue
         # REQ-SPF-18 je Besitzer: weg, wenn eine laengere exakte Wortfolge eines anderen Spiels sie ganz enthaelt
         bleiben = {name for name in namen
                    if not any(a <= i and j <= b and (a, b) != (i, j) and name not in andere
@@ -1009,44 +983,6 @@ def chat_nennungen(text, wb, _matcher=None):
             genannt |= bleiben
             if i == 0 and j == n - 1:
                 voll |= bleiben
-    matcher = {} if _matcher is None else _matcher
-    for i in range(n):
-        w, zw = "", {}
-        for j in range(i, n):
-            if belegt[j]:                      # REQ-SPF-5: ueberlappt eine exakte Schreibweise
-                break
-            w += toks[j]
-            for ch in toks[j]:
-                zw[ch] = zw.get(ch, 0) + 1
-            L = len(w)
-            if L > wb.maxwort:
-                break
-            werte = {}
-            for f, lf, zf, namen in wb.je_laenge.get(L, ()):
-                gemeinsam = 0
-                for ch, k in zf:
-                    a = zw.get(ch)
-                    if a:
-                        gemeinsam += a if a < k else k
-                if 2.0 * gemeinsam / (L + lf) < FREITEXT_SCHWELLE:
-                    continue
-                m = matcher.get(f)
-                if m is None:
-                    m = matcher[f] = difflib.SequenceMatcher(None)
-                    m.set_seq2(f)
-                m.set_seq1(w)
-                r = m.ratio()
-                if r >= FREITEXT_SCHWELLE:
-                    werte[f] = r
-            if werte:
-                bester = max(werte.values())
-                knapp = set()
-                for f, r in werte.items():
-                    if bester - r < MEHRDEUTIG_ABSTAND:
-                        knapp |= wb[f]         # A27: alle Besitzer der Schreibweise, auch nicht markierte
-                genannt |= knapp
-                if i == 0 and j == n - 1:
-                    voll |= knapp
     return genannt, voll
 
 
@@ -1159,13 +1095,13 @@ def spiel_im_chat(nachrichten, wb):
     if not nutzer:
         return "frage", None, None, None
 
-    matcher, gelesen = {}, {}
+    gelesen = {}
 
     def freitext(i):
         """Frage-Nachricht i: None ohne Nennung eines markierten Spiels; ("wahl", Namen, "", Text) fuer
         eine Namensnachricht ohne Rueckfrage davor (REQ-SPF-10); sonst ("freitext", Namen)."""
         if i not in gelesen:
-            genannt, voll = chat_nennungen(_ohne_hoeflichkeit(text(i)), wb, matcher)
+            genannt, voll = chat_nennungen(_ohne_hoeflichkeit(text(i)), wb)
             if not genannt:
                 gelesen[i] = None
             elif voll == genannt and not nach_rueckfrage(i):
@@ -1904,6 +1840,7 @@ def aktualisiere_index(spiel_ids=None, pfad=None, data_dir=None, ausgabe=print):
             except Exception as e:
                 con.rollback()
                 if len(spiel_ids) == 1 and not alle:
+                    _melde_warnungen(con, ausgabe)
                     raise
                 fehler[sid] = e
                 ergebnis[sid] = ("fehler", 0)
@@ -1918,6 +1855,7 @@ def aktualisiere_index(spiel_ids=None, pfad=None, data_dir=None, ausgabe=print):
                 entferne_spiel(con, sid)
                 ergebnis[sid] = ("entfernt", 0)
                 ausgabe(f"  {sid}: entfernt (kein Verzeichnis mehr unter data/)")
+        _melde_warnungen(con, ausgabe)          # REQ-SPF-19: ueber ALLE Spiele im Index, auch bei Fehlern
         if fehler:
             e = KonfigFehler(f"{len(fehler)} von {len(spiel_ids)} Spielen nicht indexiert (alter Stand bleibt): "
                              + "; ".join(f"{s}: {type(x).__name__}: {x}" for s, x in list(fehler.items())[:5])
@@ -1927,6 +1865,47 @@ def aktualisiere_index(spiel_ids=None, pfad=None, data_dir=None, ausgabe=print):
         return ergebnis
     finally:
         con.close()
+
+
+def warnungen_freitext(spiele):
+    """REQ-SPF-19 (E8, A31): [(M, B, [Schreibweisen])] -- eine Schreibweise (Name, Alias, spiel_id) des
+    markierten Spiels M liegt als echte, kuerzere Wortfolge in einer Schreibweise eines anderen Spiels B,
+    und B traegt sie nicht selbst. Dann waehlt ein Tippfehler im laengeren Titel B still M ("Brass
+    Lancashir" -> Brass: Birmingham, A29, G12). Traegt B die Schreibweise selbst, fragt der Chat nach (E6)
+    -- keine Warnung. Woerter und Wortfolgen wie im Chat (_WORT, chat_norm); deshalb die Originalschreibweisen
+    aus der Tabelle spiele, nicht katalog_aus_index (dort sind die Wortgrenzen weg: "brasslancashire").
+    spiele: Eintraege wie spiele_im_index."""
+    formen = {s["name"]: [s["name"], *(s.get("aliase") or []), s["spiel_id"]] for s in spiele}
+    eigene = {n: {chat_norm(f) for f in fs} - {""} for n, fs in formen.items()}
+    folgen = {}                                # {Name: {Wortfolge (chat_norm), die echt in einer Schreibweise liegt}}
+    for n, fs in formen.items():
+        teile = set()
+        for f in fs:
+            toks = [t for t in (chat_norm(w) for w in _WORT.findall(f)) if t]
+            for i in range(len(toks)):
+                for j in range(i + 1, len(toks) + 1):
+                    if j - i < len(toks):      # echte Teilfolge: kuerzer als die ganze Schreibweise
+                        teile.add("".join(toks[i:j]))
+        folgen[n] = teile
+    out = []
+    for m in sorted(s["name"] for s in spiele if s.get("im_freitext")):
+        for b in sorted(formen):
+            if b == m:
+                continue
+            betroffen = sorted(f for f in eigene[m] if f not in eigene[b] and f in folgen[b])
+            if betroffen:
+                out.append((m, b, betroffen))
+    return out
+
+
+def _melde_warnungen(con, ausgabe):
+    """Warnzeilen von `rag.py index` (REQ-SPF-19): nur Ausgabe -- kein Fehler, kein Exit-Code, nichts
+    eingebettet; geprueft wird der Stand der Tabelle spiele nach dem Lauf (alle Spiele im Index)."""
+    for m, b, betroffen in warnungen_freitext(spiele_im_index(con)):
+        formen = ", ".join(betroffen)
+        ausgabe(f"  Warnung: {m} (im Freitext) -- Schreibweise {formen} steckt in Name/Alias von {b}. Ein Tippfehler "
+                f"in {b} waehlt im Chat still {m}. Abhilfe: {formen} bei {m} entfernen (oder {m} nicht markieren) "
+                f"oder bei {b} als Alias eintragen -- dann fragt der Chat nach.")
 
 
 def stand_im_index(con, spiel_id, konfig=None):

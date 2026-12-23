@@ -572,7 +572,6 @@ class TestFreitextNennung(unittest.TestCase):
     """REQ-SPF-4: was als Nennung zaehlt -- nur exakt (E7), am Ergebnis von spiel_im_chat als erste Nachricht.
     REQ-SPF-5 ist in Fassung 5 gestrichen (die Sperre hatte ohne unscharfe Nennungen keinen Gegenstand)."""
 
-    @unittest.skip("devloop: REQ-SPF-4 (1) nur exakte Nennung, Wortgrenzen; Tippfehler und Beugung nennen nichts")
     def test_req_spf_4_nennung_nur_exakt_und_wortgrenzen(self):
         """[REQ-SPF-4] (1) Felsensaga (markiert, erfunden) wird exakt, mit Bindestrich, getrennt geschrieben und in
         Grossbuchstaben genannt; Tippfehler ("Felsensage") und Beugung ("Felsensagas") nennen nichts (E7), ebenso
@@ -587,7 +586,6 @@ class TestFreitextNennung(unittest.TestCase):
             with self.subTest(q=q):
                 self.assertEqual(wahl_in(wb, q), ("frage", None, 0, None))
 
-    @unittest.skip("devloop: REQ-SPF-4 (2) Tippfehler und fremde Titel ergeben keine Nennung")
     def test_req_spf_4_tippfehler_und_fremde_titel_keine_nennung(self):
         """[REQ-SPF-4] (2) Tippfehler und fremde Titel, je als erste Nachricht -> ("frage", None, 0, None):
         "Domiinon" mit Markierung M (Fassung 4a: Kingdomino), "Stone Age" (nicht im Index) und "Stonesage" bei
@@ -650,7 +648,6 @@ class TestFreitextImChat(unittest.TestCase):
         self.assertEqual(wahl_in(wb, "Wie wertet man Wiesen in Carcassonne?", "A.", "Wie endet Carcassonne?"),
                          ("frage", "Carcassonne", 2, None))
 
-    @unittest.skip("devloop: REQ-SPF-9 Wechsel nur bei exakter Nennung, Tippfehler bleibt im Spiel")
     def test_req_spf_9_wechsel_auf_anderes_markiertes_spiel(self):
         """[REQ-SPF-9] Ein anderes markiertes Spiel in einer Frage wechselt (auch von einem ausdruecklich
         gewaehlten, nicht markierten Spiel), nur bei exakter Nennung: ein Tippfehler bleibt im bisherigen Spiel
@@ -829,7 +826,6 @@ class TestTestkatalogMitMarkierung(unittest.TestCase):
             with self.subTest(start=start):
                 self.assertEqual(falsch, [])
 
-    @unittest.skip("devloop: REQ-SPF-15 Punkt 3 Liste A 18/18 Treffer, Liste B 9/9 ohne Nennung, Gegenfaelle")
     def test_req_spf_15_trefferlisten(self):
         """[REQ-SPF-15] Punkt 3: Liste A trifft vollstaendig (18), Liste B ergibt je ("frage", None, 0, None)
         (Tippfehler und Beugungen, E7; Ausgabe "ohne Nennung x/9"), Gegenfaelle waehlen kein Spiel, keine Frage
@@ -886,7 +882,6 @@ class TestLaufzeitMitMarkierung(unittest.TestCase):
         self.assertEqual(n, 50)
         self.assertLess(max(zeiten), 0.050, f"max {max(zeiten) * 1000:.1f} ms")
 
-    @unittest.skip("devloop: REQ-SPF-16 Fall 3 Budget 100 ms (Fassung 5)")
     def test_req_spf_16_zwanzig_markiert_500_nachrichten(self):
         """[REQ-SPF-16] Fall 3: 250 Spiele, 20 markiert, "500 Nachrichten" genau wie TestLaufzeit (501 Nachrichten,
         251 Nutzer-Nachrichten), max unter 100 ms (Fassung 5; bis Fassung 4a 1000 ms)."""
@@ -1031,7 +1026,6 @@ class TestGemeinsameSchreibweise(unittest.TestCase):
         self.assertEqual(wahl_in(wb, "Wie viel Geld gibt es bei Lanca?"), ("frage", None, 0, None))
         self.assertEqual(wahl_in(wb, "Wie viel Geld gibt es bei Brass?"), ("frage", BB, 0, None))
 
-    @unittest.skip("devloop: REQ-SPF-7 E6 gemeinsame Schreibweise -> Rueckfrage; Tippfehler Bras keine Nennung (E7)")
     def test_req_spf_7_e6_gemeinsamer_alias(self):
         """[REQ-SPF-7] E6: "Brass" (Birmingham markiert, Lancashire nicht, beide Alias "Brass") -> mehrdeutig, auch
         im laufenden Chat (kein Wechsel, das alte Spiel bleibt); "Brass Birmingham" bleibt eindeutig (A28); ohne
@@ -1059,7 +1053,6 @@ class TestGemeinsameSchreibweise(unittest.TestCase):
                          ("frage", BB, 2, None))
         self.assertEqual(wahl_in(self.wb(alias_l=()), q), ("frage", BB, 0, None))
 
-    @unittest.skip("devloop: REQ-SPF-10 Tippfehler Bras ist keine Namensnachricht (E7)")
     def test_req_spf_10_tippfehler_keine_namensnachricht(self):
         """[REQ-SPF-10] Namensnachricht nur exakt (E7): "Bras" allein als erste Nachricht (nur Birmingham markiert,
         ohne Lancashire) ist wie nach D' eine Frage ohne Wahl; im FCM-Chat eine Frage in FCM. Gegenprobe: "Brass"
