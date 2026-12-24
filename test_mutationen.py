@@ -493,8 +493,8 @@ MUTATIONEN = [
      "                    voll |= knapp\n"
      "    return genannt, voll\n"),
     ("SPF4d nur Einzelwoerter statt Wortfolgen",
-     "rag.py", "            w += toks[j]\n            if len(w) > wb.maxkey:\n                break\n",
-     "            if j > i:\n                break\n            w += toks[j]\n            if len(w) > wb.maxkey:\n"
+     "rag.py", "            w += ws[j][2]\n            if len(w) > wb.maxkey:\n                break\n",
+     "            if j > i:\n                break\n            w += ws[j][2]\n            if len(w) > wb.maxkey:\n"
      "                break\n"),
     # Fassung 5a (E8, REQ-SPF-19): Warnung im Indexlauf (test_mehrbuch.py TestWarnungImIndexlauf)
     ("SPF19a Warnung entfernt",
@@ -562,11 +562,10 @@ MUTATIONEN = [
      "rag.py", "(a, b) != (i, j) and name not in andere\n",
      "(a, b) != (i, j) and name not in andere and name in wb.markiert\n"),
     ("SPF7b gemeinsame Schreibweise mit nicht markiertem Spiel ignoriert (E6)",
-     "rag.py", "            genannt |= bleiben\n            if i == 0 and j == n - 1:\n                voll |= bleiben\n",
-     "            genannt |= bleiben & wb.markiert\n            if i == 0 and j == n - 1:\n"
-     "                voll |= bleiben & wb.markiert\n"),
+     "rag.py", "            treffer.append((i, j, bleiben))\n",
+     "            treffer.append((i, j, bleiben & wb.markiert))\n"),
     ("SPF10b Namensnachricht 'voll' nur mit markierten Besitzern",
-     "rag.py", "                voll |= bleiben\n", "                voll |= bleiben & wb.markiert\n"),
+     "rag.py", "            voll |= bleiben\n", "            voll |= bleiben & wb.markiert\n"),
     ("DW2 Fenster wieder da (nur die letzten 20 Nutzer-Nachrichten)",
      "rag.py", '    nutzer = [i for i, m in enumerate(nachrichten) if m.get("role") == "user"]\n    if not nutzer:\n        return "frage", None, None, None',
      '    nutzer = [i for i, m in enumerate(nachrichten) if m.get("role") == "user"][-20:]\n    if not nutzer:\n        return "frage", None, None, None'),
