@@ -618,6 +618,7 @@ steht unten zur Nachvollziehbarkeit.
   Freitext“.
 - **G6** `messung/retrieval.py` übergibt einen leeren Verlauf. Solange `suchanfrage` den Verlauf
   nicht nutzt, ist das gleich; mit F1 muss das Werkzeug den Verlauf mitgeben.
+- **G7** Bei konstruierten Resten bleibt Satzzeichen-Rest stehen: „Wie endet es (Concordia)?“ → „Wie endet es ( )?“, auch leere Anführungszeichen. Bei Komposita nimmt das Entfernen die davorstehende Präposition mit: „Was zählt im Concordia-Endspiel?“ → „Was zählt Endspiel?“. Beides ist nach REQ-SON-3 zulässig und nicht gemessen.
 
 ## Folge-Issues
 
