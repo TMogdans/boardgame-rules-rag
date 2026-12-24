@@ -942,8 +942,8 @@ noch die Frage ein. Dann gilt:
   - Schnittstelle: `rag.SCHNITTSTELLE` und `MIN_SCHNITTSTELLE` der Pipe sind 12. Beim
     Ausrollen zuerst den Clone mit `rag.py` aktualisieren, dann die Pipe neu installieren.
   - Laufzeit (`test_suchanfrage.py`, 250 Spiele, 20 markiert, 25-Wort-Satz mit Nennung,
-    5 Laeufe, drei Durchlaeufe, der langsamste zaehlt): ein Aufruf typisch 0,07 ms (max
-    0,08 ms, Budget 1 ms), 500 Aufrufe typisch 33,2 ms (max 33,3 ms, Budget 150 ms).
+    5 Laeufe, drei Durchlaeufe, der langsamste zaehlt): ein Aufruf typisch 0,06 ms (max
+    0,08 ms, Budget 1 ms), 500 Aufrufe typisch 28,2 ms (max 28,9 ms, Budget 150 ms).
 - Die Fusszeile nennt auf dem Index-Weg das Spiel:
   `Quelle: Food Chain Magnate, Seite 11 -- Abgerufen: S. 11 (0.912)`. Nicht im Sprachmodus;
   der alte Weg (ohne `INDEX_PATH`) behaelt seine Fusszeile und ist fuer `regelfrage.spiel`
