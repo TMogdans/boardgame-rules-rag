@@ -147,13 +147,13 @@ class TestKetteLive(unittest.TestCase):
 
     def test_suchanfrage_ist_die_stelle_fuer_die_umformulierung(self):
         self.assertEqual(rag.suchanfrage(Q2, [{"role": "user", "content": Q1}]), Q2)   # heute: unveraendert
-        with mock.patch.object(rag, "suchanfrage", lambda frage, verlauf: f"[{len(verlauf)}] {frage}"):
+        with mock.patch.object(rag, "suchanfrage", lambda frage, verlauf, *_, **__: f"[{len(verlauf)}] {frage}"):
             rag.antworte_frage(KETTE, lambda q: treffer(6))
             # gesucht wird mit der Umformulierung, beantwortet wird die echte Nutzerfrage
             letzte = self.chat.payloads[-1]["messages"][-1]["content"]
         self.assertTrue(letzte.endswith(f"Frage: {Q2}"))
         gesucht = []
-        with mock.patch.object(rag, "suchanfrage", lambda frage, verlauf: f"[{len(verlauf)}] {frage}"):
+        with mock.patch.object(rag, "suchanfrage", lambda frage, verlauf, *_, **__: f"[{len(verlauf)}] {frage}"):
             rag.antworte_frage(KETTE, lambda q: gesucht.append(q) or treffer(6))
         self.assertEqual(gesucht, [f"[0] {Q1}", f"[2] {Q2}"])
 
@@ -483,6 +483,121 @@ class TestVergleicheJeTyp(unittest.TestCase):
         erg = m_vergleiche.vergleiche({"A": [self.lauf("a1"), self.lauf("a2", zweit)]})
         k = erg["settings"]["A"]["je_typ"]["kette"]
         self.assertEqual((k["treffsicherheit_min"], k["treffsicherheit_max"]), (0.0, 2 / 3))
+
+
+# ---------------------------------------------------------------------------
+# Spec suchanfrage-ohne-name (REQ-SON-10): der Eval sucht ueber denselben Haken wie die Pipe
+# ---------------------------------------------------------------------------
+# Jeder Test einzeln mit @unittest.skip("devloop: REQ-SON-10 ..."); implement entfernt NUR das skip.
+SON_F1 = "Wie verdiene ich Geld in Food Chain Magnate?"
+SON_F1_OHNE = "Wie verdiene ich Geld?"
+SON_GS = {"spiel_id": tes.A, "fragen": [
+    {"id": 1, "frage": SON_F1, "typ": "fakt", "erwartet": "Phase 4", "keywords": ["Phase 4"], "seiten": [11]},
+    {"id": 2, "frage": Q2, "typ": "kette", "erwartet": "am Anfang", "keywords": ["am Anfang"], "kern": ["am Anfang"],
+     "zusatz": [], "verlauf": [SON_F1, Q2], "seiten": [6], "beleg": {"6": "Die Kette wird am Anfang gebaut."}}]}
+
+
+class SuchanfrageEvalBasis(tes.EvalTest):
+    """Eval gegen den Index (cmd_eval_spiel) mit Attrappen fuer Suche und Antwort, die mitschreiben."""
+
+    def setUp(self):
+        super().setUp()
+        self.schreibe_gs(tes.A, SON_GS)
+        self.gesucht, self.beantwortet, self.entschieden = [], [], []
+        echt_retrieve = rag.retrieve
+
+        def retrieve(q, *a, **k):
+            self.gesucht.append(q)
+            return echt_retrieve(q, *a, **k)
+
+        def antwort(frage, hits, verlauf=None):
+            self.beantwortet.append(frage)
+            if rag.entscheidung_an():                  # wie rag.answer: der Entscheidungsschritt sieht dieselbe Frage
+                rag.entscheide(frage, hits)
+            return "Das ist am Anfang, Phase 4."
+
+        def entscheide(frage, hits, **k):
+            self.entschieden.append(frage)
+            return "A", {"A": 0.9, "B": 0.05, "C": 0.05}
+        self.son_patches = [mock.patch.object(rag, "retrieve", retrieve), mock.patch.object(rag, "answer", antwort),
+                            mock.patch.object(rag, "entscheide", entscheide)]
+        for p in self.son_patches:
+            p.start()
+
+    def tearDown(self):
+        for p in reversed(self.son_patches):      # vor den Patches der Basis, sonst bleibt deren Attrappe stehen
+            p.stop()
+        super().tearDown()
+
+    def markiere(self, wert=True):
+        pfad = os.path.join(self.data, tes.A, "spiel.json")
+        with open(pfad, encoding="utf-8") as f:
+            meta = json.load(f)
+        meta["im_freitext"] = wert
+        with open(pfad, "w", encoding="utf-8") as f:
+            json.dump(meta, f, ensure_ascii=False, indent=2)
+
+
+class TestSuchanfrageEval(SuchanfrageEvalBasis):
+    @unittest.skip("devloop: REQ-SON-10 noch nicht implementiert")
+    def test_req_son_10_markiertes_spiel_sucht_ohne_namen_antwort_mit_originaltext(self):
+        """[REQ-SON-10] Das Spiel des Golden Sets gilt als gewaehlt, das Woerterbuch kommt mit Markierung aus dem
+        Index: jede Suche (Zwischenfrage der Kette wie letzte Frage) laeuft ueber suchanfrage -- die suche-Attrappe
+        bekommt "Wie verdiene ich Geld?" an beiden Stellen; answer bekommt den Originaltext."""
+        self.markiere(True)
+        self.lauf(tes.A)
+        self.assertEqual(self.gesucht, [SON_F1_OHNE, SON_F1_OHNE, Q2])        # Frage 1; Frage 2: Zwischenfrage, letzte
+        self.assertEqual(self.beantwortet, [SON_F1, SON_F1, Q2])
+
+    @unittest.skip("devloop: REQ-SON-10 noch nicht implementiert")
+    def test_req_son_10_unmarkiert_sucht_mit_dem_originaltext(self):
+        """[REQ-SON-10] Ohne Markierung bekommt die Suche den Originaltext (byte-gleich wie vorher)."""
+        self.markiere(False)
+        self.lauf(tes.A)
+        self.assertEqual(self.gesucht, [SON_F1, SON_F1, Q2])
+        self.assertEqual(self.beantwortet, [SON_F1, SON_F1, Q2])
+
+    @unittest.skip("devloop: REQ-SON-10 noch nicht implementiert")
+    def test_req_son_10_entscheidungsschritt_bekommt_die_frage_unveraendert(self):
+        """[REQ-SON-10] Der Entscheidungsschritt (ENTSCHEIDUNG an) bekommt die Frage unveraendert, gesucht wird
+        trotzdem ohne den Namen."""
+        self.markiere(True)
+        with mock.patch.object(rag, "ENTSCHEIDUNG", "1"):
+            self.lauf(tes.A)
+        self.assertEqual(self.gesucht, [SON_F1_OHNE, SON_F1_OHNE, Q2])
+        self.assertEqual(self.entschieden, [SON_F1, SON_F1, Q2])
+
+    @unittest.skip("devloop: REQ-SON-10 noch nicht implementiert")
+    def test_req_son_10_antworten_jsonl_behaelt_format_und_goldfrage(self):
+        """[REQ-SON-10] Der Messlauf (messung/lauf.py, Haken an rag.antworte_frage) laeuft denselben Weg:
+        antworten.jsonl hat dieselben Felder wie vorher, "frage" ist die Golden-Set-Frage, auch bei den Zwischenschritten
+        der Kette."""
+        self.markiere(True)
+        aus = os.path.join(self.tmp.name, "lauf-a")
+        with contextlib.redirect_stdout(io.StringIO()):
+            n = m_lauf.fuehre_aus(aus, (tes.A,))
+        self.assertEqual(n, 2)
+        with open(os.path.join(aus, "antworten.jsonl"), encoding="utf-8") as f:
+            zeilen = [json.loads(z) for z in f]
+        self.assertEqual(self.gesucht, [SON_F1_OHNE, SON_F1_OHNE, Q2])
+        grund = {"spiel_id", "frage_id", "frage", "antwort", "abgerufen", "scores", "entscheid", "probs", "t_antwort"}
+        self.assertEqual(set(zeilen[0]), grund)
+        self.assertEqual(set(zeilen[1]), grund | {"verlauf"})
+        self.assertEqual([z["frage"] for z in zeilen], [SON_F1, Q2])
+        self.assertEqual([v["frage"] for v in zeilen[1]["verlauf"]], [SON_F1])
+
+    @unittest.skip("devloop: REQ-SON-10 noch nicht implementiert")
+    def test_req_son_10_cmd_eval_einzeldatei_bleibt_unveraendert(self):
+        """[REQ-SON-10] cmd_eval (Einzeldatei ohne Index) kennt kein Spiel und bleibt unveraendert: der Suchtext
+        geht unveraendert an die Suche."""
+        pfad = os.path.join(self.tmp.name, "einzeln.json")
+        with open(pfad, "w", encoding="utf-8") as f:
+            json.dump({"fragen": [SON_GS["fragen"][0]]}, f)
+        with mock.patch.object(rag, "build_index", lambda: ([], None)), \
+                mock.patch.object(rag, "retrieve", lambda q, *a, **k: self.gesucht.append(q) or treffer(11)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            rag.cmd_eval(pfad)
+        self.assertEqual(self.gesucht, [SON_F1])
 
 
 if __name__ == "__main__":

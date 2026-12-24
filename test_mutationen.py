@@ -74,7 +74,7 @@ TESTS = ("test_classify.py", "test_ingest_seite.py", "test_wertung.py", "test_op
          "test_pipe_index.py", "test_regression.py", "test_zuordnung.py", "test_chat.py",
          "test_pipe_alt.py", "test_judge.py", "test_prompt.py", "test_entscheidung.py",
          "test_messung_vergleiche.py", "test_messung_bewerte.py", "test_messung_lauf.py",
-         "test_messung_retrieval.py", "test_ketten.py",
+         "test_messung_retrieval.py", "test_ketten.py", "test_suchanfrage.py",
          "test_mehrbuch.py", "test_einlesen_reparatur.py", "test_zerschneiden.py", "test_pdf_schrift.py",
          "test_kritiker_luecken.py", "test_ergaenzung.py", "test_ergaenzung_mehrbuch.py", "test_ingest_buch.py")
 # Tests der Spec ingest-buch (Mutationen INGB* -- Heft als Buch einlesen, Altwege gleich zu bdc308f)
@@ -85,7 +85,7 @@ MBT = ("test_mehrbuch.py", "test_einlesen_reparatur.py", "test_zerschneiden.py",
 # Zeittests zaehlen nicht als Fang (Spec mehrbuch-bestand REQ-MB-19, F7-6): eine Mutation gilt nur als
 # gefangen, wenn ein Test ausserhalb der Zeitmessung rot wird.
 ZEITTESTS = ("test_mehrbuch.py::test_req_mb_19_", "test_ergaenzung_mehrbuch.py::test_req_ergmb_15_",
-             "test_chat.py::test_req_spf_16_")
+             "test_chat.py::test_req_spf_16_", "test_suchanfrage.py::test_req_son_13_")
 
 
 def ist_zeittest(rot):
