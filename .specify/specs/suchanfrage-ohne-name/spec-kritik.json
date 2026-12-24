@@ -1,0 +1,117 @@
+{
+ "slug": "suchanfrage-ohne-name",
+ "stopp": "decision",
+ "runden": [
+  {
+   "runde": 1,
+   "blocker": 0,
+   "offeneEntscheidungen": 2,
+   "befunde": [
+    {
+     "req": "REQ-SON-2 / O1",
+     "kategorie": "offene_entscheidung",
+     "schwere": "hinweis",
+     "beleg": "issue-name.md:18 — „Den Namen bzw. die Schreibweise, an der das Spiel erkannt wurde (Name, Alias, spiel_id), vor der Suche aus der Suchanfrage nehmen.“",
+     "begruendung": "Wortlaut verlangt A0; derselbe Haken im Messlauf kennt keine Chat-Wahl. Spec legt sich ohne Menschenentscheid auf A fest.",
+     "optionen": [
+      {
+       "option": "A: jede Nennung des gewählten markierten Spiels nach Spec 6, egal wie gewählt",
+       "folge": "Pipe und Messlauf gleich, ohne Markierung byte-gleich"
+      },
+      {
+       "option": "A0: nur wenn in dieser Nachricht aus der Nennung gewählt",
+       "folge": "Spiel: X: … in X und D'(d) suchen weiter mit Namen; Messlauf kann es nicht nachbilden"
+      },
+      {
+       "option": "B: jede exakte Schreibweise, markiert oder nicht",
+       "folge": "Allerweltsnamen geschnitten, Byte-Gleichheit ohne Markierung bricht"
+      }
+     ],
+     "empfehlung": "A"
+    },
+    {
+     "req": "REQ-SON-8 (2) / O3",
+     "kategorie": "offene_entscheidung",
+     "schwere": "hinweis",
+     "beleg": "spiel-freitext/spec.md:906 — „Home-Assistant-Weg (`regelfrage.spiel`) und alter Ein-Spiel-Weg: unverändert (REQ-SPF-12).“",
+     "begruendung": "HA-Weg: Issue schweigt, Spec 6 hält ihn unverändert; Nutzer sähen andere Fundstellen.",
+     "optionen": [
+      {
+       "option": "A: unverändert",
+       "folge": "Sprachfragen wie heute"
+      },
+      {
+       "option": "B: auch dort entfernen",
+       "folge": "besser vermutlich, aber ungemessen, ohne Fußzeile"
+      }
+     ],
+     "empfehlung": "A, B als Folge-Issue mit gemessenem HA-Verlauf"
+    },
+    {
+     "req": "O2",
+     "kategorie": "nicht_verlangt",
+     "schwere": "hinweis",
+     "beleg": "issue-name.md:18",
+     "begruendung": "keine echte Entscheidung; Issue begrenzt auf das erkannte Spiel"
+    },
+    {
+     "req": "REQ-SON-12 (a)",
+     "kategorie": "offene_auslegung",
+     "schwere": "hinweis",
+     "beleg": "issue-name.md:22 — „deutlich mehr Soll-Seiten unter Top 4 als 1/6.“",
+     "begruendung": "Schwelle 4/6 nicht vom Menschen gesetzt; im PR-Body zeigen"
+    },
+    {
+     "req": "REQ-SON-12 Konfiguration",
+     "kategorie": "offene_auslegung",
+     "schwere": "hinweis",
+     "beleg": "issue-name.md:7",
+     "begruendung": "Markierung muss der Ausgangsmessung entsprechen (alle sechs), auch für (c)"
+    },
+    {
+     "req": "REQ-SON-3/4",
+     "kategorie": "offene_auslegung",
+     "schwere": "hinweis",
+     "beleg": "issue-name.md:18",
+     "begruendung": "Präposition/Bindestrich/Apostroph-s sind Auslegung, nicht getrennt gemessen"
+    },
+    {
+     "req": "REQ-SON-3 (d)",
+     "kategorie": "widerspruch",
+     "schwere": "hinweis",
+     "beleg": "vorabmessung.py:85",
+     "begruendung": "Prototyp entfernt hängendes Komma/Doppelpunkt am Ende, REQ-Wortlaut nicht"
+    },
+    {
+     "req": "REQ-SON-9",
+     "kategorie": "luecke",
+     "schwere": "hinweis",
+     "beleg": "spiel-freitext/spec.md:270; test_pipe_index.py:714",
+     "begruendung": "Delta nennt REQ-SPF-7 und -9 nicht; Docstring :714 anpassen"
+    },
+    {
+     "req": "REQ-SON-11",
+     "kategorie": "offene_auslegung",
+     "schwere": "hinweis",
+     "beleg": "issue-name.md:18",
+     "begruendung": "messung/retrieval.py als Messlauf ist Auslegung; Trefferquoten Live-Golden ändern sich, im PR-Body erwähnen"
+    },
+    {
+     "req": "Grundlage",
+     "kategorie": "widerspruch",
+     "schwere": "hinweis",
+     "beleg": "messung/retrieval.py:52",
+     "begruendung": "trefferquote steht bei :52, nicht :41; Rest stimmt"
+    },
+    {
+     "req": "User Story, A9, Smoke",
+     "kategorie": "widerspruch",
+     "schwere": "hinweis",
+     "beleg": "issue-name.md:3 — „(„Wie funktioniert X in Stonesaga?“)“",
+     "begruendung": "Spec enthält mutmaßlich Texte von verlauf-v1-Fragen und eine Aussage über den Heftinhalt; gegen REQ-SON-14/A12 abgleichen, durch IDs oder erfundene Beispiele ersetzen"
+    }
+   ]
+  }
+ ],
+ "rueckkanten": []
+}
