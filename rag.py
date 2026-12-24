@@ -903,6 +903,8 @@ def ordne_spiel(anfrage, katalog, schwelle=0.8):
 #   Namensnachricht eines markierten Spiels ohne Rueckfrage ("Brass", "Brass bitte"): Wahl
 #       ohne Frage wie "Spiel: X" (REQ-SPF-10).
 # Ohne Markierung ist alles wie D' (REQ-SPF-14, chat_referenz.json).
+# Gesucht wird mit suchanfrage(): ohne die Nennung des gewaehlten Spiels (Spec suchanfrage-ohne-name,
+# loest A11 der Spec spiel-freitext ab); das Antwortmodell bekommt die Frage unveraendert.
 SCHNITTSTELLE = 12           # Version der Funktionen, die openwebui_pipe.py braucht (12: suchanfrage mit Spiel und Woerterbuch, REQ-SON-14; 11: Spiel im Freitext, REQ-SPF-17)
 RUECKFRAGE = "Zu welchem Spiel ist die Frage?"
 KEIN_REGELHEFT = "Kein Regelheft zu „"   # Anfang unserer Meldung zu einer unbekannten Wahl
