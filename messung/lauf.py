@@ -142,9 +142,9 @@ def fuehre_aus(ausgabe, args=("--alle",), data_dir=None, ueberschreiben=False, e
             return [{"buch_id": h["buch_id"], "seite": h["seite"]} for h, _ in hits]
         return [h["seite"] for h, _ in hits]
 
-    def antworte(f, suche):
+    def antworte(f, suche, *rest, **k):   # spiel/wb (REQ-SON-10) laufen unveraendert durch
         akt["calls"] = []
-        erg = orig_frage(f, suche)
+        erg = orig_frage(f, suche, *rest, **k)
         calls = akt["calls"]   # ein Eintrag je Antwort; der letzte gehoert der bewerteten Frage
         dt, (opt, probs) = calls[-1]
         zeile = {"spiel_id": akt["spiel"], "frage_id": f["id"], "frage": f["frage"], "antwort": erg["antwort"],
