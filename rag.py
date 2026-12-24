@@ -2839,8 +2839,11 @@ def _naht(links, rechts):
     links, rechts = links.rstrip(), rechts.lstrip()                 # (d) Leerraum an der Naht
     if not links:                                                   # haengende Trenner vorn
         return rechts.lstrip(",;:" + _STRICH + " \t\r\n")
-    if re.fullmatch(r"[?!.]?", rechts) and links[-1] in ",;:":      # haengendes , ; : am Ende
-        links = links[:-1].rstrip()
+    abschluss = re.fullmatch(r"[,;:]*([?!.]?)", rechts)
+    if abschluss:                                                   # haengendes , ; : am Ende (links wie rechts)
+        rechts = abschluss.group(1)
+        if links[-1] in ",;:":
+            links = links[:-1].rstrip()
     if rechts and rechts[0] in ",;:" and links[-1] == rechts[0]:    # zwei gleiche Trenner -> einer
         rechts = rechts.lstrip(rechts[0]).lstrip()
         return links + (" " + rechts if rechts and rechts[0] not in ",.;:?!" else rechts)
