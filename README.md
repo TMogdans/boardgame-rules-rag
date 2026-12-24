@@ -109,7 +109,8 @@ python rag.py eval --alle    # alle Spiele mit Golden Set, plus Gesamtblock; nen
 
 `rag.py eval <spiel_id>` bringt den Index fuer dieses Spiel vorher auf Stand und wertet
 mit derselben Logik wie der Einzeldatei-Weg (Dreiteilung, Keyword-Wortgrenzen,
-Verweigerungsfragen). Mit `--alle` kommt ein Gesamtblock dazu; Spiele ohne Golden Set
+Verweigerungsfragen). Gesucht wird wie im Chat mit der Suchanfrage ohne den Namen des Spiels
+(markierte Spiele, siehe "Suchanfrage ohne Spielnamen" unter Open WebUI). Mit `--alle` kommt ein Gesamtblock dazu; Spiele ohne Golden Set
 werden ausdruecklich genannt statt still ausgelassen.
 
 ### Stellschrauben (alles per env)
@@ -563,6 +564,7 @@ python test_messung_vergleiche.py  # messung/: Kennzahlen, stabil/gleichgerichte
 python test_messung_bewerte.py     # messung/: judge.bewerte-Fake, urteile.jsonl, Abbruch bei unbekannter Frage
 python test_messung_lauf.py        # messung/: Antwortprotokoll und meta.json
 python test_messung_retrieval.py   # messung/: Trefferquote, Verzeichnis-Anteil
+python test_suchanfrage.py         # Suchanfrage ohne Spielnamen: Entfernen, Raender, Gleichlauf, Laufzeit
 python test_mehrbuch.py      # Mehr-Buecher-Bestand: Datenmodell, Filter, Fassungsregel, Fundstelle, Laufzeit
 python test_ergaenzung.py    # Ergaenzungsdatei: Pruefung, Index, Fingerprint, Herkunft in Fusszeile/ask/Messprotokoll
 python test_ergaenzung_mehrbuch.py  # Ergaenzung je Buch: Pruefung, Uebergang, Fingerprint je Buch, Fusszeile/ask, Pipe
@@ -866,7 +868,8 @@ noch die Frage ein. Dann gilt:
       entfernen** und neu indexieren -- dann warnt der Indexlauf (siehe oben), weil "Brass"
       in "Brass: Lancashire" steckt.
     - Genau ein markiertes Spiel genannt und noch keines gewaehlt: es wird gewaehlt, diese
-      Frage wird mit ihrem unveraenderten Text beantwortet, die Fusszeile nennt das Spiel.
+      Frage wird beantwortet (das Antwortmodell bekommt ihren unveraenderten Text, gesucht
+      wird ohne den Namen, siehe "Suchanfrage ohne Spielnamen"), die Fusszeile nennt das Spiel.
       Folgefragen ohne Nennung bleiben in diesem Spiel.
     - Ein **anderes** markiertes Spiel im laufenden Chat (exakt genannt): Wechsel mit
       Ansage. Die Antwort beginnt mit der Zeile
@@ -912,6 +915,35 @@ noch die Frage ein. Dann gilt:
     Wechsel mit Ansage wertet die Pipe den Verlauf ein zweites Mal aus (`chat_wechsel`),
     das verdoppelt dann die Zeit (Spec G10). Die Warnpruefung im Indexlauf laeuft einmal je
     `rag.py index` (250 Spiele, 20 markiert: typisch 4,7 ms, max 5,1 ms).
+- **Suchanfrage ohne Spielnamen** (Spec `suchanfrage-ohne-name`): Gesucht wird nicht mit dem
+  Namen des Spiels, dessen Regelheft ohnehin durchsucht wird -- er zieht sonst Seiten nach
+  oben, auf denen vor allem der Name steht. `rag.suchanfrage(frage, verlauf, spiel, wb)` nimmt
+  aus der Frage jede Nennung des **gewaehlten, markierten** Spiels (dieselbe Regel wie die
+  Spielwahl, `chat_nennungen`: exakt, laengster Titel, gemeinsame Schreibweise), samt einer
+  Praeposition direkt davor (`in`, `im`, `bei`, `beim`, `fuer`, `zu`, `zum`, `von`, `vom`,
+  `aus`), einem Bindestrich an der Naht, einem Apostroph-s danach und haengenden Trennern:
+  „Wie verdiene ich Geld in Food Chain Magnate?“ sucht mit „Wie verdiene ich Geld?“.
+  Sonst bleibt der Satz, wie er ist (kein Stoppwort faellt weg). Das Antwortmodell, der
+  Entscheidungsschritt und die Fusszeile bekommen die Frage unveraendert.
+  - Nicht entfernt wird: der Name eines anderen Spiels, ein Tippfehler oder eine Beugung
+    („Concordias“), ein nicht markiertes Spiel. Bleibt nach dem Entfernen kein Wort uebrig
+    („Spiel: Concordia: Concordia“), wird mit dem unveraenderten Text gesucht. Ohne
+    Markierung (`"im_freitext"`) ist die Suchanfrage byte-gleich zur Frage.
+  - Bekannte Grenze (G7): Bei konstruierten Resten bleiben Klammern oder Anfuehrungszeichen
+    leer stehen ("Wie endet es (Concordia)?" -> "Wie endet es ( )?"), und bei Komposita faellt
+    die Praeposition davor mit weg ("Was zaehlt im Concordia-Endspiel?" -> "Was zaehlt
+    Endspiel?"). Bereinigt wird nur an der Stelle der Nennung, jedes andere Zeichen bleibt.
+  - Gilt im Chat fuer jedes gewaehlte Spiel (Freitext, Verlauf, `Spiel: X`, `STANDARD_SPIEL`,
+    einziges Spiel), im Eval (`rag.py eval`, `messung/lauf.py`: das Spiel des Golden Sets,
+    Woerterbuch samt Markierung aus dem Index -- nach dem Markieren `rag.py index` laufen
+    lassen) und in `messung/retrieval.py`. Nicht fuer `regelfrage.spiel` (Home Assistant) und
+    nicht im Sprachmodus: dort ist die Suchanfrage der Text. `cmd_eval` ohne Index ist
+    unveraendert.
+  - Schnittstelle: `rag.SCHNITTSTELLE` und `MIN_SCHNITTSTELLE` der Pipe sind 12. Beim
+    Ausrollen zuerst den Clone mit `rag.py` aktualisieren, dann die Pipe neu installieren.
+  - Laufzeit (`test_suchanfrage.py`, 250 Spiele, 20 markiert, 25-Wort-Satz mit Nennung,
+    5 Laeufe, drei Durchlaeufe, der langsamste zaehlt): ein Aufruf typisch 0,06 ms (max
+    0,08 ms, Budget 1 ms), 500 Aufrufe typisch 28,2 ms (max 28,9 ms, Budget 150 ms).
 - Die Fusszeile nennt auf dem Index-Weg das Spiel:
   `Quelle: Food Chain Magnate, Seite 11 -- Abgerufen: S. 11 (0.912)`. Nicht im Sprachmodus;
   der alte Weg (ohne `INDEX_PATH`) behaelt seine Fusszeile und ist fuer `regelfrage.spiel`

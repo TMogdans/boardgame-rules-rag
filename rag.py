@@ -903,7 +903,9 @@ def ordne_spiel(anfrage, katalog, schwelle=0.8):
 #   Namensnachricht eines markierten Spiels ohne Rueckfrage ("Brass", "Brass bitte"): Wahl
 #       ohne Frage wie "Spiel: X" (REQ-SPF-10).
 # Ohne Markierung ist alles wie D' (REQ-SPF-14, chat_referenz.json).
-SCHNITTSTELLE = 11           # Version der Funktionen, die openwebui_pipe.py braucht (11: Spiel im Freitext, REQ-SPF-17)
+# Gesucht wird mit suchanfrage(): ohne die Nennung des gewaehlten Spiels (Spec suchanfrage-ohne-name,
+# loest A11 der Spec spiel-freitext ab); das Antwortmodell bekommt die Frage unveraendert.
+SCHNITTSTELLE = 12           # Version der Funktionen, die openwebui_pipe.py braucht (12: suchanfrage mit Spiel und Woerterbuch, REQ-SON-14; 11: Spiel im Freitext, REQ-SPF-17)
 RUECKFRAGE = "Zu welchem Spiel ist die Frage?"
 KEIN_REGELHEFT = "Kein Regelheft zu „"   # Anfang unserer Meldung zu einer unbekannten Wahl
 _WAHL = re.compile(r"^\s*(?:spiel\s*:|wechsel\s+zu\s)\s*(?P<rest>.*)\Z", re.I | re.S)
@@ -957,21 +959,34 @@ def chat_nennungen(text, wb):
     nicht markierter Spiele nennt nichts.
     Laufzeit (REQ-SPF-16): je Startwort nur Wortfolgen bis zur Laenge der laengsten Schreibweise,
     jede ein Dict-Zugriff."""
+    ws, treffer = _nennstellen(text, wb)
+    genannt, voll = set(), set()
+    for i, j, bleiben in treffer:
+        genannt |= bleiben
+        if i == 0 and j == len(ws) - 1:
+            voll |= bleiben
+    return genannt, voll
+
+
+def _nennstellen(text, wb):
+    """([(anfang, ende, chat_norm)] je Wort, [(i, j, Besitzer)] je Nennung) -- die Regel von chat_nennungen
+    (REQ-SPF-4, -7, -18) mit den Textstellen; i..j sind Wortnummern. Ohne Markierung ([], [])."""
     if not getattr(wb, "markiert", None):
-        return set(), set()
-    toks = [t for t in (chat_norm(w) for w in _WORT.findall(text or "")) if t]
-    n = len(toks)
+        return [], []
+    ws = [(m.start(), m.end(), chat_norm(m.group())) for m in _WORT.finditer(text or "")]
+    ws = [w for w in ws if w[2]]
+    n = len(ws)
     spannen = []                               # (i, j, Besitzer) jeder exakten Schreibweise im Index
     for i in range(n):
         w = ""
         for j in range(i, n):
-            w += toks[j]
+            w += ws[j][2]
             if len(w) > wb.maxkey:
                 break
             namen = wb.get(w)
             if namen:
                 spannen.append((i, j, namen))
-    genannt, voll = set(), set()
+    treffer = []
     for i, j, namen in spannen:
         if not namen & wb.markiert:            # nur nicht markierte Besitzer: nennt nichts (Opt-in)
             continue
@@ -980,10 +995,8 @@ def chat_nennungen(text, wb):
                    if not any(a <= i and j <= b and (a, b) != (i, j) and name not in andere
                               for a, b, andere in spannen)}
         if bleiben & wb.markiert:              # E6: dann zaehlen alle verbliebenen Besitzer
-            genannt |= bleiben
-            if i == 0 and j == n - 1:
-                voll |= bleiben
-    return genannt, voll
+            treffer.append((i, j, bleiben))
+    return ws, treffer
 
 
 def _ohne_hoeflichkeit(text):
@@ -2809,27 +2822,93 @@ def fruehere_fragen(frage):
     return verlauf
 
 
-def suchanfrage(frage, verlauf):
-    """Die Suchanfrage aus letzter Frage und bisherigem Verlauf (Nachrichten-Liste).
+_PRAEP = frozenset({"in", "im", "bei", "beim", "fuer", "zu", "zum", "von", "vom", "aus"})   # nach chat_norm
 
-    Heute die letzte Frage unveraendert -- so sucht die Pipe. Hier haengt spaeter der
-    Umformulierungsschritt ("condense question"), Pipe und Eval bekaemen ihn dann gemeinsam.
+
+_STRICH = "-\u2010\u2013"
+
+
+def _naht(links, rechts):
+    """Setzt zwei Textstuecke an der Stelle einer entfernten Nennung zusammen (REQ-SON-3 (b) bis (d)); nur die
+    Naht wird bereinigt, jedes Zeichen weiter weg bleibt, wie es war."""
+    rechts = re.sub(r"^['\u2019]s\b", "", rechts)                  # (c) Apostroph-s der Nennung
+    if links and links[-1] in _STRICH:                              # (b) Bindestrich, der die Nennung bindet
+        links = links[:-1]
+    if rechts and rechts[0] in _STRICH:
+        rechts = rechts[1:]
+    links, rechts = links.rstrip(), rechts.lstrip()                 # (d) Leerraum an der Naht
+    if not links:                                                   # haengende Trenner vorn
+        return rechts.lstrip(",;:" + _STRICH + " \t\r\n")
+    abschluss = re.fullmatch(r"[,;:]*([?!.]?)", rechts)
+    if abschluss:                                                   # haengendes , ; : am Ende (links wie rechts)
+        rechts = abschluss.group(1)
+        if links[-1] in ",;:":
+            links = links[:-1].rstrip()
+    if rechts and rechts[0] in ",;:" and links[-1] == rechts[0]:    # zwei gleiche Trenner -> einer
+        rechts = rechts.lstrip(rechts[0]).lstrip()
+        return links + (" " + rechts if rechts and rechts[0] not in ",.;:?!" else rechts)
+    if not rechts or rechts[0] in ",.;:?!":                         # kein Leerraum vor Satzzeichen
+        return links + rechts
+    return links + " " + rechts
+
+
+def suchanfrage(frage, verlauf, spiel=None, wb=None):
+    """Die Suchanfrage aus letzter Frage und bisherigem Verlauf (Nachrichten-Liste) -- so sucht die Pipe, so
+    sucht der Eval (REQ-SON-1 bis -6).
+
+    Ist `spiel` gewaehlt und `wb` mit Markierung, fallen alle Nennungen dieses Spiels weg (dieselbe Regel wie
+    chat_nennungen, REQ-SON-2), samt einer Praeposition direkt davor, einem Bindestrich an der Nahtstelle,
+    einem Apostroph-s danach und haengenden Trennern (REQ-SON-3). Sonst bleibt jedes Zeichen. Bleibt kein Wort
+    uebrig, ist die Suchanfrage die unveraenderte Frage (REQ-SON-5). Ohne Nennung, ohne Spiel oder ohne
+    Markierung ist sie byte-gleich zur Frage (REQ-SON-1, -6). `verlauf` ist die Stelle fuer das spaetere
+    Umformulieren ("condense question"); hier noch nicht ausgewertet.
     """
-    return frage
+    if spiel is None or not getattr(wb, "markiert", None):
+        return frage
+    ws, treffer = _nennstellen(frage, wb)
+    spannen = []
+    for i, j, bleiben in treffer:
+        if spiel not in bleiben:
+            continue
+        a, b = ws[i][0], ws[j][1]
+        if i > 0 and ws[i - 1][2] in _PRAEP and frage[ws[i - 1][1]:a].strip() == "":
+            a = ws[i - 1][0]
+        spannen.append((a, b))
+    if not spannen:
+        return frage
+    spannen.sort()
+    teile, pos = [], 0
+    for a, b in spannen:
+        if a < pos:                            # ueberlappend (gleiche Wortfolge doppelt) -> zusammenfassen
+            pos = max(pos, b)
+            continue
+        teile.append(frage[pos:a])
+        pos = b
+    teile.append(frage[pos:])
+    rest = teile[0]
+    for teil in teile[1:]:
+        rest = _naht(rest, teil)
+    if not _WORT.search(rest):
+        return frage
+    return rest
 
 
-def antworte_frage(f, suche):
+def antworte_frage(f, suche, spiel=None, wb=None):
     """Eine Golden-Set-Frage beantworten: {"hits", "antwort", "entscheid", "verlauf"}.
 
     Ohne "verlauf" genau ein Retrieval und ein answer() wie bisher. Bei einer Kette werden die
     frueheren Nutzerfragen der Reihe nach vom System selbst beantwortet (Retrieval auf der jeweils
     letzten Nachricht, Antwort mit dem bis dahin aufgebauten Verlauf); "verlauf" im Ergebnis
     protokolliert diese Zwischenschritte. Bewertet wird allein die letzte Antwort.
+
+    spiel/wb (REQ-SON-10): das gewaehlte Spiel und das Woerterbuch mit Markierung aus dem Index; jede Suche
+    laeuft ueber suchanfrage(q, nachrichten, spiel, wb). answer und der Entscheidungsschritt bekommen die
+    Frage unveraendert.
     """
     global LETZTER_ENTSCHEID
     nachrichten, zwischen = [], []
     for q in fruehere_fragen(f):
-        hits = suche(suchanfrage(q, nachrichten))
+        hits = suche(suchanfrage(q, nachrichten, spiel, wb))
         LETZTER_ENTSCHEID = None
         ans = answer(q, hits, nachrichten) if nachrichten else answer(q, hits)
         zwischen.append({"frage": q, "antwort": ans, "abgerufen": [h["seite"] for h, _ in hits],
@@ -2837,7 +2916,7 @@ def antworte_frage(f, suche):
                          "entscheid": LETZTER_ENTSCHEID if entscheidung_an() else None})
         nachrichten = nachrichten + [{"role": "user", "content": q},
                                      {"role": "assistant", "content": verlauf_antwort(ans)}]
-    hits = suche(suchanfrage(f["frage"], nachrichten))
+    hits = suche(suchanfrage(f["frage"], nachrichten, spiel, wb))
     LETZTER_ENTSCHEID = None
     ans = answer(f["frage"], hits, nachrichten) if nachrichten else answer(f["frage"], hits)
     return {"hits": hits, "antwort": ans, "verlauf": zwischen,
@@ -2910,6 +2989,15 @@ def pruefe_golden_buecher(gs, meta, pfad):
                     "ist jede erwartete Fundstelle {\"buch_id\": <deklariertes Buch>, \"seite\": <gedruckte Seite>}.")
 
 
+def _woerterbuch_aus_index(con):
+    """(Woerterbuch mit Markierung "im_freitext", {spiel_id: Name}) aus dem Index -- derselbe Weg wie die Pipe
+    (spiele_im_index -> katalog_aus_index -> chat_woerterbuch); der Name ist der des Index (REQ-SON-10, A7)."""
+    spiele = spiele_im_index(con)
+    katalog, _ = katalog_aus_index(spiele)
+    wb = chat_woerterbuch(katalog, {s["name"] for s in spiele if s.get("im_freitext")})
+    return wb, {s["spiel_id"]: s["name"] for s in spiele}
+
+
 def cmd_eval_spiel(spiel_id, data_dir=None):
     """Golden Set eines Spiels gegen den Index -- dieselbe Wertung wie cmd_eval."""
     gs = lade_golden_set(spiel_id, data_dir)
@@ -2918,11 +3006,14 @@ def cmd_eval_spiel(spiel_id, data_dir=None):
     try:
         chunks, embs = lade_spiel(con, spiel_id, drop_fuer_index())
         name = lies_spiel(spiel_id, data_dir)["name"]
+        wb, namen = _woerterbuch_aus_index(con)    # mit Markierung und Index-Name, wie die Pipe (REQ-SON-10)
+        name = namen.get(spiel_id, name)
         print(_konfig_zeile("index") + f"  hybrid={HYBRID}"
               + (f"  golden={golden_datei()}" if golden_datei() != GOLDEN_STANDARD else ""))
         print(f"Spiel: {name} ({spiel_id})  Index: {len(chunks)} Chunks\n")
         saetze = werte_fragen(gs["fragen"],
-                              lambda frage: retrieve(frage, chunks, embs, spiel_id=spiel_id, index=con))
+                              lambda frage: retrieve(frage, chunks, embs, spiel_id=spiel_id, index=con),
+                              spiel=name, wb=wb)
     finally:
         con.close()
     for zeile in formatiere_zusammenfassung(fasse_zusammen(saetze)) + formatiere_je_typ(saetze):
@@ -2959,11 +3050,11 @@ def cmd_eval_spiele(args, data_dir=None):
     return alle_saetze
 
 
-def werte_fragen(fragen, suche):
-    """Frage fuer Frage: suchen, antworten, werten, ausgeben. suche(frage) -> hits."""
+def werte_fragen(fragen, suche, spiel=None, wb=None):
+    """Frage fuer Frage: suchen, antworten, werten, ausgeben. suche(frage) -> hits. spiel/wb wie antworte_frage."""
     saetze = []
     for f in fragen:
-        erg = antworte_frage(f, suche)
+        erg = antworte_frage(f, suche, spiel, wb)
         hits, ans, entscheid = erg["hits"], erg["antwort"], erg["entscheid"]
         satz = bewerte_frage(f, abgerufene_seiten(hits), ans)
         saetze.append(satz)

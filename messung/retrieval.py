@@ -54,14 +54,16 @@ def trefferquote(data_dir=None, ausgabe=print):
     ids, con = _oeffne(data_dir)
     je_spiel, verfehlt, je_typ = {}, [], {}
     try:
+        wb, namen = rag._woerterbuch_aus_index(con)    # mit Markierung und Index-Name, wie Pipe und Eval (REQ-SON-11)
         for sid in ids:
             gs = rag.lade_golden_set(sid, data_dir)
             chunks, embs = rag.lade_spiel(con, sid, rag.drop_fuer_index())
+            name = namen.get(sid, sid)
             g = n = 0
             for f in gs["fragen"]:
                 if f.get("erwartet_verweigerung") or not f.get("seiten"):
                     continue
-                hits = rag.retrieve(f["frage"], chunks, embs, spiel_id=sid, index=con)
+                hits = rag.retrieve(rag.suchanfrage(f["frage"], [], name, wb), chunks, embs, spiel_id=sid, index=con)
                 if rag.ist_buecher_treffer(hits):     # Mehr-Buecher-Bestand: Treffer nur bei passendem Buch
                     abgerufen = rag.abgerufene_seiten(hits)
                     ok = any(s in abgerufen for s in f["seiten"])
@@ -91,6 +93,7 @@ def verzeichnis_anteil(pfad_aus, data_dir=None, schwelle=0.5, ausgabe=print):
     ids, con = _oeffne(data_dir)
     summe = {}
     try:
+        wb, namen = rag._woerterbuch_aus_index(con)
         with open(pfad_aus, "w", encoding="utf-8") as aus:
             for sid in ids:
                 if rag.ist_mehrbuch(rag.lies_spiel(sid, data_dir)):
@@ -102,10 +105,12 @@ def verzeichnis_anteil(pfad_aus, data_dir=None, schwelle=0.5, ausgabe=print):
                     route[c["seite"]][c.get("route", "?")] += 1
                 vision_seiten = {s for s, r in route.items() if r.get("vision")}
                 gs = rag.lade_golden_set(sid, data_dir)
+                name = namen.get(sid, sid)
                 chunks, embs = rag.lade_spiel(con, sid, rag.drop_fuer_index())
                 s = summe[sid] = {"treffer": 0, "vision": 0, "verzeichnis": 0}
                 for f in gs["fragen"]:
-                    for h, score in rag.retrieve(f["frage"], chunks, embs, spiel_id=sid, index=con):
+                    for h, score in rag.retrieve(rag.suchanfrage(f["frage"], [], name, wb), chunks, embs,
+                                             spiel_id=sid, index=con):
                         zeilen = [z for z in h["text"].splitlines() if z.strip()]
                         vz = sum(bool(VZ.search(z)) for z in zeilen)
                         anteil = round(vz / len(zeilen), 2) if zeilen else 0
