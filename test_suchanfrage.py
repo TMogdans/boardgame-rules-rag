@@ -338,6 +338,88 @@ class TestZeichenFernDerNaht(unittest.TestCase):
                 self.assertEqual(rag.suchanfrage(text, [], FCM, wb), "Wie viel Geld?")
 
 
+class TestCodeKritikRunde2(unittest.TestCase):
+    """Runde 2 der Code-Kritik (Defektsignale), aktiv ohne Skip. Sollwerte aus REQ-SON-2/-3 (Wortlaut), nicht aus
+    dem Code. Nicht festgelegte Faelle (siehe Bericht) haben bewusst keinen Test."""
+
+    def test_req_son_3_haengender_trenner_rechts_der_nennung_am_ende(self):
+        """[REQ-SON-3] (d) Ein haengendes `,`, `;` oder `:` am Ende des Rests faellt weg, auch wenn es RECHTS der
+        entfernten Nennung stand und am Textende haengt."""
+        wb = wb_m()
+        for text, soll in (("Wer beginnt bei FCM:", "Wer beginnt"), ("Wer beginnt bei FCM;", "Wer beginnt"),
+                           ("Wer beginnt bei FCM,", "Wer beginnt")):
+            with self.subTest(text=text):
+                self.assertEqual(rag.suchanfrage(text, [], FCM, wb), soll)
+
+    def test_req_son_3_haengendes_komma_vor_jedem_abschlusszeichen(self):
+        """[REQ-SON-3] (d) Das haengende `,` faellt vor einem abschliessenden `?`, `!` und `.` weg
+        ("Wer beginnt, FCM?" -> "Wer beginnt?"), nicht nur vor `?`."""
+        wb = wb_m()
+        for abschluss in ("?", "!", "."):
+            with self.subTest(abschluss=abschluss):
+                self.assertEqual(rag.suchanfrage(f"Wer beginnt, FCM{abschluss}", [], FCM, wb), f"Wer beginnt{abschluss}")
+                self.assertEqual(rag.suchanfrage(f"Wer beginnt; bei FCM{abschluss}", [], FCM, wb),
+                                 f"Wer beginnt{abschluss}")
+
+    def test_req_son_3_typografisches_apostroph_s(self):
+        """[REQ-SON-3] (c) Ein direkt folgendes Apostroph-s faellt mit weg, auch das typografische (U+2019, iPhone):
+        "Was macht Food Chain Magnate’s Bank?" -> "Was macht Bank?"."""
+        wb = wb_m()
+        self.assertEqual(rag.suchanfrage("Was macht Food Chain Magnate\u2019s Bank?", [], FCM, wb), "Was macht Bank?")
+        self.assertEqual(rag.suchanfrage("Was macht Carcassonne\u2019s Abt?", [], "Carcassonne", wb), "Was macht Abt?")
+        self.assertEqual(rag.suchanfrage("Was macht Carcassonne's Abt?", [], "Carcassonne", wb), "Was macht Abt?")
+
+    def test_req_son_3_apostroph_s_ohne_wortgrenze_bleibt(self):
+        """[REQ-SON-3] (c) "'s" ist nur ein Apostroph-s, wenn es ein eigenes Wort ist: "FCM'sDarf" laesst "'sDarf"
+        stehen (sonst bleibt jedes Zeichen)."""
+        wb = wb_m()
+        rest = rag.suchanfrage("Wer beginnt bei FCM'sDarf ich?", [], FCM, wb)
+        self.assertEqual(woerter(rest), ["Wer", "beginnt", "sDarf", "ich"])
+        self.assertIn("'sDarf", rest)
+        rest = rag.suchanfrage("Wer beginnt bei FCM\u2019sDarf ich?", [], FCM, wb)
+        self.assertIn("\u2019sDarf", rest)
+
+    def test_req_son_3_tab_und_zeilenumbruch_direkt_an_der_naht(self):
+        """[REQ-SON-3] (a)/(d) Leerraum zwischen Praeposition und Nennung ist jeder Leerraum (Tab, Zeilenumbruch):
+        "Wie geht das in\\tFCM\\t?" -> "Wie geht das?" (Praeposition faellt mit, kein Leerraum vor dem `?`)."""
+        wb = wb_m()
+        for text in ("Wie geht das in\tFCM\t?", "Wie geht das in\nFCM\n?", "Wie geht das in \t FCM \n ?"):
+            with self.subTest(text=text):
+                self.assertEqual(rag.suchanfrage(text, [], FCM, wb), "Wie geht das?")
+
+    def test_req_son_3_praeposition_bei_mehreren_nennungen(self):
+        """[REQ-SON-3] (a)/(d) Jede Nennung nimmt ihre eigene Praeposition mit: "Bei FCM: wer beginnt in FCM?" ->
+        "wer beginnt?" (haengender Trenner vorn faellt, kein Leerraum vor `?`)."""
+        wb = wb_m()
+        self.assertEqual(rag.suchanfrage("Bei FCM: wer beginnt in FCM?", [], FCM, wb), "wer beginnt?")
+        self.assertEqual(rag.suchanfrage("Wer beginnt bei FCM und wer endet in FCM?", [], FCM, wb),
+                         "Wer beginnt und wer endet?")
+
+    def test_req_son_2_alias_strikt_innen_im_namen_laesst_keinen_namensrest(self):
+        """[REQ-SON-2] Liegt ein Alias strikt innerhalb des vollen Namens (beide Schreibweisen gehoeren dem
+        gewaehlten Spiel), werden die Treffer zusammengefuehrt: es bleibt kein Rest des Namens stehen."""
+        spiele = [{"spiel_id": "q", "name": "Die Quacksalber von Quedlinburg", "aliase": ["Quacksalber"],
+                   "im_freitext": True},
+                  {"spiel_id": "s", "name": "Die Siedler von Catan", "aliase": ["Siedler", "Catan"],
+                   "im_freitext": True},
+                  {"spiel_id": "e", "name": "Everdell: Pearlbrook", "aliase": ["Pearlbrook"], "im_freitext": True}]
+        wb = rag.chat_woerterbuch(rag.katalog_aus_index(spiele)[0], {x["name"] for x in spiele})
+        q, si, ev = "Die Quacksalber von Quedlinburg", "Die Siedler von Catan", "Everdell: Pearlbrook"
+        faelle = [
+            (f"Wie viele Zutaten bei {q}?", q, "Wie viele Zutaten?"),
+            (f"Wie viele Zutaten bei Quacksalber?", q, "Wie viele Zutaten?"),
+            (f"Wie viel Holz gibt es in {si}?", si, "Wie viel Holz gibt es?"),
+            (f"{si}: wie viel Holz?", si, "wie viel Holz?"),
+            (f"Wie viel Holz bei Siedler und bei Catan?", si, "Wie viel Holz und?"),
+            (f"Was zaehlt bei {ev} als Punkt?", ev, "Was zaehlt als Punkt?"),
+        ]
+        for text, spiel, soll in faelle:
+            with self.subTest(text=text):
+                rest = rag.suchanfrage(text, [], spiel, wb)
+                self.assertEqual(rest, soll)
+                self.assertTrue(nur_nennung_fehlt(text, rest, spiel, wb), (text, rest))
+
+
 class TestRaender(unittest.TestCase):
     def test_req_son_3_faelle(self):
         """[REQ-SON-3] (a) Praeposition direkt davor (nur eine, feste Liste), (b) Bindestrich, (c) Apostroph-s,
