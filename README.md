@@ -929,6 +929,10 @@ noch die Frage ein. Dann gilt:
     („Concordias“), ein nicht markiertes Spiel. Bleibt nach dem Entfernen kein Wort uebrig
     („Spiel: Concordia: Concordia“), wird mit dem unveraenderten Text gesucht. Ohne
     Markierung (`"im_freitext"`) ist die Suchanfrage byte-gleich zur Frage.
+  - Bekannte Grenze (G7): Bei konstruierten Resten bleiben Klammern oder Anfuehrungszeichen
+    leer stehen ("Wie endet es (Concordia)?" -> "Wie endet es ( )?"), und bei Komposita faellt
+    die Praeposition davor mit weg ("Was zaehlt im Concordia-Endspiel?" -> "Was zaehlt
+    Endspiel?"). Bereinigt wird nur an der Stelle der Nennung, jedes andere Zeichen bleibt.
   - Gilt im Chat fuer jedes gewaehlte Spiel (Freitext, Verlauf, `Spiel: X`, `STANDARD_SPIEL`,
     einziges Spiel), im Eval (`rag.py eval`, `messung/lauf.py`: das Spiel des Golden Sets,
     Woerterbuch samt Markierung aus dem Index -- nach dem Markieren `rag.py index` laufen
