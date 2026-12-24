@@ -1157,6 +1157,24 @@ class TestSuchanfragePipe(SuchanfrageBasis):
         self.chat("Spiel: Brass: Ist Brass wie Food Chain Magnate?")
         self.assertEqual(self.frage_embeds(), [["Ist wie Food Chain Magnate?"]])       # O2: anderes Spiel bleibt
 
+    def test_req_son_7_mehrzeilige_nachricht_bleibt_ausserhalb_der_naht_gleich(self):
+        """[REQ-SON-7] Runde 1 der Code-Kritik: Im FCM-Chat ist die Nachricht mehrzeilig ("Hallo!\\n\\nWie verdiene ich
+        Geld in Food Chain Magnate?"); die Embedding-Eingabe ist "Hallo!\\n\\nWie verdiene ich Geld?" (REQ-SON-3:
+        sonst bleibt jedes Zeichen), das Antwortmodell bekommt den Originaltext."""
+        q = "Hallo!\n\nWie verdiene ich Geld in Food Chain Magnate?"
+        self.chat(*self.START, q)
+        self.assertEqual(self.frage_embeds(), [["Hallo!\n\nWie verdiene ich Geld?"]])
+        self.assertTrue(self.llm_bekam[-1]["messages"][-1]["content"].endswith(f"Frage: {q}"))
+
+    def test_req_son_7_sprachmodus_ohne_spiel_sucht_den_originaltext(self):
+        """[REQ-SON-7] Sprachmodus ohne regelfrage.spiel: das Woerterbuch ist unmarkiert (REQ-SPF-12 (6)), die
+        Suchanfrage ist die Originalfrage -- auch wenn das Spiel ueber STANDARD_SPIEL gewaehlt ist und die Frage
+        seinen Namen nennt."""
+        self.pipe.valves.STANDARD_SPIEL = A
+        text = self.chat(self.FRAGE, sprache=True)
+        self.assertEqual(self.frage_embeds(), [[self.FRAGE]])
+        self.assertNotIn("Quelle:", text)                          # Sprache: keine Fusszeile
+
     def test_req_son_5_nichts_uebrig_pipe(self):
         """[REQ-SON-5] Pipe-Test "Spiel: Food Chain Magnate: Food Chain Magnate" (beide markiert): bleibt nach dem
         Entfernen kein Wort, geht der unveraenderte Suchtext an die Suche (nie eine leere Eingabe)."""

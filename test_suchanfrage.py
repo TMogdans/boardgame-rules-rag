@@ -256,6 +256,88 @@ class TestWasWegfaellt(unittest.TestCase):
         self.assertEqual(rag.chat_nennungen("Wie punktet man in Food Chain Magnate?", wb), vorher)
 
 
+class TestZeichenFernDerNaht(unittest.TestCase):
+    """Runde 1 der Code-Kritik (Defektsignale): Schlusssatz von REQ-SON-3 -- "Sonst bleibt jedes Zeichen der Frage,
+    wie es war". Nur die Naht der entfernten Spanne wird bereinigt (REQ-SON-3 (a) bis (d)); alles andere bleibt
+    byte-gleich. Sollwerte aus dem Wortlaut der Spec, nicht aus dem Code. Aktiv, ohne Skip."""
+
+    def test_req_son_3_leerraum_fern_der_naht_bleibt(self):
+        """[REQ-SON-3] Zeilenumbrueche, Tabs und doppelte Leerzeichen fern der Nennung bleiben Zeichen fuer Zeichen
+        stehen (Nennung am Ende, am Anfang, in der Mitte)."""
+        wb = wb_m()
+        faelle = [
+            ("Hallo!\n\nWie verdiene ich Geld in Food Chain Magnate?", "Hallo!\n\nWie verdiene ich Geld?"),
+            ("Hallo!\n\nWie  verdiene\tich viel Geld in Food Chain Magnate?", "Hallo!\n\nWie  verdiene\tich viel Geld?"),
+            ("Food Chain Magnate: Wie  verdiene\tich viel Geld?\n\nDanke", "Wie  verdiene\tich viel Geld?\n\nDanke"),
+            ("Wie  viel Geld\n\ngibt es bei FCM und  noch\tmehr", "Wie  viel Geld\n\ngibt es und  noch\tmehr"),
+        ]
+        for text, soll in faelle:
+            with self.subTest(text=text):
+                self.assertEqual(rag.suchanfrage(text, [], FCM, wb), soll)
+
+    def test_req_son_3_satzzeichen_und_trenner_fern_der_naht_bleiben(self):
+        """[REQ-SON-3] Auch ` ,`, ` ?` und `,,` an Stellen fern der Nennung bleiben, wie sie waren (Lesart des
+        Schlusssatzes: bereinigt wird nur an der Naht, siehe Bericht zur Unklarheit von (d))."""
+        wb = wb_m()
+        faelle = [
+            ("Wie ,, verdiene ich Geld , bitte in Food Chain Magnate?", "Wie ,, verdiene ich Geld , bitte?"),
+            ("Geht das , ja ? Und wie in Food Chain Magnate?", "Geht das , ja ? Und wie?"),
+            ("Hallo !! Wie verdiene ich Geld in Food Chain Magnate?", "Hallo !! Wie verdiene ich Geld?"),
+        ]
+        for text, soll in faelle:
+            with self.subTest(text=text):
+                self.assertEqual(rag.suchanfrage(text, [], FCM, wb), soll)
+
+    def test_req_son_3_eigenschaft_alles_ausserhalb_der_naht_ist_byte_gleich(self):
+        """[REQ-SON-3] Eigenschaftstest (Seed 20261224, 300 Faelle): ein zufaelliger Rest mit beliebigem Leerraum und
+        Satzzeichen, davor/danach je ein einfaches Leerzeichen und die eingesetzte Nennung mit Praeposition. Nach
+        dem Entfernen steht Praefix und Suffix byte-gleich da, nur die Naht ist ein einzelnes Leerzeichen."""
+        wb = wb_m()
+        zufall = random.Random(20261224)
+        vorrat = ["Wie", "viel", "Geld", "gibt", "es", "wer", "beginnt", "und", "die", "Kette", "dritt", "Runde",
+                  "Karte", "Spieler", "darf", "ich", "passen", "ä", "ß", "42"]
+        zwischen = [" ", "  ", "   ", "\t", "\n", "\n\n", " ,", ",,", " ?", " , ", " ; ", "! ", ": "]
+
+        def kern():
+            teile = [zufall.choice(vorrat)]
+            for _ in range(zufall.randint(0, 6)):
+                teile += [zufall.choice(zwischen), zufall.choice(vorrat)]
+            return "".join(teile)
+        for i in range(300):
+            vor, nach = kern(), kern()
+            nennung = zufall.choice(["Food Chain Magnate", "FCM", "bei FCM", "in Food Chain", "zum FCM"])
+            enden = zufall.choice(["", "?", "!", "."])
+            text = f"{vor} {nennung} {nach}{enden}"
+            soll = f"{vor} {nach}{enden}"
+            with self.subTest(i=i, text=text):
+                self.assertEqual(rag.suchanfrage(text, [], FCM, wb), soll)
+
+    def test_req_son_3_bindestrich_mitten_im_satz(self):
+        """[REQ-SON-3] (b) Der Bindestrich, der die Nennung an ein anderes Wort bindet, faellt weg: mitten im Satz
+        "Wie gelten die Spirit-Island-Regeln?" -> "Wie gelten die Regeln?"; auch nur auf einer Seite."""
+        wb = wb_m()
+        si = "Spirit Island"
+        self.assertEqual(rag.suchanfrage("Wie gelten die Spirit-Island-Regeln?", [], si, wb), "Wie gelten die Regeln?")
+        self.assertEqual(rag.suchanfrage("Wie gelten die Spirit Island-Regeln?", [], si, wb), "Wie gelten die Regeln?")
+        self.assertEqual(rag.suchanfrage("Wie gelten die Spirit-Island Regeln?", [], si, wb), "Wie gelten die Regeln?")
+        vor = rag.suchanfrage("Wie gelten die Basis-Spirit Island Regeln?", [], si, wb)    # Bindestrich nur davor
+        self.assertEqual(woerter(vor), ["Wie", "gelten", "die", "Basis", "Regeln"])
+        self.assertNotIn("-", vor)
+
+    def test_req_son_3_praeposition_nur_bei_direkt_davor(self):
+        """[REQ-SON-3] (a) Die Praeposition faellt nur weg, wenn dazwischen nur Leerraum steht: "bei/FCM" und
+        "bei-FCM" lassen "bei" stehen, "bei  FCM" und "bei\\nFCM" (Leerraum) nehmen sie mit."""
+        wb = wb_m()
+        for text in ("Wie viel Geld bei/FCM?", "Wie viel Geld bei-FCM?"):
+            with self.subTest(text=text):
+                rest = rag.suchanfrage(text, [], FCM, wb)
+                self.assertEqual(woerter(rest), ["Wie", "viel", "Geld", "bei"])
+                self.assertNotIn("FCM", rest)
+        for text in ("Wie viel Geld bei  FCM?", "Wie viel Geld bei\nFCM?", "Wie viel Geld bei\tFCM?"):
+            with self.subTest(text=text):
+                self.assertEqual(rag.suchanfrage(text, [], FCM, wb), "Wie viel Geld?")
+
+
 class TestRaender(unittest.TestCase):
     def test_req_son_3_faelle(self):
         """[REQ-SON-3] (a) Praeposition direkt davor (nur eine, feste Liste), (b) Bindestrich, (c) Apostroph-s,
