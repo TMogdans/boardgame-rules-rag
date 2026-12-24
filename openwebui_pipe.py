@@ -52,7 +52,7 @@ ANSAGE_START = "*Gewechselt zu "
 _ANSAGE = re.compile(r"\A\*Gewechselt zu [^\n]*\*[ \t]*(?:\n[ \t]*)*")
 # Mindest-Schnittstelle des geladenen rag.py fuer den Index-Weg (rag.SCHNITTSTELLE).
 # Ein aelterer Clone im Mount ergaebe sonst AttributeError mitten in der Antwort.
-MIN_SCHNITTSTELLE = 11     # 11: Spiel im Freitext (REQ-SPF-17) -- ein aelteres rag.py kennte die Markierung nicht
+MIN_SCHNITTSTELLE = 12     # 12: suchanfrage(frage, verlauf, spiel, wb) (REQ-SON-14); 11: Spiel im Freitext (REQ-SPF-17)
 _RAG_ALTER_WEG = ("lies_drop_types", "baue_knowledge_chunks", "l2norm", "embed", "retrieve", "baue_nachrichten",
                    "setze_verlauf_ein")
 # Nur mit Valve ENTSCHEIDUNG gebraucht -- ein aelterer Clone bleibt ohne es nutzbar.
@@ -61,7 +61,7 @@ _RAG_INDEX_WEG = _RAG_ALTER_WEG + ("oeffne_index", "spiele_im_index", "katalog_a
                                    "chat_woerterbuch", "spiel_im_chat", "RUECKFRAGE", "KEIN_REGELHEFT", "index_konfig",
                                    "stand_im_index", "altbestand_fingerprint", "lade_spiel", "knowledge_pfad",
                                    "ergaenzung_pfad", "KonfigFehler", "bestand_fingerprint", "wissens_dateien",
-                                   "fundstelle", "chat_wechsel")
+                                   "fundstelle", "chat_wechsel", "suchanfrage")
 
 
 # ---------- reine Helfer (ohne Netz, testbar) ----------
@@ -454,14 +454,18 @@ class Pipe:
             return None
         return [meta_pfad] + rag.wissens_dateien(spiel_id, data_dir)
 
-    def _suche_spiel(self, frage, v, spiel_id):
+    def _suche_spiel(self, frage, v, spiel_id, verlauf=(), spiel_name=None):
         # Unter dem Lock aus demselben Grund wie _suche: Modul-Globale gehoeren zu DIESER Anfrage.
+        # Gesucht wird mit der Suchanfrage (REQ-SON-7): ohne die Nennung des gewaehlten Spiels, wenn spiel_name
+        # gesetzt ist; das Antwortmodell bekommt weiter die Frage selbst. Ohne spiel_name ist sie die Frage.
         with self._lock:
             rag = self._lade_rag(v)
+            wb = self._lade_katalog(rag, v)[3] if spiel_name else None
+            such = rag.suchanfrage(frage, verlauf, spiel_name, wb)
             con = rag.oeffne_index(v.INDEX_PATH)
             try:
                 chunks, embs = self._lade_spiel(rag, v, spiel_id, con)
-                hits = rag.retrieve(frage, chunks, embs, k=v.TOP_K, spiel_id=spiel_id, index=con)
+                hits = rag.retrieve(such, chunks, embs, k=v.TOP_K, spiel_id=spiel_id, index=con)
                 # Mehr-Buecher-Bestand: die Fusszeile nennt je Treffer rag.fundstelle (REQ-MB-6, -21)
                 hits = [(dict(h, fundstelle=rag.fundstelle(h)) if "buch_id" in h else h, s) for h, s in hits]
             finally:
@@ -596,7 +600,10 @@ class Pipe:
             # Wechsel aus dem Freitext (REQ-SPF-9): erste Zeile, dann Leerzeile, dann die Antwort aus dem neuen Spiel
             yield ansage(name, vorher) + "\n\n"
         try:
-            nachrichten, hits = await asyncio.to_thread(self._suche_spiel, frage, v, spiel_id)
+            # Home Assistant (regelfrage.spiel) und Sprachmodus suchen mit dem Suchtext (E2, REQ-SPF-12 (6))
+            entfernen = rf.get("spiel") is None and not rf.get("sprache")
+            nachrichten, hits = await asyncio.to_thread(self._suche_spiel, frage, v, spiel_id, verlauf,
+                                                        name if entfernen else None)
             entscheid = await self._entscheid_fuer(frage, hits, bool(rf.get("sprache")))
         except Exception as e:
             # Embedding/Index-Ausfall (auch der Entscheidungsschritt): sichtbar, welches Heft gefragt war
