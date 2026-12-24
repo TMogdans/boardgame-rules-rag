@@ -2825,6 +2825,30 @@ def fruehere_fragen(frage):
 _PRAEP = frozenset({"in", "im", "bei", "beim", "fuer", "zu", "zum", "von", "vom", "aus"})   # nach chat_norm
 
 
+_STRICH = "-\u2010\u2013"
+
+
+def _naht(links, rechts):
+    """Setzt zwei Textstuecke an der Stelle einer entfernten Nennung zusammen (REQ-SON-3 (b) bis (d)); nur die
+    Naht wird bereinigt, jedes Zeichen weiter weg bleibt, wie es war."""
+    rechts = re.sub(r"^['\u2019]s\b", "", rechts)                  # (c) Apostroph-s der Nennung
+    if links and links[-1] in _STRICH:                              # (b) Bindestrich, der die Nennung bindet
+        links = links[:-1]
+    if rechts and rechts[0] in _STRICH:
+        rechts = rechts[1:]
+    links, rechts = links.rstrip(), rechts.lstrip()                 # (d) Leerraum an der Naht
+    if not links:                                                   # haengende Trenner vorn
+        return rechts.lstrip(",;:" + _STRICH + " \t\r\n")
+    if re.fullmatch(r"[?!.]?", rechts) and links[-1] in ",;:":      # haengendes , ; : am Ende
+        links = links[:-1].rstrip()
+    if rechts and rechts[0] in ",;:" and links[-1] == rechts[0]:    # zwei gleiche Trenner -> einer
+        rechts = rechts.lstrip(rechts[0]).lstrip()
+        return links + (" " + rechts if rechts and rechts[0] not in ",.;:?!" else rechts)
+    if not rechts or rechts[0] in ",.;:?!":                         # kein Leerraum vor Satzzeichen
+        return links + rechts
+    return links + " " + rechts
+
+
 def suchanfrage(frage, verlauf, spiel=None, wb=None):
     """Die Suchanfrage aus letzter Frage und bisherigem Verlauf (Nachrichten-Liste) -- so sucht die Pipe, so
     sucht der Eval (REQ-SON-1 bis -6).
@@ -2858,15 +2882,9 @@ def suchanfrage(frage, verlauf, spiel=None, wb=None):
         teile.append(frage[pos:a])
         pos = b
     teile.append(frage[pos:])
-    rest = "\x00".join(teile)
-    rest = re.sub(r"[-\u2010\u2013]?\x00[-\u2010\u2013]?", " ", rest)   # Bindestrich an der Naht ("Stonesaga-Regeln")
-    rest = re.sub(r"^\s*['\u2019]s\b", "", rest)
-    rest = re.sub(r"\s+['\u2019]s\b", " ", rest)                        # Apostroph-s der Nennung (REQ-SON-3 (c))
-    rest = re.sub(r"\s+", " ", rest).strip()
-    rest = re.sub(r"\s+([,.;:?!])", r"\1", rest)                        # kein Leerraum vor Satzzeichen
-    rest = re.sub(r"^[\s,;:\-\u2013]+", "", rest)                         # haengende Trenner vorn
-    rest = re.sub(r"([,;:])(?=[?!.]?$)", "", rest)                       # haengendes , ; : am Ende
-    rest = re.sub(r"([,;:])\1+", r"\1", rest)                            # doppelte Trenner -> einer
+    rest = teile[0]
+    for teil in teile[1:]:
+        rest = _naht(rest, teil)
     if not _WORT.search(rest):
         return frage
     return rest
@@ -2969,11 +2987,12 @@ def pruefe_golden_buecher(gs, meta, pfad):
 
 
 def _woerterbuch_aus_index(con):
-    """Chat-Woerterbuch mit Markierung "im_freitext" aus dem Index -- derselbe Weg wie die Pipe
-    (spiele_im_index -> katalog_aus_index -> chat_woerterbuch)."""
+    """(Woerterbuch mit Markierung "im_freitext", {spiel_id: Name}) aus dem Index -- derselbe Weg wie die Pipe
+    (spiele_im_index -> katalog_aus_index -> chat_woerterbuch); der Name ist der des Index (REQ-SON-10, A7)."""
     spiele = spiele_im_index(con)
     katalog, _ = katalog_aus_index(spiele)
-    return chat_woerterbuch(katalog, {s["name"] for s in spiele if s.get("im_freitext")})
+    wb = chat_woerterbuch(katalog, {s["name"] for s in spiele if s.get("im_freitext")})
+    return wb, {s["spiel_id"]: s["name"] for s in spiele}
 
 
 def cmd_eval_spiel(spiel_id, data_dir=None):
@@ -2984,7 +3003,8 @@ def cmd_eval_spiel(spiel_id, data_dir=None):
     try:
         chunks, embs = lade_spiel(con, spiel_id, drop_fuer_index())
         name = lies_spiel(spiel_id, data_dir)["name"]
-        wb = _woerterbuch_aus_index(con)       # mit Markierung, wie die Pipe (REQ-SON-10)
+        wb, namen = _woerterbuch_aus_index(con)    # mit Markierung und Index-Name, wie die Pipe (REQ-SON-10)
+        name = namen.get(spiel_id, name)
         print(_konfig_zeile("index") + f"  hybrid={HYBRID}"
               + (f"  golden={golden_datei()}" if golden_datei() != GOLDEN_STANDARD else ""))
         print(f"Spiel: {name} ({spiel_id})  Index: {len(chunks)} Chunks\n")
