@@ -28,7 +28,7 @@ import tempfile
 BASE = os.path.dirname(os.path.abspath(__file__))
 # Was in die Laufkopie gehoert: Code und die eingecheckten Testdaten -- nie echte Daten.
 KOPIEREN = ("*.py", "golden_set.example.json", "regression_referenz.json", "pipe_referenz.json",
-            "pipe_verlauf_referenz.json")
+            "pipe_verlauf_referenz.json", "chat_referenz.json")
 VORABMESSUNG = (os.path.join(".specify", "specs", "mehrbuch-bestand", "vorabmessung.json"),)
 
 
@@ -84,7 +84,8 @@ MBT = ("test_mehrbuch.py", "test_einlesen_reparatur.py", "test_zerschneiden.py",
        "test_kritiker_luecken.py")
 # Zeittests zaehlen nicht als Fang (Spec mehrbuch-bestand REQ-MB-19, F7-6): eine Mutation gilt nur als
 # gefangen, wenn ein Test ausserhalb der Zeitmessung rot wird.
-ZEITTESTS = ("test_mehrbuch.py::test_req_mb_19_", "test_ergaenzung_mehrbuch.py::test_req_ergmb_15_")
+ZEITTESTS = ("test_mehrbuch.py::test_req_mb_19_", "test_ergaenzung_mehrbuch.py::test_req_ergmb_15_",
+             "test_chat.py::test_req_spf_16_")
 
 
 def ist_zeittest(rot):
@@ -440,6 +441,130 @@ MUTATIONEN = [
      '                spiel = sorted(wb[chat_norm(w)])[0]\n'
      '                break\n'
      '    return "frage", spiel, letzte, None\n'),
+    # Spec spiel-freitext, REQ-SPF-14: Pflicht-Mutation. Die Markierung wird beim Lesen ignoriert, jedes Spiel
+    # zaehlt im Freitext -- verpackt um chat_woerterbuch(katalog, markiert=None), damit das Muster die Umsetzung
+    # ueberlebt. Vor der Umsetzung (chat_woerterbuch ohne markiert) rot aus falschem Grund (TypeError).
+    ("DW1m jedes Spiel gilt als markiert (Markierung beim Lesen ignoriert)",
+     "rag.py", "def chat_woerterbuch(katalog",
+     "def chat_woerterbuch(katalog, *_dw1m_a, **_dw1m_k):\n    return _dw1m_echt(katalog, markiert=set(katalog))\n\n\n"
+     "def _dw1m_echt(katalog"),
+    # REQ-SPF-13 (a): ein Gedaechtnis in der Pipe-Instanz (zuletzt beantwortetes Spiel) statt nur dem Verlauf
+    ("SPF13a Pipe merkt sich das zuletzt beantwortete Spiel und nimmt es ohne Wahl",
+     "openwebui_pipe.py", "        art, erg, bis, frage = rag.spiel_im_chat(als_text, wb)\n",
+     "        art, erg, bis, frage = rag.spiel_im_chat(als_text, wb)\n"
+     "        if art == \"frage\" and erg is not None:\n            self._spf13_letztes = erg\n"
+     "        elif art == \"frage\" and getattr(self, \"_spf13_letztes\", None):\n            erg = self._spf13_letztes\n"),
+    # Spec spiel-freitext (REQ-SPF-1 bis -17), test_chat.py / test_pipe_index.py / test_mehrbuch.py
+    ("SPF1 Typpruefung von im_freitext entfernt (jeder wahre Wert markiert)",
+     "rag.py", "    if type(wert) is not bool:", "    if False:"),
+    ("SPF2a Markierung nur bei Neu-Einbetten uebernommen (bei 'aktuell' bleibt die alte)",
+     "rag.py", 'meta.get("sprache"), meta.get("quelle_pdf"), None, None, 1 if meta.get("im_freitext") else 0))',
+     'meta.get("sprache"), meta.get("quelle_pdf"), None, None, (1 if meta.get("im_freitext") else 0) '
+     'if (stand_im_index(con, spiel_id, konfig) or [None])[0] != fp else '
+     '(con.execute("SELECT im_freitext FROM spiele WHERE spiel_id=?", (spiel_id,)).fetchone() or [0])[0]))'),
+    ("SPF2b Markierung im Fingerprint (Mehr-Buecher-Deklaration)",
+     "rag.py", '    return json.dumps({"buecher": meta.get("buecher"), "fassungsregeln": meta.get("fassungsregeln")},',
+     '    return json.dumps({"buecher": meta.get("buecher"), "fassungsregeln": meta.get("fassungsregeln"),\n'
+     '                       "im_freitext": meta.get("im_freitext")},'),
+    ("SPF3 Markierungsspalte ohne Fallback gelesen (Index vom Stand davor)",
+     "rag.py", '    markierung = "im_freitext" if _hat_spalte(con, "spiele", "im_freitext") else "NULL"',
+     '    markierung = "im_freitext"'),
+    # Fassung 5 (E7, REQ-SPF-4/-15): im Freitext nur exakt. SPF4a/4b (Laengenregel, Schwelle), SPF5 (Sperre),
+    # SPF7c (A27) und SPF9d (Wechsel nur exakt) sind mit E7 gegenstandslos und entfernt.
+    ("SPF4c unscharfe Erkennung wieder an (Verhalten Fassung 4a: Ratio/Laenge >= 0,8, Sperre, A27)",
+     "rag.py", "    return genannt, voll\n",
+     "    belegt = {k for a, b, _ in spannen for k in range(a, b + 1)}\n"
+     "    for i in range(n):\n"
+     "        w = \"\"\n"
+     "        for j in range(i, n):\n"
+     "            if j in belegt or len(w) > 2 * wb.maxkey:\n"
+     "                break\n"
+     "            w += toks[j]\n"
+     "            werte = {f: difflib.SequenceMatcher(None, w, f).ratio() for f, namen in wb.items()\n"
+     "                     if namen & wb.markiert and min(len(w), len(f)) / max(len(w), len(f)) >= 0.8}\n"
+     "            werte = {f: r for f, r in werte.items() if r >= 0.8}\n"
+     "            if werte:\n"
+     "                bester = max(werte.values())\n"
+     "                knapp = set().union(*(wb[f] for f, r in werte.items() if bester - r < MEHRDEUTIG_ABSTAND))\n"
+     "                genannt |= knapp\n"
+     "                if i == 0 and j == n - 1:\n"
+     "                    voll |= knapp\n"
+     "    return genannt, voll\n"),
+    ("SPF4d nur Einzelwoerter statt Wortfolgen",
+     "rag.py", "            w += toks[j]\n            if len(w) > wb.maxkey:\n                break\n",
+     "            if j > i:\n                break\n            w += toks[j]\n            if len(w) > wb.maxkey:\n"
+     "                break\n"),
+    # Fassung 5a (E8, REQ-SPF-19): Warnung im Indexlauf (test_mehrbuch.py TestWarnungImIndexlauf)
+    ("SPF19a Warnung entfernt",
+     "rag.py", "    for m, b, betroffen in warnungen_freitext(spiele_im_index(con)):",
+     "    for m, b, betroffen in []:"),
+    ("SPF19b Warnung nur bei nicht markiertem B",
+     "rag.py", "            if b == m:\n                continue\n",
+     "            if b == m or b in {s[\"name\"] for s in spiele if s.get(\"im_freitext\")}:\n                continue\n"),
+    ("SPF19c Ausnahme fuer die gemeinsame Schreibweise entfernt (A31 b)",
+     "rag.py", "if f not in eigene[b] and f in folgen[b])", "if f in folgen[b])"),
+    ("SPF19d Teilzeichenkette statt Wortfolge",
+     "rag.py", "if f not in eigene[b] and f in folgen[b])",
+     "if f not in eigene[b] and any(f in g and f != g for g in eigene[b]))"),
+    ("SPF19e Warnung als KonfigFehler (Exit-Code 2)",
+     "rag.py", "    for m, b, betroffen in warnungen_freitext(spiele_im_index(con)):\n",
+     "    for m, b, betroffen in warnungen_freitext(spiele_im_index(con)):\n"
+     "        raise KonfigFehler(f\"Warnung: {m} steckt in {b}\")\n"),
+    ("SPF19f Warnung beendet den Indexlauf mit Exit-Code 1",
+     "rag.py", "    for m, b, betroffen in warnungen_freitext(spiele_im_index(con)):\n",
+     "    for m, b, betroffen in warnungen_freitext(spiele_im_index(con)):\n"
+     "        ausgabe(f\"  Warnung: {m} / {b}\")\n        sys.exit(1)\n"),
+    ("SPF6 Nennung erkannt, aber Spiel nicht gesetzt",
+     "rag.py", "        spiel = e[1][0]                         # genau eines:", "        pass  # "),
+    ("SPF7 bei zwei Nennungen das erste Spiel waehlen",
+     "rag.py", "        if len(e[1]) > 1:                       # zwei oder mehr markierte Spiele genannt (REQ-SPF-7)",
+     "        if False:"),
+    ("SPF8 Freitext-Wahl nur fuer die letzte Nachricht (im Verlauf nicht gezaehlt)",
+     "rag.py", '        elif e and e[0] == "freitext" and len(e[1]) == 1:', '        elif False:'),
+    ("SPF9a Wechsel ohne Ansage",
+     "openwebui_pipe.py", '            yield ansage(name, vorher) + "\\n\\n"', "            pass"),
+    ("SPF9b Ansage geht im Verlauf an das LLM",
+     "openwebui_pipe.py", '        text = _ANSAGE.sub("", text)\n', ""),
+    ("SPF9c Ansage beginnt mit RUECKFRAGE (zaehlt als Rueckfrage)",
+     "openwebui_pipe.py", 'ANSAGE_START = "*Gewechselt zu "', 'ANSAGE_START = "Zu welchem Spiel ist die Frage? *Gewechselt zu "'),
+    ("SPF10 Namensnachricht eines markierten Spiels als Frage durchgereicht",
+     "rag.py", "            elif voll == genannt and not nach_rueckfrage(i):", "            elif False:"),
+    ("SPF11a Freitext vor (b) ausgewertet",
+     "rag.py", "            if vorschlaege:                     # (b)\n",
+     "            if freitext(i):\n                return freitext(i)\n            if vorschlaege:                     # (b)\n"),
+    ("SPF11b Freitext nach einer Rueckfrage ganz aus",
+     "rag.py", "        return freitext(i)                      # (c)", "        return None if nach_rueckfrage(i) else freitext(i)  # (c)"),
+    ("SPF12a Freitext auch bei regelfrage.spiel (Nennung schlaegt das Feld)",
+     "openwebui_pipe.py", '            spiel_id, meldung = await asyncio.to_thread(self._waehle_spiel, rf["spiel"], v)\n',
+     '            spiel_id, meldung = await asyncio.to_thread(self._waehle_spiel, rf["spiel"], v)\n'
+     "            ft = await asyncio.to_thread(self._spiel_aus_verlauf, messages, v)\n"
+     "            if ft[0]:\n                spiel_id = ft[0]\n"),
+    ("SPF12b STANDARD_SPIEL geht vor die Nennung",
+     "openwebui_pipe.py", "        if not freitext:\n            wb = rag.chat_woerterbuch(katalog)",
+     "        if not freitext or v.STANDARD_SPIEL:\n            wb = rag.chat_woerterbuch(katalog)"),
+    ("SPF12c Freitext auch im Sprachmodus ohne spiel",
+     "openwebui_pipe.py", '                self._spiel_aus_verlauf, messages, v, not rf.get("sprache"))',
+     "                self._spiel_aus_verlauf, messages, v, True)"),
+    ("SPF17 MIN_SCHNITTSTELLE bleibt 10",
+     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 11 ", "MIN_SCHNITTSTELLE = 10 "),
+    # Fassung 4a: laengster Titel gewinnt (E5, REQ-SPF-18), gemeinsame Schreibweise (E6, REQ-SPF-7/-10, A27, A28)
+    ("SPF18a Verdraengung nur durch markierte Spiele",
+     "rag.py", "(a, b) != (i, j) and name not in andere\n",
+     "(a, b) != (i, j) and name not in andere and andere & wb.markiert\n"),
+    ("SPF18b Verdraengung ganz weg",
+     "rag.py", "        bleiben = {name for name in namen\n                   if not any(",
+     "        bleiben = {name for name in namen\n                   if True or not any("),
+    ("SPF18c Verdraengung auch bei teilweiser Ueberlappung",
+     "rag.py", "if not any(a <= i and j <= b and (a, b) != (i, j)", "if not any(a <= j and i <= b and (a, b) != (i, j)"),
+    ("SPF18d Verdraengung nur fuer markierte Besitzer (A28)",
+     "rag.py", "(a, b) != (i, j) and name not in andere\n",
+     "(a, b) != (i, j) and name not in andere and name in wb.markiert\n"),
+    ("SPF7b gemeinsame Schreibweise mit nicht markiertem Spiel ignoriert (E6)",
+     "rag.py", "            genannt |= bleiben\n            if i == 0 and j == n - 1:\n                voll |= bleiben\n",
+     "            genannt |= bleiben & wb.markiert\n            if i == 0 and j == n - 1:\n"
+     "                voll |= bleiben & wb.markiert\n"),
+    ("SPF10b Namensnachricht 'voll' nur mit markierten Besitzern",
+     "rag.py", "                voll |= bleiben\n", "                voll |= bleiben & wb.markiert\n"),
     ("DW2 Fenster wieder da (nur die letzten 20 Nutzer-Nachrichten)",
      "rag.py", '    nutzer = [i for i, m in enumerate(nachrichten) if m.get("role") == "user"]\n    if not nutzer:\n        return "frage", None, None, None',
      '    nutzer = [i for i, m in enumerate(nachrichten) if m.get("role") == "user"][-20:]\n    if not nutzer:\n        return "frage", None, None, None'),
@@ -1507,7 +1632,7 @@ MUTATIONEN = [
      "stand[0] != rag.fingerprint(wissen, konfig):"),
     # REQ-ERG-11
     ("ERG11 MIN_SCHNITTSTELLE zieht nicht nach",
-     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 10 ", "MIN_SCHNITTSTELLE = 8 "),
+     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 11 ", "MIN_SCHNITTSTELLE = 8 "),
     # REQ-ERG-12
     ("ERG12a Messprotokoll ohne herkunft",
      "messung/lauf.py", '        if any(h.get("herkunft") == "ergaenzung" for h, _ in erg["hits"]):', "        if False:"),
@@ -1578,7 +1703,7 @@ MUTATIONEN = [
      "rag.py", "        if os.path.lexists(erg):\n            dateien.append(erg)", "        if False:\n            dateien.append(erg)"),
     # REQ-ERGMB-12
     ("ERGMB12 MIN_SCHNITTSTELLE bleibt beim Stand vor der Buch-Ergaenzung",
-     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 10 ", "MIN_SCHNITTSTELLE = 9 "),
+     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 11 ", "MIN_SCHNITTSTELLE = 9 "),
     # REQ-ERGMB-16
     ("ERGMB16 Altbestand-Pruefung im Mehr-Buecher-Zweig wieder eingeschaltet",
      "openwebui_pipe.py", "        if stand_buecher is None and stand_wissen is not None:", "        if stand_wissen is not None:"),

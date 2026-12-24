@@ -301,7 +301,9 @@ class TestAktualitaet(PipeIndexBasis):
 
 class TestChatVerlauf(PipeIndexBasis):
     """Chat ohne regelfrage.spiel, Spec D': Spiel nur explizit ("Spiel: X" oder Name als
-    Antwort auf die Rueckfrage); die Fusszeile nennt das Spiel. Einzelregeln: test_chat.py."""
+    Antwort auf die Rueckfrage); die Fusszeile nennt das Spiel. Einzelregeln: test_chat.py.
+    Gilt fuer nicht markierte Spiele; markierte ("im_freitext": true, Spec spiel-freitext) werden
+    auch aus dem Freitext gewaehlt -- siehe TestFreitextPipe. Diese Fixtures sind unmarkiert."""
 
     def chat(self, *wechsel, **rf):
         """wechsel: abwechselnd Nutzer-/Assistent-Texte, der letzte ist die neue Nutzernachricht."""
@@ -519,7 +521,7 @@ class TestDeployment(PipeIndexBasis):
         self.pipe.valves.RAG_DIR = verz
 
     def test_zu_alte_schnittstelle(self):
-        self.clone_mit("SCHNITTSTELLE = 10", "SCHNITTSTELLE = 7")
+        self.clone_mit(f"SCHNITTSTELLE = {rag.SCHNITTSTELLE}", "SCHNITTSTELLE = 7")   # Suchmuster: REQ-SPF-17
         text = self.frage("Geld", spiel="FCM")
         self.assertIn("passt nicht zu dieser Pipe", text)
         self.assertIn("Schnittstelle 7", text)
@@ -556,6 +558,467 @@ class TestKatalog(unittest.TestCase):
         k, _ = rag.katalog_aus_index([{"spiel_id": "food-chain-magnate", "name": "Food Chain Magnate", "aliase": []},
                                      {"spiel_id": "brass-birmingham", "name": "Brass: Birmingham", "aliase": []}])
         self.assertEqual(rag.ordne_spiel("Food Chain Magnet", k), ("treffer", "Food Chain Magnate"))
+
+
+# ===================================================================================
+# Spec spiel-freitext (REQ-SPF-3, -6 bis -13, -17): Spiel aus dem Freitext, nur fuer markierte Spiele
+# ===================================================================================
+# Jeder Test einzeln mit @unittest.skip("devloop: REQ-SPF-<n> ..."); implement entfernt NUR das skip.
+# Markiert wird wie im Betrieb: "im_freitext": true in spiel.json, dann `rag.py index` (baue).
+SPIELE_SPALTEN_1E3A5C0 = ("spiel_id", "name", "aliase", "sprache", "quelle_pdf", "buecher", "fassungsregeln")
+RUECKFRAGE_TEXT = "Zu welchem Spiel ist die Frage?"
+
+
+def ansage(neu, alt):
+    """Ansage-Zeile aus REQ-SPF-9 / A19 (<deine Frage> steht woertlich da)."""
+    return f"*Gewechselt zu {neu}, vorher {alt}. Falls {alt} gemeint war: „Spiel: {alt}: <deine Frage>“.*"
+
+
+class FreitextBasis(PipeIndexBasis):
+    """Aufbau wie TestChatVerlauf, aber FCM und Brass sind markiert (setUp)."""
+    chat = TestChatVerlauf.chat
+    frage_embeds = TestChatVerlauf.frage_embeds
+    MARKIERT = (A, B)
+
+    def setUp(self):
+        super().setUp()
+        self.markiere(*self.MARKIERT)
+
+    def spiel_json(self, sid):
+        return os.path.join(self.data, sid, "spiel.json")
+
+    def markiere(self, *sids, wert=True, baue=True):
+        for sid in sids:
+            with open(self.spiel_json(sid), encoding="utf-8") as f:
+                meta = json.load(f)
+            meta["im_freitext"] = wert
+            with open(self.spiel_json(sid), "w", encoding="utf-8") as f:
+                json.dump(meta, f, ensure_ascii=False, indent=2)
+        if baue:
+            self.baue()
+        self.post_mock.reset_mock()
+
+    def markierung_im_index(self):
+        con = rag.oeffne_index(self.index)
+        try:
+            return {s["spiel_id"]: s.get("im_freitext", False) for s in rag.spiele_im_index(con)}
+        finally:
+            con.close()
+
+    def neue_llm_aufrufe(self, vorher):
+        return len(self.llm_bekam) - vorher
+
+
+class TestFreitextPipe(FreitextBasis):
+    FRAGE_FCM = "Wie verdiene ich Geld in Food Chain Magnate?"
+    START = ("Spiel: Food Chain Magnate", "Ok, ab jetzt Food Chain Magnate.")
+
+    def test_req_spf_6_eindeutige_nennung_ohne_wahl(self):
+        """[REQ-SPF-6] Ohne Wahl waehlt eine eindeutige Nennung (nur exakt, E7) das markierte Spiel und beantwortet
+        die Nachricht mit ihrem unveraenderten Text; ein Tippfehler ("Fod Chian Magnet") nennt nichts -> Rueckfrage;
+        ist das genannte Spiel nicht markiert: Rueckfrage."""
+        self.assertEqual(self.markierung_im_index(), {A: True, B: True})
+        n = len(self.llm_bekam)
+        text = self.chat("Wie verdiene ich Geld in Fod Chian Magnet?")
+        self.assertTrue(text.startswith(RUECKFRAGE_TEXT), text)
+        self.assertEqual(self.neue_llm_aufrufe(n), 0)
+        self.assertEqual(self.frage_embeds(), [])
+        # "Food Chain Magnet" enthaelt den Alias "Food Chain" (exakt)
+        for q in (self.FRAGE_FCM, "Wie verdiene ich Geld in Food Chain Magnet?"):
+            with self.subTest(q=q):
+                self.post_mock.reset_mock()
+                text = self.chat(q)
+                self.assertIn("S. 11 ", text)
+                self.assertIn("*Quelle: Food Chain Magnate, Seite", text)
+                self.assertNotIn("Gewechselt zu", text)                    # ohne Wahl keine Ansage
+                self.assertEqual(self.frage_embeds(), [[q]])
+                self.assertTrue(self.llm_bekam[-1]["messages"][-1]["content"].endswith(f"Frage: {q}"))
+        self.markiere(A, wert=False)
+        self.assertEqual(self.markierung_im_index(), {A: False, B: True})
+        n = len(self.llm_bekam)
+        text = self.chat(self.FRAGE_FCM)
+        self.assertTrue(text.startswith(RUECKFRAGE_TEXT), text)
+        self.assertEqual(self.neue_llm_aufrufe(n), 0)
+        self.assertEqual(self.frage_embeds(), [])
+
+    def test_req_spf_4_tippfehler_pipe(self):
+        """[REQ-SPF-4] (3) Beide markiert: neuer Chat "Bras Birmingam" -> Rueckfrage, 0 Embedding-, 0 LLM-Aufrufe;
+        im FCM-Chat dieselbe Frage -> Antwort aus FCM ("S. 11 ") ohne Ansage; neuer Chat "Fod Chian Magnet" ->
+        Rueckfrage."""
+        q = "Wie viel Geld gibt es bei Bras Birmingam?"
+        text = self.chat(q)
+        self.assertTrue(text.startswith(RUECKFRAGE_TEXT), text)
+        self.assertEqual(self.frage_embeds(), [])
+        self.assertEqual(self.llm_bekam, [])
+        text = self.chat(*self.START, q)
+        self.assertIn("S. 11 ", text)
+        self.assertIn("*Quelle: Food Chain Magnate,", text)
+        self.assertNotIn("Gewechselt zu", text)
+        self.assertEqual(self.frage_embeds(), [[q]])
+        n = len(self.llm_bekam)
+        text = self.chat("Wie verdiene ich Geld in Fod Chian Magnet?")
+        self.assertTrue(text.startswith(RUECKFRAGE_TEXT), text)
+        self.assertEqual(self.neue_llm_aufrufe(n), 0)
+
+    def test_req_spf_10_tippfehler_pipe(self):
+        """[REQ-SPF-10] Nur Brass: Birmingham markiert, ohne Lancashire: "Bras" allein als erste Nachricht ist
+        keine Namensnachricht (E7), sondern wie nach D' eine Frage ohne Wahl -> Rueckfrage, 0 LLM-Aufrufe, kein
+        "Ok, ab jetzt". Gegenprobe: "Brass" -> "Ok, ab jetzt Brass: Birmingham."."""
+        self.markiere(A, wert=False)
+        self.assertEqual(self.markierung_im_index(), {A: False, B: True})
+        text = self.chat("Bras")
+        self.assertTrue(text.startswith(RUECKFRAGE_TEXT), text)
+        self.assertNotIn("Ok, ab jetzt", text)
+        self.assertEqual(self.llm_bekam, [])
+        self.assertEqual(self.frage_embeds(), [])
+        self.assertEqual(self.chat("Brass"), "Ok, ab jetzt Brass: Birmingham.")
+
+    def test_req_spf_7_zwei_nennungen_rueckfrage(self):
+        """[REQ-SPF-7] Zwei markierte Spiele in einer Frage: Rueckfrage mit beiden Namen und "Spiel: <erstes>",
+        keine Suche, kein LLM; die Antwort "Brass" beantwortet dann genau diese Frage in Brass."""
+        q = "Ist Food Chain Magnate wie Brass?"
+        r = self.chat(q)
+        self.assertTrue(r.startswith(RUECKFRAGE_TEXT), r)
+        self.assertIn(AN, r)
+        self.assertIn(BN, r)
+        erstes = AN if r.index(AN) < r.index(BN) else BN
+        self.assertIn(f"„Spiel: {erstes}“", r)
+        self.assertEqual(self.frage_embeds(), [])
+        self.assertEqual(self.llm_bekam, [])
+        text = self.chat(q, r, "Brass")
+        self.assertIn("S. 41 ", text)
+        self.assertIn("*Quelle: Brass: Birmingham,", text)
+        self.assertEqual(self.frage_embeds(), [[q]])
+        # im laufenden Chat: das gewaehlte Spiel aendert sich nicht
+        r2 = self.chat(*self.START, q)
+        self.assertTrue(r2.startswith(RUECKFRAGE_TEXT), r2)
+        self.assertIn("*Quelle: Food Chain Magnate,", self.chat(*self.START, q, r2, "Und wie endet das Spiel?"))
+
+    def test_req_spf_8_folgefragen_bleiben(self):
+        """[REQ-SPF-8] Nach der Freitext-Wahl bleiben Folgefragen ohne Nennung und mit Nennung nur des
+        gewaehlten Spiels in diesem Spiel, ohne Rueckfrage und ohne Ansage."""
+        a1 = self.chat(self.FRAGE_FCM)
+        self.assertIn("*Quelle: Food Chain Magnate,", a1)
+        for f in ("Und wie endet das Spiel?", "Wie baue ich die Kette in Food Chain Magnate?"):
+            with self.subTest(f=f):
+                text = self.chat(self.FRAGE_FCM, a1, f)
+                self.assertIn("*Quelle: Food Chain Magnate,", text)
+                self.assertFalse(text.startswith(RUECKFRAGE_TEXT), text)
+                self.assertNotIn("Gewechselt zu", text)
+        a2 = self.chat(self.FRAGE_FCM, a1, "Und wie endet das Spiel?")
+        self.assertIn("*Quelle: Food Chain Magnate,", self.chat(self.FRAGE_FCM, a1, "Und wie endet das Spiel?", a2,
+                                                                "Wie baue ich die Kette in Food Chain Magnate?"))
+
+    def test_req_spf_9_wechsel_mit_ansage(self):
+        """[REQ-SPF-9] Im FCM-Chat nennt eine Frage Brass exakt: Antwort aus Brass, erste Zeile die Ansage, dann
+        Leerzeile, Fusszeile Brass; die Frage wird unveraendert gesucht. Mit Tippfehler ("Bras Birmingam") kein
+        Wechsel: Antwort aus FCM ohne Ansage (E7)."""
+        self.post_mock.reset_mock()
+        text = self.chat(*self.START, "Wie viel Geld gibt es bei Bras Birmingam?")
+        self.assertIn("S. 11 ", text)
+        self.assertIn("*Quelle: Food Chain Magnate,", text)
+        self.assertNotIn("S. 41 ", text)
+        self.assertNotIn("Gewechselt zu", text)
+        for q in ("Wie viel Geld gibt es bei Brass Birmingham?",):
+            with self.subTest(q=q):
+                self.post_mock.reset_mock()
+                text = self.chat(*self.START, q)
+                self.assertTrue(text.startswith(ansage(BN, AN) + "\n\n"), text)
+                self.assertEqual(text.count("Gewechselt zu"), 1)
+                self.assertIn("S. 41 ", text)
+                self.assertNotIn("S. 11 ", text)
+                self.assertIn("\n---\n*Quelle: Brass: Birmingham, ", text)
+                self.assertTrue(text.rstrip().endswith("*"), text)
+                self.assertEqual(self.frage_embeds(), [[q]])
+                self.assertTrue(self.llm_bekam[-1]["messages"][-1]["content"].endswith(f"Frage: {q}"))
+
+    def test_req_spf_9_ansage_im_verlauf(self):
+        """[REQ-SPF-9] Nach der Ansage: Folgefrage bleibt in Brass ohne neue Ansage, das LLM sieht nur
+        "Antwort"; "Food Chain Magnate" ist eine Namensnachricht (Ok, ab jetzt ...), keine Antwort auf eine
+        Rueckfrage; "Spiel: Food Chain Magnate: Wie viel Geld?" beantwortet in FCM."""
+        q = "Wie viel Geld gibt es bei Brass Birmingham?"
+        mit = self.chat(*self.START, q)
+        self.assertTrue(mit.startswith("*Gewechselt zu "), mit)
+        text = self.chat(*self.START, q, mit, "Und die Kette?")
+        self.assertIn("*Quelle: Brass: Birmingham,", text)
+        self.assertNotIn("Gewechselt zu", text)
+        assistent = [m["content"] for m in self.llm_bekam[-1]["messages"] if m["role"] == "assistant"]
+        self.assertEqual(assistent[-1], "Antwort")
+        self.assertFalse([a for a in assistent if "Gewechselt zu" in a or "Quelle:" in a], assistent)
+        n_llm = len(self.llm_bekam)
+        self.post_mock.reset_mock()
+        self.assertEqual(self.chat(*self.START, q, mit, "Food Chain Magnate"), "Ok, ab jetzt Food Chain Magnate.")
+        self.assertEqual(self.neue_llm_aufrufe(n_llm), 0)
+        self.assertEqual(self.frage_embeds(), [])
+        text = self.chat(*self.START, q, mit, "Spiel: Food Chain Magnate: Wie viel Geld?")
+        self.assertIn("S. 11 ", text)
+        self.assertIn("*Quelle: Food Chain Magnate,", text)
+        self.assertNotIn("Gewechselt zu", text)
+
+    def test_req_spf_9_kein_wechsel_auf_nicht_markiertes(self):
+        """[REQ-SPF-9] Ist Brass nicht markiert, bleibt die Frage im FCM-Chat in FCM, ohne Ansage
+        (wie test_wahl_gilt_bis_zur_naechsten)."""
+        self.markiere(B, wert=False)
+        self.assertEqual(self.markierung_im_index(), {A: True, B: False})
+        text = self.chat(*self.START, "Wie viel Geld gibt es bei Brass Birmingham?")
+        self.assertIn("*Quelle: Food Chain Magnate,", text)
+        self.assertNotIn("S. 41 ", text)
+        self.assertNotIn("Gewechselt zu", text)
+
+    def test_req_spf_10_namensnachricht(self):
+        """[REQ-SPF-10] "Brass" (markiert) als erste Nachricht: nur Bestaetigung, keine Suche, kein LLM; im
+        laufenden Chat ebenso (ohne Ansage), danach gilt Brass. Unmarkiert: Rueckfrage wie
+        test_nur_ein_name_ohne_rueckfrage."""
+        self.assertEqual(self.chat("Brass"), "Ok, ab jetzt Brass: Birmingham.")
+        self.assertEqual(self.frage_embeds(), [])
+        self.assertEqual(self.llm_bekam, [])
+        self.assertEqual(self.chat(*self.START, "Brass bitte"), "Ok, ab jetzt Brass: Birmingham.")
+        self.assertEqual(self.llm_bekam, [])
+        text = self.chat(*self.START, "Brass bitte", "Ok, ab jetzt Brass: Birmingham.", "Wie viel Geld?")
+        self.assertIn("S. 41 ", text)
+        self.assertIn("*Quelle: Brass: Birmingham,", text)
+        self.markiere(B, wert=False)
+        self.assertTrue(self.chat("Brass").startswith(RUECKFRAGE_TEXT))
+
+    def test_req_spf_11_neue_frage_nach_rueckfrage(self):
+        """[REQ-SPF-11] Nach der Rueckfrage: "Wer beginnt bei Brass?" ist eine neue Frage (c) und wird in Brass
+        beantwortet (nicht die alte); "Brass" beantwortet die alte Frage (D' (a))."""
+        r = self.chat("Wie verdiene ich Geld?")
+        self.assertTrue(r.startswith(RUECKFRAGE_TEXT), r)
+        self.post_mock.reset_mock()
+        text = self.chat("Wie verdiene ich Geld?", r, "Wie baue ich die Kette bei Brass?")
+        self.assertIn("*Quelle: Brass: Birmingham,", text)
+        self.assertNotIn("Gewechselt zu", text)
+        self.assertEqual(self.frage_embeds(), [["Wie baue ich die Kette bei Brass?"]])
+        self.post_mock.reset_mock()
+        text = self.chat("Wie verdiene ich Geld?", r, "Brass")
+        self.assertIn("S. 41 ", text)
+        self.assertEqual(self.frage_embeds(), [["Wie verdiene ich Geld?"]])
+
+    def test_req_spf_12_vorrang_der_uebrigen_wege(self):
+        """[REQ-SPF-12] (1) regelfrage.spiel geht vor; (2) "Spiel: X: <Frage>" geht vor Nennungen in <Frage>;
+        (3) STANDARD_SPIEL nur ohne Nennung; (6) Sprachmodus ohne spiel: kein Freitext (Rueckfrage)."""
+        self.assertIn("S. 41 ", self.chat(self.FRAGE_FCM, spiel="Brass"))                                   # (1)
+        self.post_mock.reset_mock()
+        text = self.chat("Spiel: Brass: Ist das wie Food Chain Magnate?")                                  # (2)
+        self.assertIn("*Quelle: Brass: Birmingham,", text)
+        self.assertFalse(text.startswith(RUECKFRAGE_TEXT), text)
+        self.assertNotIn("Gewechselt zu", text)
+        self.assertEqual(self.frage_embeds(), [["Ist das wie Food Chain Magnate?"]])
+        text = self.chat(*self.START, "Spiel: Brass: Ist das wie Food Chain Magnate?")
+        self.assertIn("*Quelle: Brass: Birmingham,", text)
+        self.assertNotIn("Gewechselt zu", text)
+        self.pipe.valves.STANDARD_SPIEL = B                                                                # (3)
+        text = self.chat(self.FRAGE_FCM)
+        self.assertIn("*Quelle: Food Chain Magnate,", text)
+        self.assertIn("S. 11 ", text)
+        self.assertIn("*Quelle: Brass: Birmingham, Seite", self.chat("Geld"))
+        self.pipe.valves.STANDARD_SPIEL = ""
+        n = len(self.llm_bekam)
+        text = self.chat(self.FRAGE_FCM, sprache=True)                                                     # (6)
+        self.assertTrue(text.startswith(RUECKFRAGE_TEXT), text)
+        self.assertEqual(self.neue_llm_aufrufe(n), 0)
+        self.assertEqual(self.chat("Brass", sprache=True)[:len(RUECKFRAGE_TEXT)], RUECKFRAGE_TEXT)
+
+    def test_req_spf_12_ein_spiel_im_index(self):
+        """[REQ-SPF-12] (4) Mit genau einem (markierten) Spiel im Index: dieses Spiel, keine Rueckfrage -- mit
+        und ohne Nennung."""
+        shutil.rmtree(os.path.join(self.data, B))
+        self.baue()
+        self.assertEqual(self.markierung_im_index(), {A: True})
+        for q in ("Wie verdiene ich Geld?", self.FRAGE_FCM, "Wie viel Geld bei Brass?", "Food Chain Magnate"):
+            with self.subTest(q=q):
+                text = self.chat(q)
+                self.assertFalse(text.startswith(RUECKFRAGE_TEXT), text)
+                self.assertNotIn("Gewechselt zu", text)
+                if q != "Food Chain Magnate":
+                    self.assertIn("S. 11 ", text)
+
+    def test_req_spf_12_alter_weg_referenzen_unveraendert(self):
+        """[REQ-SPF-12] (5) pipe_referenz.json und pipe_verlauf_referenz.json sind byte-gleich zum Stand vor der
+        Spec (test_pipe_alt.py prueft die Pipe dagegen)."""
+        import hashlib
+        soll = {"pipe_referenz.json": "a48b195df912523df5d0ff3e64aded4a525ece8fe240251d9c2d008692b2d82b",
+                "pipe_verlauf_referenz.json": "3453de7f2373a37740e8c6ec30c65f6e5d6716d02d36d6cced8ab1bfe23eaf1e"}
+        for datei, summe in soll.items():
+            with open(os.path.join(BASE, datei), "rb") as f:
+                self.assertEqual(hashlib.sha256(f.read()).hexdigest(), summe, datei)
+
+    def test_req_spf_13_neuer_chat_ohne_gedaechtnis(self):
+        """[REQ-SPF-13] (a) Dieselbe Pipe-Instanz: nach einem Chat mit Freitext-Wahl bekommt ein neuer Chat ohne
+        Wahl und ohne Nennung die Rueckfrage, ohne LLM-Aufruf."""
+        self.assertIn("*Quelle: Food Chain Magnate,", self.chat(self.FRAGE_FCM))
+        self.assertIn("*Quelle: Brass: Birmingham,", self.chat("Spiel: Brass: Wie viel Geld?"))
+        n = len(self.llm_bekam)
+        text = self.chat("Und wie endet das Spiel?")
+        self.assertTrue(text.startswith(RUECKFRAGE_TEXT), text)
+        self.assertEqual(self.neue_llm_aufrufe(n), 0)
+
+
+class TestFreitextAlterIndex(FreitextBasis):
+    def test_req_spf_3_index_ohne_markierungsspalte(self):
+        """[REQ-SPF-3] Beide Spiele sind in spiel.json markiert; im Index steht die Markierung als NULL bzw. fehlt
+        die Spalte (Schema von 1e3a5c0, read-only): spiele_im_index meldet False, die Pipe antwortet wie D'."""
+        import sqlite3
+        self.assertEqual(self.markierung_im_index(), {A: True, B: True})
+        con = sqlite3.connect(self.index)
+        spalten = [r[1] for r in con.execute("PRAGMA table_info(spiele)")]
+        neu = [s for s in spalten if s not in SPIELE_SPALTEN_1E3A5C0]
+        self.assertEqual(len(neu), 1, spalten)
+        con.execute(f"UPDATE spiele SET {neu[0]} = NULL")
+        con.commit()
+        con.close()
+        for fall in ("NULL", "ohne Spalte"):
+            with self.subTest(fall=fall):
+                if fall == "ohne Spalte":
+                    con = sqlite3.connect(self.index)
+                    con.executescript(
+                        "CREATE TABLE spiele_alt (spiel_id TEXT PRIMARY KEY, name TEXT NOT NULL, aliase TEXT NOT NULL, "
+                        "sprache TEXT, quelle_pdf TEXT, buecher TEXT, fassungsregeln TEXT);"
+                        f"INSERT INTO spiele_alt SELECT {', '.join(SPIELE_SPALTEN_1E3A5C0)} FROM spiele;"
+                        "DROP TABLE spiele; ALTER TABLE spiele_alt RENAME TO spiele;")
+                    con.close()
+                    self.assertEqual([r[1] for r in sqlite3.connect(self.index).execute("PRAGMA table_info(spiele)")],
+                                     list(SPIELE_SPALTEN_1E3A5C0))
+                    os.chmod(self.index, 0o444)
+                con = rag.oeffne_index(self.index)
+                try:
+                    werte = [s.get("im_freitext", False) for s in rag.spiele_im_index(con)]
+                finally:
+                    con.close()
+                self.assertEqual(werte, [False, False])
+                self.assertTrue(all(type(w) is bool for w in werte), werte)
+                n = len(self.llm_bekam)
+                text = self.chat("Wie verdiene ich Geld in Food Chain Magnate?")
+                self.assertTrue(text.startswith(RUECKFRAGE_TEXT), text)
+                self.assertEqual(self.neue_llm_aufrufe(n), 0)
+                self.assertTrue(self.chat("Brass").startswith(RUECKFRAGE_TEXT))
+                self.assertIn("S. 11 ", self.chat("Spiel: FCM: Wie verdiene ich Geld?"))
+
+
+class TestDeploymentFreitext(PipeIndexBasis):
+    clone_mit = TestDeployment.clone_mit
+
+    def test_req_spf_17_rag_mit_schnittstelle_10_ist_zu_alt(self):
+        """[REQ-SPF-17] Ein rag.py mit SCHNITTSTELLE = 10 (Stand vor der Spec) ergibt die klare Meldung statt
+        eines AttributeError; das heutige rag.py hat Schnittstelle 11."""
+        self.assertEqual(rag.SCHNITTSTELLE, 11)
+        self.clone_mit("SCHNITTSTELLE = 11", "SCHNITTSTELLE = 10")
+        for text in (self.frage("Geld", spiel="FCM"), self.frage("Wie verdiene ich Geld in Food Chain Magnate?")):
+            self.assertIn("passt nicht zu dieser Pipe", text)
+            self.assertIn("Schnittstelle 10", text)
+            self.assertNotIn("AttributeError", text)
+
+
+# ---------- Fassung 4a: laengster Titel gewinnt (E5, REQ-SPF-18), gemeinsame Schreibweise (E6) ----------
+L, LN = "brass-lancashire", "Brass: Lancashire"
+MEINTEST_BRASS = "Meintest du Brass: Birmingham oder Brass: Lancashire?"
+
+
+class TestFassung4aPipe(FreitextBasis):
+    """Index wie test_mehrdeutig_fragt_nach (Brass: Lancashire mit Alias "Brass", nicht markiert), nur Brass:
+    Birmingham (Alias "Brass") markiert."""
+    MARKIERT = (B,)
+    START = ("Spiel: Food Chain Magnate", "Ok, ab jetzt Food Chain Magnate.")
+
+    def setUp(self):
+        PipeIndexBasis.setUp(self)
+        self.lege_an(LN, [c(L, LN, 1, 7, "Geld.")], ["Brass"])
+        self.markiere(*self.MARKIERT)
+
+    def lancashire(self, aliase):
+        """Aliase von Brass: Lancashire in spiel.json setzen (danach baue())."""
+        with open(self.spiel_json(L), encoding="utf-8") as f:
+            meta = json.load(f)
+        meta["aliase"] = aliase
+        with open(self.spiel_json(L), "w", encoding="utf-8") as f:
+            json.dump(meta, f, ensure_ascii=False, indent=2)
+
+    def test_req_spf_18_laengster_titel_pipe(self):
+        """[REQ-SPF-18] (1) "Brass: Lancashire" nennt Birmingham nicht: neuer Chat -> Rueckfrage, im Lancashire-Chat
+        Antwort aus Lancashire ohne Ansage, "Brass: Lancashire" allein ist dort eine gewoehnliche Frage; "Brass"
+        allein -> Rueckfrage mit beiden (E6), ohne gemeinsamen Alias -> Birmingham. Gegenprobe: ohne Lancashire
+        im Index antwortet Birmingham."""
+        self.assertEqual(self.markierung_im_index(), {A: False, B: True, L: False})
+        q = "Wie viel Geld gibt es bei Brass: Lancashire?"
+        text = self.chat(q)
+        self.assertTrue(text.startswith(RUECKFRAGE_TEXT), text)
+        self.assertEqual(self.llm_bekam, [])
+        self.assertEqual(self.frage_embeds(), [])
+        start = ("Spiel: Brass: Lancashire", "Ok, ab jetzt Brass: Lancashire.")
+        self.assertEqual(self.chat(start[0]), start[1])
+        text = self.chat(*start, q)
+        self.assertIn("S. 7 ", text)
+        self.assertIn("*Quelle: Brass: Lancashire,", text)
+        self.assertNotIn("Gewechselt zu", text)
+        text = self.chat(*start, "Brass: Lancashire")
+        self.assertIn("*Quelle: Brass: Lancashire,", text)
+        self.assertNotIn("Gewechselt zu", text)
+        self.assertFalse(text.startswith("Ok, ab jetzt"), text)
+        text = self.chat("Wie viel Geld gibt es bei Brass?")
+        self.assertTrue(text.startswith(RUECKFRAGE_TEXT), text)
+        self.assertIn(MEINTEST_BRASS, text)
+        self.lancashire([])                                   # ohne gemeinsamen Alias
+        self.baue()
+        self.post_mock.reset_mock()
+        text = self.chat("Wie viel Geld gibt es bei Brass?")
+        self.assertIn("S. 41 ", text)
+        self.assertIn("*Quelle: Brass: Birmingham,", text)
+        self.assertTrue(self.chat(q).startswith(RUECKFRAGE_TEXT))
+        shutil.rmtree(os.path.join(self.data, L))             # Gegenprobe: Lancashire nicht im Index
+        self.baue()
+        self.assertEqual(self.markierung_im_index(), {A: False, B: True})
+        text = self.chat(q)
+        self.assertIn("*Quelle: Brass: Birmingham,", text)
+
+    def test_req_spf_7_e6_pipe(self):
+        """[REQ-SPF-7] E6: "Brass" -> Rueckfrage mit beiden, keine Suche, kein LLM; "Brass: Lancashire" darauf
+        beantwortet die Frage aus Lancashire; im FCM-Chat dieselbe Rueckfrage ohne Ansage, danach "Und die
+        Kette?" in FCM; "Brass Birmingham" eindeutig (A28). Der Tippfehler "Bras" ist keine Nennung (E7): neuer
+        Chat -> die Rueckfrage wie ohne Nennung (ohne "Meintest du"), im FCM-Chat Antwort aus FCM ohne Ansage."""
+        q = "Wie viel Geld gibt es bei Brass?"
+        r = self.chat(q)
+        self.assertTrue(r.startswith(RUECKFRAGE_TEXT), r)
+        self.assertIn(MEINTEST_BRASS, r)
+        self.assertEqual(self.llm_bekam, [])
+        self.assertEqual(self.frage_embeds(), [])
+        text = self.chat(q, r, LN)
+        self.assertIn("S. 7 ", text)
+        self.assertIn("*Quelle: Brass: Lancashire,", text)
+        self.assertEqual(self.frage_embeds(), [[q]])
+        n = len(self.llm_bekam)
+        r2 = self.chat(*self.START, q)
+        self.assertTrue(r2.startswith(RUECKFRAGE_TEXT), r2)
+        self.assertIn(MEINTEST_BRASS, r2)
+        self.assertNotIn("Gewechselt zu", r2)
+        self.assertEqual(self.neue_llm_aufrufe(n), 0)
+        self.assertIn("*Quelle: Food Chain Magnate,", self.chat(*self.START, q, r2, "Und die Kette?"))
+        bras = "Wie viel Geld gibt es bei Bras?"
+        r3 = self.chat(bras)
+        self.assertTrue(r3.startswith(RUECKFRAGE_TEXT), r3)
+        self.assertNotIn("Meintest du", r3)
+        self.assertEqual(r3, self.chat("Wie viel Geld gibt es?"))                 # wie eine Frage ohne Nennung (D')
+        self.post_mock.reset_mock()
+        text = self.chat(*self.START, bras)
+        self.assertIn("*Quelle: Food Chain Magnate,", text)
+        self.assertNotIn("Gewechselt zu", text)
+        self.assertEqual(self.frage_embeds(), [[bras]])
+        text = self.chat("Wie viel Geld gibt es bei Brass Birmingham?")
+        self.assertIn("S. 41 ", text)
+        self.assertIn("*Quelle: Brass: Birmingham,", text)
+        text = self.chat(*self.START, "Wie viel Geld gibt es bei Brass Birmingham?")
+        self.assertTrue(text.startswith(ansage(BN, AN) + "\n\n"), text)
+
+    def test_req_spf_10_e6_pipe(self):
+        """[REQ-SPF-10] E6: "Brass" ergibt dieselbe Antwort wie "Spiel: Brass" in diesem Index (Rueckfrage mit
+        beiden, 0 LLM-Aufrufe); darauf "Brass: Lancashire" -> "Ok, ab jetzt Brass: Lancashire." (D')."""
+        r = self.chat("Brass")
+        self.assertEqual(r, self.chat("Spiel: Brass"))
+        self.assertIn(MEINTEST_BRASS, r)
+        self.assertEqual(self.llm_bekam, [])
+        self.assertEqual(self.frage_embeds(), [])
+        self.assertEqual(self.chat("Brass", r, LN), "Ok, ab jetzt Brass: Lancashire.")
+        self.assertEqual(self.llm_bekam, [])
 
 
 if __name__ == "__main__":

@@ -856,10 +856,11 @@ def ordne_spiel(anfrage, katalog, schwelle=0.8):
 
 
 # ---------- Spiel im Chat (Index-Weg der Pipe, ohne regelfrage.spiel) ----------
-# Entscheidung Tobias (Spec D', praezisiert in Runde 6 und 7): Im Chat wird das Spiel NUR
-# explizit gewaehlt -- keine Erkennung von Spielnamen im Freitext, auch nicht in der
-# ersten Nachricht. Gemessen am Stand davor ("erste exakte Nennung"): 59/100 erste
-# Fragen setzten ein Spiel, ~43 davon falsch ("Wie endet das Spiel?" -> "Das Spiel").
+# Entscheidung Tobias (Spec D', praezisiert in Runde 6 und 7): Im Chat wird das Spiel
+# explizit gewaehlt -- fuer NICHT markierte Spiele keine Erkennung von Spielnamen im
+# Freitext, auch nicht in der ersten Nachricht. Gemessen am Stand davor ("erste exakte
+# Nennung"): 59/100 erste Fragen setzten ein Spiel, ~43 davon falsch ("Wie endet das
+# Spiel?" -> "Das Spiel").
 #   Ueberall:   Spiel: X    |    Wechsel zu X
 #       ("Spiel:X", "spiel: x" gehen auch), jeweils optional ":<Frage>" dahinter --
 #       dann wird <Frage> beantwortet. "Spiel X" OHNE Doppelpunkt ist hier KEINE Wahl
@@ -877,8 +878,32 @@ def ordne_spiel(anfrage, katalog, schwelle=0.8):
 # X ist ein Name oder Alias exakt (chat_norm). Die Wahl gilt fuer den ganzen Chat bis
 # zur naechsten -- kein Fenster. Eine unbekannte Wahl ("Spiel: Azull") wird gemeldet,
 # nie still im alten Spiel beantwortet; das alte Spiel bleibt gewaehlt. Eine reine
-# Namensnachricht ohne Rueckfrage ist eine gewoehnliche Frage im aktuellen Spiel.
-SCHNITTSTELLE = 10           # Version der Funktionen, die openwebui_pipe.py braucht (10: Buch-Ergaenzung, REQ-ERGMB-12)
+# Namensnachricht eines nicht markierten Spiels ohne Rueckfrage ist eine gewoehnliche
+# Frage im aktuellen Spiel.
+# Spec spiel-freitext (.specify/specs/spiel-freitext/spec.md, Fassung 5a): Spiele mit "im_freitext": true
+# in spiel.json (im Index, chat_woerterbuch(katalog, markiert=...)) zaehlen auch im Freitext --
+# nur in Frage-Nachrichten, also ohne ausdrueckliche Wahl und nach einer Rueckfrage nur im Fall
+# (c); (a) bis (d) gehen vor (REQ-SPF-11):
+#   Nennung (E7, REQ-SPF-4): eine Wortfolge (Woerter ohne Trenner aneinander, chat_norm) ist EXAKT
+#       eine Schreibweise eines markierten Spiels. Keine Tippfehler-Toleranz im Freitext: "Felsensage",
+#       "Concordias", "Stone Age" nennen nichts, die Nachricht laeuft nach D' (Rueckfrage bzw. das
+#       bisherige Spiel). Unscharf (ordne_spiel, Vorschlaege) bleibt nur die ausdrueckliche Wahl.
+#   Laengster Titel (E5, REQ-SPF-18): eine Nennung, die ganz in einer laengeren exakten
+#       Schreibweise eines anderen Spiels im Index liegt, faellt weg ("Brass" in "Brass:
+#       Lancashire"); ein nicht markierter laengerer Titel waehlt dabei selbst nichts. Ein
+#       Tippfehler im laengeren Titel verdraengt nicht ("Brass Lancashir" -> Brass, A29, G12);
+#       `rag.py index` warnt vor solchen Paaren (REQ-SPF-19, warnungen_freitext).
+#   Gemeinsame Schreibweise (E6): teilt ein nicht markiertes Spiel die getroffene
+#       Schreibweise ("Brass"), zaehlt es mit -> Rueckfrage, auch im laufenden Chat. Wer nur
+#       das markierte meint, entfernt den Alias beim anderen.
+#   Genau ein Spiel genannt (markiert): es wird gewaehlt und diese Nachricht beantwortet,
+#       auch im laufenden Chat (Wechsel; die Pipe sagt ihn in der ersten Zeile an, die
+#       Ansage zaehlt nicht als Rueckfrage und wird hier nicht gelesen). Zwei oder mehr:
+#       Rueckfrage, das Spiel bleibt (REQ-SPF-6 bis -9).
+#   Namensnachricht eines markierten Spiels ohne Rueckfrage ("Brass", "Brass bitte"): Wahl
+#       ohne Frage wie "Spiel: X" (REQ-SPF-10).
+# Ohne Markierung ist alles wie D' (REQ-SPF-14, chat_referenz.json).
+SCHNITTSTELLE = 11           # Version der Funktionen, die openwebui_pipe.py braucht (11: Spiel im Freitext, REQ-SPF-17)
 RUECKFRAGE = "Zu welchem Spiel ist die Frage?"
 KEIN_REGELHEFT = "Kein Regelheft zu „"   # Anfang unserer Meldung zu einer unbekannten Wahl
 _WAHL = re.compile(r"^\s*(?:spiel\s*:|wechsel\s+zu\s)\s*(?P<rest>.*)\Z", re.I | re.S)
@@ -886,6 +911,7 @@ _ANTWORT = re.compile(r"^\s*(?:f(?:ü|ue|u)r\s|bei\s|spiel\s|das\s+spiel\s+hei(?
                       re.I | re.S)
 _HINTEN = ("bitte", "danke")
 _VORSCHLAG_EXTRA_WOERTER = 3   # "Azul natuerlich", "Wechsle zu Azul": Name plus hoechstens 3 Woerter
+_WORT = re.compile(r"[^\W_]+")  # Wort im Freitext: Buchstaben und Ziffern (Bindestrich, Apostroph trennen)
 
 
 def chat_norm(s):
@@ -897,13 +923,67 @@ def chat_norm(s):
     return "".join(ch for ch in unicodedata.normalize("NFKD", s) if not unicodedata.combining(ch))
 
 
-def chat_woerterbuch(katalog):
-    """{chat_norm(Schreibweise): {Name}} -- exakte Suche per Dict."""
-    wb = {}
+class ChatWoerterbuch(dict):
+    """{chat_norm(Schreibweise): {Name}} wie bisher (exakte Suche per Dict), dazu die markierten
+    Spiele (REQ-SPF-1) und die Laenge der laengsten Schreibweise (Abbruch der Wortfolgen)."""
+    markiert = frozenset()
+    maxkey = 0                 # laengste Schreibweise aller Spiele (exakte Wortfolgen, REQ-SPF-18)
+
+
+def chat_woerterbuch(katalog, markiert=None):
+    """{chat_norm(Schreibweise): {Name}} -- exakte Suche per Dict. markiert: Namen der Spiele mit
+    "im_freitext": true (None/leer: keines, wie D')."""
+    wb = ChatWoerterbuch()
     for kanon, formen in katalog.items():
         for f in formen:
             wb.setdefault(chat_norm(f), set()).add(kanon)
+    wb.markiert = frozenset(n for n in (markiert or ()) if n in katalog)
+    if wb.markiert:
+        wb.maxkey = max(len(k) for k in wb)
     return wb
+
+
+def chat_nennungen(text, wb):
+    """(genannt, voll): Spiele, die text nennt (REQ-SPF-4, -7, -18), und die, die die GANZE
+    Wortfolge des Textes nennt (Namensnachricht). Ohne Markierung immer (set(), set()).
+
+    Nur exakt (E7): eine Wortfolge (Woerter ohne Trenner aneinander, chat_norm) ist eine Schreibweise
+    eines markierten Spiels. Tippfehler, Beugungen und aehnliche Titel nennen nichts.
+    Laengster Titel (E5, REQ-SPF-18): Liegt eine exakte Wortfolge ganz in einer laengeren exakten
+    Schreibweise eines Spiels im Index (markiert oder nicht), faellt sie fuer jedes Spiel weg, dem
+    die laengere nicht gehoert (A28) -- "Brass" in "Brass: Lancashire". Gemeinsame Schreibweise
+    (E6): Getroffen wird eine Schreibweise; gehoert sie einem markierten Spiel, zaehlen ALLE ihre
+    verbliebenen Besitzer, auch nicht markierte (mehrdeutig -> Rueckfrage). Eine Schreibweise nur
+    nicht markierter Spiele nennt nichts.
+    Laufzeit (REQ-SPF-16): je Startwort nur Wortfolgen bis zur Laenge der laengsten Schreibweise,
+    jede ein Dict-Zugriff."""
+    if not getattr(wb, "markiert", None):
+        return set(), set()
+    toks = [t for t in (chat_norm(w) for w in _WORT.findall(text or "")) if t]
+    n = len(toks)
+    spannen = []                               # (i, j, Besitzer) jeder exakten Schreibweise im Index
+    for i in range(n):
+        w = ""
+        for j in range(i, n):
+            w += toks[j]
+            if len(w) > wb.maxkey:
+                break
+            namen = wb.get(w)
+            if namen:
+                spannen.append((i, j, namen))
+    genannt, voll = set(), set()
+    for i, j, namen in spannen:
+        if not namen & wb.markiert:            # nur nicht markierte Besitzer: nennt nichts (Opt-in)
+            continue
+        # REQ-SPF-18 je Besitzer: weg, wenn eine laengere exakte Wortfolge eines anderen Spiels sie ganz enthaelt
+        bleiben = {name for name in namen
+                   if not any(a <= i and j <= b and (a, b) != (i, j) and name not in andere
+                              for a, b, andere in spannen)}
+        if bleiben & wb.markiert:              # E6: dann zaehlen alle verbliebenen Besitzer
+            genannt |= bleiben
+            if i == 0 and j == n - 1:
+                voll |= bleiben
+    return genannt, voll
 
 
 def _ohne_hoeflichkeit(text):
@@ -911,6 +991,7 @@ def _ohne_hoeflichkeit(text):
     while len(woerter) > 1 and chat_norm(woerter[-1]) in _HINTEN:
         woerter = woerter[:-1]
     return " ".join(woerter)
+
 
 
 def explizite_wahl(text, wb):
@@ -992,9 +1073,12 @@ def spiel_im_chat(nachrichten, wb):
 
     Rueckgabe (art, wert, bis, Frage):
       ("frage", Name oder None, bis, Frage oder None) -- beantworte nachrichten[:bis+1];
-          Frage ersetzt den Text der Nachricht bis (bei "Spiel: X: <Frage>")
-      ("gewechselt", Name, None, None)     -- nur bestaetigen, keine Suche
-      ("mehrdeutig", [Namen], None, None)  -- Rueckfrage mit Vorschlaegen
+          Frage ersetzt den Text der Nachricht bis (bei "Spiel: X: <Frage>"); Name auch aus
+          einer Nennung eines markierten Spiels im Freitext (REQ-SPF-6, -9)
+      ("gewechselt", Name, None, None)     -- nur bestaetigen, keine Suche (auch Namensnachricht
+          eines markierten Spiels, REQ-SPF-10)
+      ("mehrdeutig", [Namen], None, None)  -- Rueckfrage mit Vorschlaegen (auch zwei markierte
+          Spiele im Freitext, REQ-SPF-7)
       ("unbekannt", genannt, None, [Vorschlaege]) -- Wahl(-Versuch) eines Spiels, das es
           so nicht gibt; die Meldung dazu beginnt mit KEIN_REGELHEFT
     """
@@ -1011,8 +1095,24 @@ def spiel_im_chat(nachrichten, wb):
     if not nutzer:
         return "frage", None, None, None
 
+    gelesen = {}
+
+    def freitext(i):
+        """Frage-Nachricht i: None ohne Nennung eines markierten Spiels; ("wahl", Namen, "", Text) fuer
+        eine Namensnachricht ohne Rueckfrage davor (REQ-SPF-10); sonst ("freitext", Namen)."""
+        if i not in gelesen:
+            genannt, voll = chat_nennungen(_ohne_hoeflichkeit(text(i)), wb)
+            if not genannt:
+                gelesen[i] = None
+            elif voll == genannt and not nach_rueckfrage(i):
+                gelesen[i] = ("wahl", sorted(voll), "", text(i).strip())
+            else:
+                gelesen[i] = ("freitext", sorted(genannt))
+        return gelesen[i]
+
     def einordnen(i):
-        """("wahl", Namen, Frage, genannt) | ("vorschlag", genannt, Vorschlaege) | None (Frage)."""
+        """("wahl", Namen, Frage, genannt) | ("vorschlag", genannt, Vorschlaege) | ("freitext", Namen)
+        | None (Frage ohne Nennung)."""
         w = explizite_wahl(text(i), wb)
         if w is not None:
             if not w[0]:
@@ -1025,17 +1125,28 @@ def spiel_im_chat(nachrichten, wb):
             vorschlaege = chat_vorschlaege(text(i), wb)
             if vorschlaege:                     # (b)
                 return "vorschlag", text(i).strip(), vorschlaege
-        return None                             # (c) bzw. gewoehnliche Frage
+        return freitext(i)                      # (c) bzw. gewoehnliche Frage, ggf. mit Nennung
 
     spiel = None
     for i in nutzer[:-1]:
         e = einordnen(i)
         if e and e[0] == "wahl" and len(e[1]) == 1:   # unbekannt/mehrdeutig -> das alte Spiel bleibt
             spiel = e[1][0]
+        elif e and e[0] == "freitext" and len(e[1]) == 1:   # Freitext-Wahl gilt wie eine ausdrueckliche (REQ-SPF-8)
+            spiel = e[1][0]
     letzte = nutzer[-1]
     e = einordnen(letzte)
-    if e is None:
-        return "frage", spiel, letzte, None
+    if e is not None and e[0] != "freitext":
+        return _wahl_im_chat(e, letzte, nutzer, text, nach_rueckfrage, einordnen, wb)
+    if e is not None:
+        if len(e[1]) > 1:                       # zwei oder mehr markierte Spiele genannt (REQ-SPF-7)
+            return "mehrdeutig", e[1], None, None
+        spiel = e[1][0]                         # genau eines: waehlen, diese Nachricht beantworten (REQ-SPF-6, -9)
+    return "frage", spiel, letzte, None
+
+
+def _wahl_im_chat(e, letzte, nutzer, text, nach_rueckfrage, einordnen, wb):
+    """spiel_im_chat fuer eine letzte Nachricht, die eine Wahl (oder ein Wahl-Versuch) ist."""
     if e[0] == "vorschlag":
         return "unbekannt", e[1], None, e[2]
     _, namen, frage, _ = e
@@ -1054,12 +1165,31 @@ def spiel_im_chat(nachrichten, wb):
         ek = einordnen(k)
         if ek is None and not nach_rueckfrage(k) and namens_nachricht(text(k), wb) is not None:
             ek = ("name",)                      # reine Namensnachricht ohne Rueckfrage: keine Frage
-        if ek is None:
+        if ek is None or ek[0] == "freitext":   # Frage, auch mit Nennungen (REQ-SPF-7: Rueckfrage, dann (d))
             return "frage", namen[0], k, None
         if ek[0] == "wahl" and ek[2]:           # "Spiel: X: <Frage>" -> diese Frage
             return "frage", namen[0], k, ek[2]
         j = k                                   # Antwort/Wahl-Versuch: weiter zurueck
     return "gewechselt", namen[0], None, None
+
+
+def chat_wechsel(nachrichten, wb, ergebnis):
+    """Name des vorher gewaehlten Spiels, wenn ergebnis (von spiel_im_chat fuer nachrichten) ein Wechsel
+    aus dem Freitext ist -- die Pipe sagt ihn dann an (REQ-SPF-9) --, sonst None.
+
+    Ein Wechsel ist: beantwortet wird die letzte Nachricht selbst, ohne ausdrueckliche Frage, in einem
+    anderen Spiel als dem, das der Verlauf davor gewaehlt hatte. Das vorher gewaehlte Spiel ergibt
+    spiel_im_chat fuer denselben Verlauf mit einer leeren letzten Nachricht (keine Wahl, keine Nennung).
+    Nur gerechnet, wenn die letzte Nachricht das Spiel nennt -- sonst kein zweiter Durchlauf."""
+    art, neu, bis, frage = ergebnis
+    nutzer = [i for i, m in enumerate(nachrichten) if m.get("role") == "user"]
+    if art != "frage" or neu is None or frage is not None or not nutzer or bis != nutzer[-1]:
+        return None
+    c = nachrichten[bis].get("content")
+    if neu not in chat_nennungen(_ohne_hoeflichkeit(c if isinstance(c, str) else ""), wb)[0]:
+        return None
+    vorher = spiel_im_chat(list(nachrichten[:bis]) + [{"role": "user", "content": ""}], wb)[1]
+    return vorher if vorher is not None and vorher != neu else None
 
 
 def katalog_aus_index(spiele):
@@ -1225,8 +1355,10 @@ _NEUE_SPALTEN = {
     "chunks": (("buch_id", "TEXT"), ("fassung", "TEXT"), ("sprache", "TEXT"), ("abschnittspfad", "TEXT"),
                ("inhaltsart", "TEXT"), ("seite_pdf", "INTEGER"), ("seiten", "TEXT"), ("buch_pos", "INTEGER"),
                ("herkunft", "TEXT")),
-    "spiele": (("buecher", "TEXT"), ("fassungsregeln", "TEXT")),
+    "spiele": (("buecher", "TEXT"), ("fassungsregeln", "TEXT"), ("im_freitext", "INTEGER")),
 }
+# im_freitext (Spec spiel-freitext, REQ-SPF-1/-2): 1 = Spiel zaehlt im Chat auch im Freitext. Nach demselben
+# Muster: NULL (Index vom Stand davor, read-only nicht migrierbar) und 0 heissen "nicht markiert" (REQ-SPF-3).
 # Ein Stand je Buch: Ersetzen/Hinzufuegen bettet nur das betroffene Buch ein (REQ-MB-8/-9).
 _BUCH_STAENDE_SQL = """
 CREATE TABLE IF NOT EXISTS buch_staende (
@@ -1358,7 +1490,29 @@ def embed_gebatcht(texte, batch=None):
 
 
 _SPIELE_EINFUEGEN = ("INSERT OR REPLACE INTO spiele (spiel_id, name, aliase, sprache, quelle_pdf, buecher, "
-                     "fassungsregeln) VALUES (?,?,?,?,?,?,?)")
+                     "fassungsregeln, im_freitext) VALUES (?,?,?,?,?,?,?,?)")
+
+
+def pruefe_im_freitext(meta, pfad):
+    """Markierung "im_freitext" aus spiel.json (REQ-SPF-1): true markiert, false oder ein fehlendes Feld
+    nicht; jeder andere Wert ist ein Fehler -- ein "ja" soll nicht je nach Lesart markieren oder nicht (A1).
+    Geprueft nur in `rag.py index`, nicht in lies_spiel: Ingest und einlesen.py brauchen das Feld nicht."""
+    wert = meta.get("im_freitext", False)
+    if type(wert) is not bool:
+        raise KonfigFehler(f"{pfad}: Feld 'im_freitext' muss true oder false sein, nicht "
+                           f"{json.dumps(wert, ensure_ascii=False)} -- true: der Name des Spiels zaehlt im Chat "
+                           "auch im Freitext.")
+    return wert
+
+
+def freitext_zeile(meta):
+    """Ausgabezeile von `rag.py index` fuer ein markiertes Spiel: alle Schreibweisen, die im Chat wirken
+    (REQ-SPF-2, A3) -- hier sieht der Betreiber einen Alias, der ein gewoehnliches Wort ist."""
+    formen = []
+    for f in [meta["name"]] + list(meta.get("aliase") or []) + [meta["spiel_id"]]:
+        if f not in formen:
+            formen.append(f)
+    return "    im Freitext: " + ", ".join(formen)
 
 
 def aktualisiere_spiel(con, spiel_id, data_dir=None, meldungen=None):
@@ -1372,6 +1526,9 @@ def aktualisiere_spiel(con, spiel_id, data_dir=None, meldungen=None):
     Altbestand mit Ergaenzung eine Zeile mit deren Haeppchenzahl (REQ-ERG-4).
     """
     meta = lies_spiel(spiel_id, data_dir)
+    if pruefe_im_freitext(meta, os.path.join(spiel_verzeichnis(spiel_id, data_dir), "spiel.json")) \
+            and meldungen is not None:
+        meldungen.append(freitext_zeile(meta))
     if ist_mehrbuch(meta):
         erg_pfad = ergaenzung_pfad(spiel_id, data_dir)
         if os.path.lexists(erg_pfad):
@@ -1395,7 +1552,7 @@ def aktualisiere_spiel(con, spiel_id, data_dir=None, meldungen=None):
     fp = altbestand_fingerprint(spiel_id, data_dir, konfig)
     con.execute(_SPIELE_EINFUEGEN,
                 (spiel_id, meta["name"], json.dumps(meta.get("aliase") or [], ensure_ascii=False),
-                 meta.get("sprache"), meta.get("quelle_pdf"), None, None))
+                 meta.get("sprache"), meta.get("quelle_pdf"), None, None, 1 if meta.get("im_freitext") else 0))
     alt = con.execute("SELECT fingerprint, chunks FROM staende WHERE spiel_id=? AND konfig=?",
                       (spiel_id, konfig)).fetchone()
     if alt and alt[0] == fp:
@@ -1518,7 +1675,7 @@ def _aktualisiere_buecher(con, meta, data_dir, meldungen):
     con.execute(_SPIELE_EINFUEGEN,
                 (spiel_id, meta["name"], json.dumps(meta.get("aliase") or [], ensure_ascii=False),
                  meta.get("sprache"), meta.get("quelle_pdf"), json.dumps(anzeige, ensure_ascii=False),
-                 json.dumps(regeln, ensure_ascii=False)))
+                 json.dumps(regeln, ensure_ascii=False), 1 if meta.get("im_freitext") else 0))
     alt = con.execute("SELECT fingerprint, chunks FROM staende WHERE spiel_id=? AND konfig=?",
                       (spiel_id, konfig)).fetchone()
     vorher = {r[0]: r[1:] for r in con.execute(
@@ -1683,6 +1840,7 @@ def aktualisiere_index(spiel_ids=None, pfad=None, data_dir=None, ausgabe=print):
             except Exception as e:
                 con.rollback()
                 if len(spiel_ids) == 1 and not alle:
+                    _melde_warnungen(con, ausgabe)
                     raise
                 fehler[sid] = e
                 ergebnis[sid] = ("fehler", 0)
@@ -1697,6 +1855,7 @@ def aktualisiere_index(spiel_ids=None, pfad=None, data_dir=None, ausgabe=print):
                 entferne_spiel(con, sid)
                 ergebnis[sid] = ("entfernt", 0)
                 ausgabe(f"  {sid}: entfernt (kein Verzeichnis mehr unter data/)")
+        _melde_warnungen(con, ausgabe)          # REQ-SPF-19: ueber ALLE Spiele im Index, auch bei Fehlern
         if fehler:
             e = KonfigFehler(f"{len(fehler)} von {len(spiel_ids)} Spielen nicht indexiert (alter Stand bleibt): "
                              + "; ".join(f"{s}: {type(x).__name__}: {x}" for s, x in list(fehler.items())[:5])
@@ -1706,6 +1865,47 @@ def aktualisiere_index(spiel_ids=None, pfad=None, data_dir=None, ausgabe=print):
         return ergebnis
     finally:
         con.close()
+
+
+def warnungen_freitext(spiele):
+    """REQ-SPF-19 (E8, A31): [(M, B, [Schreibweisen])] -- eine Schreibweise (Name, Alias, spiel_id) des
+    markierten Spiels M liegt als echte, kuerzere Wortfolge in einer Schreibweise eines anderen Spiels B,
+    und B traegt sie nicht selbst. Dann waehlt ein Tippfehler im laengeren Titel B still M ("Brass
+    Lancashir" -> Brass: Birmingham, A29, G12). Traegt B die Schreibweise selbst, fragt der Chat nach (E6)
+    -- keine Warnung. Woerter und Wortfolgen wie im Chat (_WORT, chat_norm); deshalb die Originalschreibweisen
+    aus der Tabelle spiele, nicht katalog_aus_index (dort sind die Wortgrenzen weg: "brasslancashire").
+    spiele: Eintraege wie spiele_im_index."""
+    formen = {s["name"]: [s["name"], *(s.get("aliase") or []), s["spiel_id"]] for s in spiele}
+    eigene = {n: {chat_norm(f) for f in fs} - {""} for n, fs in formen.items()}
+    folgen = {}                                # {Name: {Wortfolge (chat_norm), die echt in einer Schreibweise liegt}}
+    for n, fs in formen.items():
+        teile = set()
+        for f in fs:
+            toks = [t for t in (chat_norm(w) for w in _WORT.findall(f)) if t]
+            for i in range(len(toks)):
+                for j in range(i + 1, len(toks) + 1):
+                    if j - i < len(toks):      # echte Teilfolge: kuerzer als die ganze Schreibweise
+                        teile.add("".join(toks[i:j]))
+        folgen[n] = teile
+    out = []
+    for m in sorted(s["name"] for s in spiele if s.get("im_freitext")):
+        for b in sorted(formen):
+            if b == m:
+                continue
+            betroffen = sorted(f for f in eigene[m] if f not in eigene[b] and f in folgen[b])
+            if betroffen:
+                out.append((m, b, betroffen))
+    return out
+
+
+def _melde_warnungen(con, ausgabe):
+    """Warnzeilen von `rag.py index` (REQ-SPF-19): nur Ausgabe -- kein Fehler, kein Exit-Code, nichts
+    eingebettet; geprueft wird der Stand der Tabelle spiele nach dem Lauf (alle Spiele im Index)."""
+    for m, b, betroffen in warnungen_freitext(spiele_im_index(con)):
+        formen = ", ".join(betroffen)
+        ausgabe(f"  Warnung: {m} (im Freitext) -- Schreibweise {formen} steckt in Name/Alias von {b}. Ein Tippfehler "
+                f"in {b} waehlt im Chat still {m}. Abhilfe: {formen} bei {m} entfernen (oder {m} nicht markieren) "
+                f"oder bei {b} als Alias eintragen -- dann fragt der Chat nach.")
 
 
 def stand_im_index(con, spiel_id, konfig=None):
@@ -1809,9 +2009,18 @@ def _lade_buecher(con, spiel_id, drop, konfig, dim, buecher, regeln):
 
 
 def spiele_im_index(con):
-    """[{spiel_id, name, aliase, sprache, quelle_pdf}] aus der Tabelle spiele."""
-    return [{"spiel_id": r[0], "name": r[1], "aliase": json.loads(r[2]), "sprache": r[3], "quelle_pdf": r[4]}
-            for r in con.execute("SELECT spiel_id, name, aliase, sprache, quelle_pdf FROM spiele ORDER BY spiel_id")]
+    """[{spiel_id, name, aliase, sprache, quelle_pdf}] aus der Tabelle spiele; ein markiertes Spiel traegt
+    zusaetzlich "im_freitext": True (REQ-SPF-2). Ein fehlender Schluessel heisst nicht markiert -- auch bei
+    NULL und bei einem Index ohne die Spalte (Stand davor, read-only, REQ-SPF-3)."""
+    markierung = "im_freitext" if _hat_spalte(con, "spiele", "im_freitext") else "NULL"
+    spiele = []
+    for r in con.execute(f"SELECT spiel_id, name, aliase, sprache, quelle_pdf, {markierung} FROM spiele "
+                         "ORDER BY spiel_id"):
+        s = {"spiel_id": r[0], "name": r[1], "aliase": json.loads(r[2]), "sprache": r[3], "quelle_pdf": r[4]}
+        if r[5]:
+            s["im_freitext"] = True
+        spiele.append(s)
+    return spiele
 
 
 # ---------- Reranker (lazy geladen) ----------
