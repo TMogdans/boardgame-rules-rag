@@ -929,6 +929,10 @@ noch die Frage ein. Dann gilt:
     („Concordias“), ein nicht markiertes Spiel. Bleibt nach dem Entfernen kein Wort uebrig
     („Spiel: Concordia: Concordia“), wird mit dem unveraenderten Text gesucht. Ohne
     Markierung (`"im_freitext"`) ist die Suchanfrage byte-gleich zur Frage.
+  - Bekannte Grenze (G7): Bei konstruierten Resten bleiben Klammern oder Anfuehrungszeichen
+    leer stehen ("Wie endet es (Concordia)?" -> "Wie endet es ( )?"), und bei Komposita faellt
+    die Praeposition davor mit weg ("Was zaehlt im Concordia-Endspiel?" -> "Was zaehlt
+    Endspiel?"). Bereinigt wird nur an der Stelle der Nennung, jedes andere Zeichen bleibt.
   - Gilt im Chat fuer jedes gewaehlte Spiel (Freitext, Verlauf, `Spiel: X`, `STANDARD_SPIEL`,
     einziges Spiel), im Eval (`rag.py eval`, `messung/lauf.py`: das Spiel des Golden Sets,
     Woerterbuch samt Markierung aus dem Index -- nach dem Markieren `rag.py index` laufen
@@ -938,8 +942,8 @@ noch die Frage ein. Dann gilt:
   - Schnittstelle: `rag.SCHNITTSTELLE` und `MIN_SCHNITTSTELLE` der Pipe sind 12. Beim
     Ausrollen zuerst den Clone mit `rag.py` aktualisieren, dann die Pipe neu installieren.
   - Laufzeit (`test_suchanfrage.py`, 250 Spiele, 20 markiert, 25-Wort-Satz mit Nennung,
-    5 Laeufe, drei Durchlaeufe, der langsamste zaehlt): ein Aufruf typisch 0,07 ms (max
-    0,08 ms, Budget 1 ms), 500 Aufrufe typisch 33,2 ms (max 33,3 ms, Budget 150 ms).
+    5 Laeufe, drei Durchlaeufe, der langsamste zaehlt): ein Aufruf typisch 0,06 ms (max
+    0,08 ms, Budget 1 ms), 500 Aufrufe typisch 28,2 ms (max 28,9 ms, Budget 150 ms).
 - Die Fusszeile nennt auf dem Index-Weg das Spiel:
   `Quelle: Food Chain Magnate, Seite 11 -- Abgerufen: S. 11 (0.912)`. Nicht im Sprachmodus;
   der alte Weg (ohne `INDEX_PATH`) behaelt seine Fusszeile und ist fuer `regelfrage.spiel`
