@@ -1093,6 +1093,15 @@ MUTATIONEN = [
      '    rest = re.sub(r"\\s+[\'\\u2019]s\\b", " ", rest)', "    pass", SO),
     ("SON24 doppelte Trenner bleiben doppelt", "rag.py",
      '    rest = re.sub(r"([,;:])\\1+", r"\\1", rest)', "    pass", SO),
+    ("SON27 Leerraum im ganzen Rest normalisiert (nicht nur an der Naht)", "rag.py",
+     "    if not _WORT.search(rest):\n        return frage\n    return rest",
+     '    rest = re.sub(r"\\s+", " ", rest)\n' + "    if not _WORT.search(rest):\n        return frage\n    return rest", SO),
+    ("SON28 Leerraum vor Satzzeichen im ganzen Rest entfernt", "rag.py",
+     "    if not _WORT.search(rest):\n        return frage\n    return rest",
+     '    rest = re.sub(r"\\s+([,.;:?!])", r"\\1", rest)\n' + "    if not _WORT.search(rest):\n        return frage\n    return rest", SO),
+    ("SON29 Doppeltrenner im ganzen Rest zusammengezogen", "rag.py",
+     "    if not _WORT.search(rest):\n        return frage\n    return rest",
+     '    rest = re.sub(r"([,;:])\\1+", r"\\1", rest)\n' + "    if not _WORT.search(rest):\n        return frage\n    return rest", SO),
     ("SON26 SCHNITTSTELLE bleibt 11", "rag.py", "SCHNITTSTELLE = 12 ", "SCHNITTSTELLE = 11 ", SO),
     # ---- Mehr-Buecher-Bestand (Spec mehrbuch-bestand, REQ-MB-1..29) ----
     # MBB10d, MBB23d, MBB23e: seit test_kritiker_luecken.py (Docling-Attrappe, Slug mit vorhandener

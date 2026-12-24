@@ -54,11 +54,11 @@ def trefferquote(data_dir=None, ausgabe=print):
     ids, con = _oeffne(data_dir)
     je_spiel, verfehlt, je_typ = {}, [], {}
     try:
-        wb = rag._woerterbuch_aus_index(con)    # mit Markierung, wie Pipe und Eval (REQ-SON-11)
+        wb, namen = rag._woerterbuch_aus_index(con)    # mit Markierung und Index-Name, wie Pipe und Eval (REQ-SON-11)
         for sid in ids:
             gs = rag.lade_golden_set(sid, data_dir)
             chunks, embs = rag.lade_spiel(con, sid, rag.drop_fuer_index())
-            name = rag.lies_spiel(sid, data_dir)["name"]
+            name = namen.get(sid, sid)
             g = n = 0
             for f in gs["fragen"]:
                 if f.get("erwartet_verweigerung") or not f.get("seiten"):
@@ -93,7 +93,7 @@ def verzeichnis_anteil(pfad_aus, data_dir=None, schwelle=0.5, ausgabe=print):
     ids, con = _oeffne(data_dir)
     summe = {}
     try:
-        wb = rag._woerterbuch_aus_index(con)
+        wb, namen = rag._woerterbuch_aus_index(con)
         with open(pfad_aus, "w", encoding="utf-8") as aus:
             for sid in ids:
                 if rag.ist_mehrbuch(rag.lies_spiel(sid, data_dir)):
@@ -105,7 +105,7 @@ def verzeichnis_anteil(pfad_aus, data_dir=None, schwelle=0.5, ausgabe=print):
                     route[c["seite"]][c.get("route", "?")] += 1
                 vision_seiten = {s for s, r in route.items() if r.get("vision")}
                 gs = rag.lade_golden_set(sid, data_dir)
-                name = rag.lies_spiel(sid, data_dir)["name"]
+                name = namen.get(sid, sid)
                 chunks, embs = rag.lade_spiel(con, sid, rag.drop_fuer_index())
                 s = summe[sid] = {"treffer": 0, "vision": 0, "verzeichnis": 0}
                 for f in gs["fragen"]:
