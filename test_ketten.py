@@ -582,6 +582,24 @@ class TestSuchanfrageEval(SuchanfrageEvalBasis):
         self.assertEqual([z["frage"] for z in zeilen], [SON_F1, Q2])
         self.assertEqual([v["frage"] for v in zeilen[1]["verlauf"]], [SON_F1])
 
+    def test_req_son_10_name_und_woerterbuch_kommen_aus_dem_index_nicht_aus_spiel_json(self):
+        """[REQ-SON-10] (A7) Spiel und Woerterbuch kommen aus dem Index (spiele_im_index), wie in der Pipe, nicht aus
+        spiel.json: Nach dem Index-Lauf wird der Name in spiel.json geaendert (ohne neuen Index-Lauf, der Eval
+        aktualisiert den Index hier nicht), gesucht wird weiter ohne den Namen aus dem Index."""
+        self.markiere(True)
+        rag.aktualisiere_index([tes.A], ausgabe=lambda *_: None)
+        pfad = os.path.join(self.data, tes.A, "spiel.json")
+        with open(pfad, encoding="utf-8") as f:
+            meta = json.load(f)
+        meta["name"] = "Ein ganz anderer Name"
+        meta["aliase"] = ["Anderer"]
+        with open(pfad, "w", encoding="utf-8") as f:
+            json.dump(meta, f, ensure_ascii=False)
+        with mock.patch.object(rag, "aktualisiere_index", lambda *a, **k: {}):
+            self.lauf(tes.A)
+        self.assertEqual(self.gesucht, [SON_F1_OHNE, SON_F1_OHNE, Q2])
+        self.assertEqual(self.beantwortet, [SON_F1, SON_F1, Q2])
+
     def test_req_son_10_cmd_eval_einzeldatei_bleibt_unveraendert(self):
         """[REQ-SON-10] cmd_eval (Einzeldatei ohne Index) kennt kein Spiel und bleibt unveraendert: der Suchtext
         geht unveraendert an die Suche."""
