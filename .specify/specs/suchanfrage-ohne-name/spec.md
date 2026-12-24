@@ -618,7 +618,11 @@ steht unten zur Nachvollziehbarkeit.
   Freitext“.
 - **G6** `messung/retrieval.py` übergibt einen leeren Verlauf. Solange `suchanfrage` den Verlauf
   nicht nutzt, ist das gleich; mit F1 muss das Werkzeug den Verlauf mitgeben.
-- **G7** Bei konstruierten Resten bleibt Satzzeichen-Rest stehen: „Wie endet es (Concordia)?“ → „Wie endet es ( )?“, auch leere Anführungszeichen. Bei Komposita nimmt das Entfernen die davorstehende Präposition mit: „Was zählt im Concordia-Endspiel?“ → „Was zählt Endspiel?“. Beides ist nach REQ-SON-3 zulässig und nicht gemessen.
+- **G7** Bei konstruierten Resten bleibt Satzzeichen-Rest stehen: „Wie endet es (Concordia)?“ → „Wie endet es ( )?“, auch leere Anführungszeichen. Bei Komposita nimmt das Entfernen die davorstehende Präposition mit: „Was zählt im Concordia-Endspiel?“ → „Was zählt Endspiel?“. Beides ist nach REQ-SON-3 zulässig und nicht gemessen. Weitere Grenzen derselben Art, nicht gemessen:
+  (1) `_naht` fügt zwischen Nicht-Satzzeichen ein Leerzeichen ein, das im Original nicht stand: „Wie endet es (Carcassonne)?“ → „Wie endet es ( )?“, „„Carcassonne“: wer beginnt?“ → „„ “: wer beginnt?“, ebenso beim Schrägstrich.
+  (2) Der Geviertstrich `—` zählt nicht als Strich: „Wer beginnt — Carcassonne?“ → „Wer beginnt —?“.
+  (3) Steht die Nennung am Anfang, fällt auch ein inhaltlicher Strich weg: „Carcassonne -1 Punkt?“ → „1 Punkt?“.
+  (4) Bei einem Abschluss aus mehreren Zeichen bleibt das Komma stehen: „Wer beginnt, FCM?!“ → „Wer beginnt,?!“, ebenso bei „??“ und „...“. Die Spec legt nur einen Abschluss aus einem Zeichen fest.
 
 ## Folge-Issues
 
