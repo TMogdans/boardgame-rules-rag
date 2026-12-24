@@ -166,7 +166,6 @@ def gleichlauf_paare(wb):
 
 
 class TestSignaturUndRuhezustand(unittest.TestCase):
-    @unittest.skip("devloop: REQ-SON-1 noch nicht implementiert")
     def test_req_son_1_signatur(self):
         """[REQ-SON-1] rag.suchanfrage(frage, verlauf, spiel=None, wb=None); der Zwei-Argument-Aufruf bleibt gueltig."""
         p = inspect.signature(rag.suchanfrage).parameters
@@ -177,7 +176,6 @@ class TestSignaturUndRuhezustand(unittest.TestCase):
         self.assertIs(p["verlauf"].default, inspect.Parameter.empty)
         self.assertEqual(rag.suchanfrage("Wie endet Concordia?", []), "Wie endet Concordia?")
 
-    @unittest.skip("devloop: REQ-SON-1 noch nicht implementiert")
     def test_req_son_1_ruhezustand_ohne_spiel_ohne_wb_ohne_markierung(self):
         """[REQ-SON-1] spiel None, wb None oder wb ohne markiertes Spiel -> Stringgleichheit; verlauf wird nicht
         ausgewertet. Gilt fuer "Wie endet Concordia?" und die 100 FRAGEN."""
@@ -193,7 +191,6 @@ class TestSignaturUndRuhezustand(unittest.TestCase):
                 self.assertEqual(rag.suchanfrage(q, verlauf, "Concordia", wb_unmarkiert), q)
                 self.assertEqual(rag.suchanfrage(q, [], "Concordia", wb_unmarkiert), q)
 
-    @unittest.skip("devloop: REQ-SON-1 noch nicht implementiert")
     def test_req_son_1_verlauf_wird_nicht_ausgewertet(self):
         """[REQ-SON-1] Dasselbe Ergebnis mit und ohne Verlauf, auch wenn das Entfernen wirkt."""
         wb = wb_m()
@@ -205,7 +202,6 @@ class TestSignaturUndRuhezustand(unittest.TestCase):
 
 
 class TestWasWegfaellt(unittest.TestCase):
-    @unittest.skip("devloop: REQ-SON-2 noch nicht implementiert")
     def test_req_son_2_faelle_katalog_mit_markierung(self):
         """[REQ-SON-2] Katalog aus test_chat.py mit M: Nennungen des gewaehlten Spiels fallen weg (jedes
         Vorkommen), Nennungen anderer Spiele und Nicht-Nennungen (Beugung, Tippfehler, unmarkiert) bleiben."""
@@ -214,7 +210,6 @@ class TestWasWegfaellt(unittest.TestCase):
             with self.subTest(text=text, spiel=spiel):
                 self.assertEqual(rag.suchanfrage(text, [], spiel, wb), soll)
 
-    @unittest.skip("devloop: REQ-SON-2 noch nicht implementiert")
     def test_req_son_2_pipe_fixture_katalog_mit_brass_lancashire(self):
         """[REQ-SON-2] (3) Pipe-Fixture-Katalog: "Brass" bei Brass: Lancashire (E6, Mitbesitzer) faellt weg, die
         laengere Schreibweise "Brass: Lancashire" gehoert nur dem nicht markierten Lancashire -> unveraendert;
@@ -224,7 +219,6 @@ class TestWasWegfaellt(unittest.TestCase):
             with self.subTest(text=text, spiel=spiel):
                 self.assertEqual(rag.suchanfrage(text, [], spiel, wbs[mit_l]), soll)
 
-    @unittest.skip("devloop: REQ-SON-2 noch nicht implementiert")
     def test_req_son_2_gleichlauf_mit_chat_nennungen(self):
         """[REQ-SON-2] (4) 100 FRAGEN x 52 Spiele mit M: ein Paar ist geaendert genau dann, wenn das Spiel in
         chat_nennungen steht. Ausgabe: Zahl der geaenderten Paare (Vorabwert 2 von 5200)."""
@@ -242,7 +236,6 @@ class TestWasWegfaellt(unittest.TestCase):
         self.assertEqual(abweichung, [])
         self.assertEqual(geaendert, 2)      # genau die beiden Paare, deren Frage das gewaehlte Spiel nennt
 
-    @unittest.skip("devloop: REQ-SON-2 noch nicht implementiert")
     def test_req_son_2_gleich_wie_das_spiel_gewaehlt_wurde(self):
         """[REQ-SON-2] Das Ergebnis haengt nur von Text, Spiel und Woerterbuch ab (E1): derselbe Aufruf mit
         beliebigem Verlauf ergibt dasselbe -- es gibt keinen Parameter "wie gewaehlt"."""
@@ -252,7 +245,6 @@ class TestWasWegfaellt(unittest.TestCase):
                      [{"role": "user", "content": "Wechsel zu Concordia"}, {"role": "assistant", "content": "Ok."}])
         self.assertEqual({rag.suchanfrage(q, v, FCM, wb) for v in verlaeufe}, {"Wer beginnt?"})
 
-    @unittest.skip("devloop: REQ-SON-2 noch nicht implementiert")
     def test_req_son_2_nur_die_wirkung_nichts_anderes_wird_beruehrt(self):
         """[REQ-SON-2] chat_nennungen/spiel_im_chat bleiben in Signatur und Ergebnis (REQ-SON-8 (1)); die
         Entfernung aendert den Text, nie das Woerterbuch (zweimal derselbe Aufruf, gleiches Ergebnis)."""
@@ -265,7 +257,6 @@ class TestWasWegfaellt(unittest.TestCase):
 
 
 class TestRaender(unittest.TestCase):
-    @unittest.skip("devloop: REQ-SON-3 noch nicht implementiert")
     def test_req_son_3_faelle(self):
         """[REQ-SON-3] (a) Praeposition direkt davor (nur eine, feste Liste), (b) Bindestrich, (c) Apostroph-s,
         (d) kein doppelter Leerraum, kein Leerraum vor Satzzeichen, haengende Trenner vorn und am Ende weg,
@@ -275,7 +266,6 @@ class TestRaender(unittest.TestCase):
             with self.subTest(text=text, spiel=spiel):
                 self.assertEqual(rag.suchanfrage(text, [], spiel, wb), soll)
 
-    @unittest.skip("devloop: REQ-SON-3 noch nicht implementiert")
     def test_req_son_3_praeposition_liste(self):
         """[REQ-SON-3] (a) Jede Praeposition der Liste (in, im, bei, beim, fuer/für, zu, zum, von, vom, aus) fallt
         direkt vor der Nennung mit weg; "mit" und "wie" fallen nicht (A3)."""
@@ -289,7 +279,6 @@ class TestRaender(unittest.TestCase):
                 self.assertEqual(rag.suchanfrage(f"Was gilt {p} Concordia fuer Waren?", [], "Concordia", wb),
                                  f"Was gilt {p} fuer Waren?")
 
-    @unittest.skip("devloop: REQ-SON-3 noch nicht implementiert")
     def test_req_son_3_sonst_bleibt_jedes_zeichen(self):
         """[REQ-SON-3] Sonst bleibt jedes Zeichen, wie es war; Gross-/Kleinschreibung und Umlaute werden nicht
         geaendert (auch die Schreibung im Rest: "ÄrGeR", "Nüsse")."""
@@ -301,7 +290,6 @@ class TestRaender(unittest.TestCase):
 
 
 class TestNatuerlicherSatz(unittest.TestCase):
-    @unittest.skip("devloop: REQ-SON-4 noch nicht implementiert")
     def test_req_son_4_fixture_faelle(self):
         """[REQ-SON-4] Die Fixture-Faelle aus REQ-SON-2 (1)-(3), REQ-SON-3 und -5: nur die Nennung (mit
         Praeposition davor, Apostroph-s danach) fehlt, alle anderen Woerter stehen in Reihenfolge und Schreibung da."""
@@ -317,7 +305,6 @@ class TestNatuerlicherSatz(unittest.TestCase):
                 rest = rag.suchanfrage(text, [], spiel, wbs[mit_l])
                 self.assertTrue(nur_nennung_fehlt(text, rest, spiel, wbs[mit_l]), (text, rest))
 
-    @unittest.skip("devloop: REQ-SON-4 noch nicht implementiert")
     def test_req_son_4_checker_erkennt_stoppwort_verlust(self):
         """[REQ-SON-4] Eigenprobe der Pruefung: ein Rest, dem ein Stoppwort fehlt, ein erfundenes Wort enthaelt
         oder dem zwei Praepositionen genommen wurden, besteht sie nicht."""
@@ -329,7 +316,6 @@ class TestNatuerlicherSatz(unittest.TestCase):
         self.assertFalse(nur_nennung_fehlt(q, "Wie punktet man Spielregeln?", FCM, wb))   # Wort hinzugefuegt
         self.assertFalse(nur_nennung_fehlt("Was steht aus dem Spiel bei FCM?", "Was steht Spiel?", FCM, wb))
 
-    @unittest.skip("devloop: REQ-SON-4 noch nicht implementiert")
     def test_req_son_4_liste_a_aus_req_spf_15(self):
         """[REQ-SON-4] Liste A aus REQ-SPF-15 (18 Fragen, je mit ihrem Spiel): der Rest ist ein natuerlicher Satz."""
         wb = wb_m()
@@ -340,7 +326,6 @@ class TestNatuerlicherSatz(unittest.TestCase):
                 rest = rag.suchanfrage(text, [], spiel, wb)
                 self.assertTrue(nur_nennung_fehlt(text, rest, spiel, wb), (text, rest))
 
-    @unittest.skip("devloop: REQ-SON-4 noch nicht implementiert")
     def test_req_son_4_100_fragen_mal_52_spiele(self):
         """[REQ-SON-4] 100 FRAGEN x 52 Spiele mit M: kein Paar verletzt die Bedingung (Vorabwert 5222/5222 mit
         den Fixture-Faellen)."""
@@ -355,7 +340,6 @@ class TestNatuerlicherSatz(unittest.TestCase):
 
 
 class TestNichtsUebrig(unittest.TestCase):
-    @unittest.skip("devloop: REQ-SON-5 noch nicht implementiert")
     def test_req_son_5_nichts_sinnvolles_uebrig_bleibt_unveraendert(self):
         """[REQ-SON-5] Bleibt nach dem Entfernen kein Wort (Buchstabe oder Ziffer) uebrig, ist die Suchanfrage der
         unveraenderte Suchtext ("Concordia", "In Concordia?"); bleibt ein Wort ("Und in Concordia?" -> "Und?"),
@@ -378,7 +362,6 @@ class TestOhneNennungByteGleich(unittest.TestCase):
         "regression_referenz.json": "140959f536fa00350577c32bf1771237dfd02e314e5b9cf604f53773ef9ea7b7",
     }
 
-    @unittest.skip("devloop: REQ-SON-6 noch nicht implementiert")
     def test_req_son_6_gleichheits_detektor_100_fragen_mal_52_spiele(self):
         """[REQ-SON-6] Ohne Nennung des gewaehlten Spiels ist die Suchanfrage byte-gleich zum Suchtext; ohne
         Markierung immer. 100 FRAGEN x 52 Spiele: ohne Markierung 0 geaenderte Paare, mit M nur die Paare mit
@@ -398,7 +381,6 @@ class TestOhneNennungByteGleich(unittest.TestCase):
         self.assertEqual(mit_m_ohne_nennung_geaendert, [])
         self.assertEqual(mit_m_geaendert, 2)
 
-    @unittest.skip("devloop: REQ-SON-6 noch nicht implementiert")
     def test_req_son_6_leerraum_wird_nicht_normalisiert(self):
         """[REQ-SON-6] Ohne Nennung bleibt jedes Byte stehen: doppelte Leerzeichen, Tabulator, Zeilenumbruch,
         Leerraum an den Raendern (Mutation: Leerraum immer normalisieren)."""
@@ -408,7 +390,6 @@ class TestOhneNennungByteGleich(unittest.TestCase):
                 with self.subTest(q=q, spiel=spiel):
                     self.assertEqual(rag.suchanfrage(q, [], spiel, wb), q)
 
-    @unittest.skip("devloop: REQ-SON-6 noch nicht implementiert")
     def test_req_son_6_eigenschaft_zufallstexte_ohne_nennung(self):
         """[REQ-SON-6] Eigenschaftstest (Seed 20261224): 500 Zufallstexte aus Woertern ohne Spielnamen, mit
         zufaelligem Leerraum und Satzzeichen, je mit allen Spielen des Katalogs als gewaehltem -> byte-gleich."""
@@ -426,7 +407,6 @@ class TestOhneNennungByteGleich(unittest.TestCase):
                     continue                     # Zufall hat doch eine Nennung gebaut ("Go", "Heat", ...)
                 self.assertEqual(rag.suchanfrage(text, [], spiel, wb), text, (i, text, spiel))
 
-    @unittest.skip("devloop: REQ-SON-6 noch nicht implementiert")
     def test_req_son_6_referenzdateien_unveraendert(self):
         """[REQ-SON-6] chat_referenz.json, pipe_referenz.json, pipe_verlauf_referenz.json und
         regression_referenz.json sind byte-gleich zum Stand main a6aeda4 (REQ-SON-6, -8 (1)); der alte Weg und
@@ -437,7 +417,6 @@ class TestOhneNennungByteGleich(unittest.TestCase):
 
 
 class TestSpielwahlUnveraendert(unittest.TestCase):
-    @unittest.skip("devloop: REQ-SON-8 noch nicht implementiert")
     def test_req_son_8_spielwahl_in_signatur_und_ergebnis_unveraendert(self):
         """[REQ-SON-8] (1) rag.spiel_im_chat, chat_nennungen, chat_wechsel, chat_woerterbuch: Signatur und
         Ergebnisart wie vor der Spec; chat_nennungen liefert Spiele, keine Textstellen."""
@@ -457,7 +436,6 @@ class TestPerformance(unittest.TestCase):
     SATZ = ("Wie viel Geld bekomme ich eigentlich in der dritten Runde wenn ich vorher zwei Karten "
             "gespielt habe und der Marker auf dem Feld neben der Stadt liegt oder nicht")
 
-    @unittest.skip("devloop: REQ-SON-13 noch nicht implementiert")
     def test_req_son_13_laufzeit_ein_aufruf_und_500_aufrufe(self):
         """[REQ-SON-13] 250 Spiele (Namen und Aliase wie TestLaufzeit), 20 markiert, der 25-Wort-Satz mit
         angehaengter Nennung, Maximum ueber 5 Laeufe: ein Aufruf <= 1 ms, 500 Aufrufe <= 150 ms. Ausgabe
@@ -514,7 +492,6 @@ class TestVorbedingungAbnahme(unittest.TestCase):
         katalog, _ = rag.katalog_aus_index(spiele)
         return rag.chat_woerterbuch(katalog, set(self.NAMEN))
 
-    @unittest.skip("devloop: REQ-SON-12 noch nicht implementiert")
     def test_req_son_12_vorbedingung_c_nur_die_varianten_aendern_sich(self):
         """[REQ-SON-12] (c) Vorbedingung ohne Netz (erfundene Daten): mit dem Katalog und derselben Markierung
         (alle sechs markiert) aendert suchanfrage den Suchtext genau fuer die 6 Varianten und fuer keinen der 13

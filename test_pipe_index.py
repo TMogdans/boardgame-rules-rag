@@ -613,7 +613,6 @@ class TestFreitextPipe(FreitextBasis):
     FRAGE_FCM = "Wie verdiene ich Geld in Food Chain Magnate?"
     START = ("Spiel: Food Chain Magnate", "Ok, ab jetzt Food Chain Magnate.")
 
-    @unittest.skip("devloop: REQ-SON-9 Sollwert nach Spec suchanfrage-ohne-name geaendert, noch nicht implementiert")
     def test_req_spf_6_eindeutige_nennung_ohne_wahl(self):
         """[REQ-SPF-6] Ohne Wahl waehlt eine eindeutige Nennung (nur exakt, E7) das markierte Spiel und beantwortet
         die Nachricht; das Antwortmodell bekommt ihren unveraenderten Text, gesucht wird mit der Suchanfrage ohne
@@ -676,7 +675,6 @@ class TestFreitextPipe(FreitextBasis):
         self.assertEqual(self.frage_embeds(), [])
         self.assertEqual(self.chat("Brass"), "Ok, ab jetzt Brass: Birmingham.")
 
-    @unittest.skip("devloop: REQ-SON-9 Sollwert nach Spec suchanfrage-ohne-name geaendert, noch nicht implementiert")
     def test_req_spf_7_zwei_nennungen_rueckfrage(self):
         """[REQ-SPF-7] Zwei markierte Spiele in einer Frage: Rueckfrage mit beiden Namen und "Spiel: <erstes>",
         keine Suche, kein LLM; die Antwort "Brass" beantwortet dann genau diese Frage in Brass."""
@@ -713,7 +711,6 @@ class TestFreitextPipe(FreitextBasis):
         self.assertIn("*Quelle: Food Chain Magnate,", self.chat(self.FRAGE_FCM, a1, "Und wie endet das Spiel?", a2,
                                                                 "Wie baue ich die Kette in Food Chain Magnate?"))
 
-    @unittest.skip("devloop: REQ-SON-9 Sollwert nach Spec suchanfrage-ohne-name geaendert, noch nicht implementiert")
     def test_req_spf_9_wechsel_mit_ansage(self):
         """[REQ-SPF-9] Im FCM-Chat nennt eine Frage Brass exakt: Antwort aus Brass, erste Zeile die Ansage, dann
         Leerzeile, Fusszeile Brass; gesucht wird ohne die Nennung von Brass: Birmingham, das Antwortmodell bekommt
@@ -786,7 +783,6 @@ class TestFreitextPipe(FreitextBasis):
         self.markiere(B, wert=False)
         self.assertTrue(self.chat("Brass").startswith(RUECKFRAGE_TEXT))
 
-    @unittest.skip("devloop: REQ-SON-9 Sollwert nach Spec suchanfrage-ohne-name geaendert, noch nicht implementiert")
     def test_req_spf_11_neue_frage_nach_rueckfrage(self):
         """[REQ-SPF-11] Nach der Rueckfrage: "Wer beginnt bei Brass?" ist eine neue Frage (c) und wird in Brass
         beantwortet (nicht die alte); "Brass" beantwortet die alte Frage (D' (a))."""
@@ -978,7 +974,6 @@ class TestFassung4aPipe(FreitextBasis):
         text = self.chat(q)
         self.assertIn("*Quelle: Brass: Birmingham,", text)
 
-    @unittest.skip("devloop: REQ-SON-9 Sollwert nach Spec suchanfrage-ohne-name geaendert, noch nicht implementiert")
     def test_req_spf_7_e6_pipe(self):
         """[REQ-SPF-7] E6: "Brass" -> Rueckfrage mit beiden, keine Suche, kein LLM; "Brass: Lancashire" darauf
         beantwortet die Frage aus Lancashire; im FCM-Chat dieselbe Rueckfrage ohne Ansage, danach "Und die
@@ -1082,7 +1077,6 @@ class TestSuchanfragePipe(SuchanfrageBasis):
     FRAGE = "Wie verdiene ich Geld in Food Chain Magnate?"
     START = ("Spiel: Food Chain Magnate", "Ok, ab jetzt Food Chain Magnate.")
 
-    @unittest.skip("devloop: REQ-SON-7 noch nicht implementiert")
     def test_req_son_7_neuer_chat_sucht_ohne_namen_antwortet_mit_dem_originaltext(self):
         """[REQ-SON-7] (1) Neuer Chat: die Embedding-Eingabe ist die Suchanfrage ohne Nennung; das Antwortmodell
         bekommt "Frage: <Originaltext>", die Fusszeile nennt das Spiel."""
@@ -1091,7 +1085,6 @@ class TestSuchanfragePipe(SuchanfrageBasis):
         self.assertTrue(self.llm_bekam[-1]["messages"][-1]["content"].endswith(f"Frage: {self.FRAGE}"))
         self.assertIn("*Quelle: Food Chain Magnate,", text)
 
-    @unittest.skip("devloop: REQ-SON-7 noch nicht implementiert")
     def test_req_son_7_spiel_x_bestaetigung_dann_frage_mit_namen(self):
         """[REQ-SON-7] (2) "Spiel: Brass", Bestaetigung, "Wie baue ich die Kette bei Brass?" -> Embedding-Eingabe
         [["Wie baue ich die Kette?"]], das Modell bekommt die Frage mit dem Namen."""
@@ -1101,7 +1094,6 @@ class TestSuchanfragePipe(SuchanfrageBasis):
         self.assertTrue(self.llm_bekam[-1]["messages"][-1]["content"].endswith(f"Frage: {q}"))
         self.assertIn("*Quelle: Brass: Birmingham,", text)
 
-    @unittest.skip("devloop: REQ-SON-7 noch nicht implementiert")
     def test_req_son_7_wirkung_auf_die_rangfolge_mit_gegenprobe(self):
         """[REQ-SON-7] (3) Embedding-Attrappe mit Namensachse und dem Haeppchen "Food Chain Magnate Uebersicht
         Magnate Magnate" auf S. 3: ohne Entfernen gewinnt S. 3, mit Entfernen die Soll-Seite S. 11. Gegenprobe:
@@ -1117,7 +1109,6 @@ class TestSuchanfragePipe(SuchanfrageBasis):
         self.assertIn("S. 3 ", gegen)
         self.assertNotIn("S. 11 ", gegen)
 
-    @unittest.skip("devloop: REQ-SON-7 noch nicht implementiert")
     def test_req_son_7_entscheidungsschritt_bekommt_den_originaltext(self):
         """[REQ-SON-7] (4) Mit ENTSCHEIDUNG an bekommt der Entscheidungsschritt den unveraenderten Text, gesucht
         wird ohne den Namen."""
@@ -1129,7 +1120,6 @@ class TestSuchanfragePipe(SuchanfrageBasis):
         self.assertIn(f"Frage: {self.FRAGE}", inhalt)
         self.assertNotIn("Frage: Wie verdiene ich Geld?\n", inhalt)
 
-    @unittest.skip("devloop: REQ-SON-7 noch nicht implementiert")
     def test_req_son_7_verlauf_und_fusszeile_mit_dem_originaltext(self):
         """[REQ-SON-7] Der Verlauf an das LLM traegt die fruehere Nutzerfrage mit Namen, die zweite Frage wird ohne
         Nennung gesucht und mit Namen beantwortet; die Fusszeile nennt das Spiel."""
@@ -1143,7 +1133,6 @@ class TestSuchanfragePipe(SuchanfrageBasis):
         self.assertTrue(msgs[-1]["content"].endswith(f"Frage: {q2}"))
         self.assertIn("*Quelle: Food Chain Magnate,", text)
 
-    @unittest.skip("devloop: REQ-SON-7 noch nicht implementiert")
     def test_req_son_7_ein_embedding_aufruf_und_kein_zusaetzlicher_katalogzugriff(self):
         """[REQ-SON-7] (5) Je Antwort genau ein Embedding-Aufruf (die Frage); der Katalog kommt aus dem
         Zwischenspeicher (_lade_katalog), kein weiterer Zugriff auf spiele_im_index."""
@@ -1156,7 +1145,6 @@ class TestSuchanfragePipe(SuchanfrageBasis):
             self.assertEqual(len(self.embed_aufrufe()), 1)
             self.assertEqual(katalog.call_count, 0)
 
-    @unittest.skip("devloop: REQ-SON-7 noch nicht implementiert")
     def test_req_son_7_wechsel_im_chat_sucht_mit_dem_gewaehlten_spiel_dieser_antwort(self):
         """[REQ-SON-7] Im FCM-Chat nennt die Frage Brass Birmingham: gesucht wird ohne die Nennung von Brass
         (das gewaehlte Spiel dieser Antwort, nicht das Spiel des Verlaufs davor -- Mutation "Spiel des
@@ -1169,7 +1157,6 @@ class TestSuchanfragePipe(SuchanfrageBasis):
         self.chat("Spiel: Brass: Ist Brass wie Food Chain Magnate?")
         self.assertEqual(self.frage_embeds(), [["Ist wie Food Chain Magnate?"]])       # O2: anderes Spiel bleibt
 
-    @unittest.skip("devloop: REQ-SON-5 noch nicht implementiert")
     def test_req_son_5_nichts_uebrig_pipe(self):
         """[REQ-SON-5] Pipe-Test "Spiel: Food Chain Magnate: Food Chain Magnate" (beide markiert): bleibt nach dem
         Entfernen kein Wort, geht der unveraenderte Suchtext an die Suche (nie eine leere Eingabe)."""
@@ -1178,7 +1165,6 @@ class TestSuchanfragePipe(SuchanfrageBasis):
         self.assertIn("*Quelle: Food Chain Magnate,", text)
         self.assertEqual(len(self.llm_bekam), 1)
 
-    @unittest.skip("devloop: REQ-SON-8 noch nicht implementiert")
     def test_req_son_8_regelfrage_spiel_bleibt_unveraendert(self):
         """[REQ-SON-8] (2) Aufruf mit regelfrage.spiel (Home Assistant), Brass markiert: die Suchanfrage ist der
         Suchtext (E2), auch wenn er den Namen des Spiels nennt."""
@@ -1188,7 +1174,6 @@ class TestSuchanfragePipe(SuchanfrageBasis):
         self.chat(self.FRAGE, spiel="Food Chain Magnate", sprache=True)
         self.assertEqual(self.frage_embeds(), [[self.FRAGE]])
 
-    @unittest.skip("devloop: REQ-SON-8 noch nicht implementiert")
     def test_req_son_8_rueckfrage_und_bestaetigung_suchen_nicht(self):
         """[REQ-SON-8] (4) Rueckfragen, Ansage, Bestaetigungen suchen nicht: kein Embedding, kein LLM."""
         self.assertTrue(self.chat("Wie verdiene ich Geld?").startswith(RUECKFRAGE_TEXT))
@@ -1197,7 +1182,6 @@ class TestSuchanfragePipe(SuchanfrageBasis):
         self.assertEqual(self.embed_aufrufe(), [])
         self.assertEqual(self.llm_bekam, [])
 
-    @unittest.skip("devloop: REQ-SON-10 noch nicht implementiert")
     def test_req_son_10_gleichlauf_pipe_und_eval_gleiche_embedding_eingabe(self):
         """[REQ-SON-10] Pipe und Eval bilden fuer dieselbe Frage und dasselbe Spiel dieselbe Embedding-Eingabe
         (beide ohne den Namen), mit demselben Index und derselben Markierung."""
@@ -1222,14 +1206,12 @@ class TestSuchanfragePipe(SuchanfrageBasis):
 class TestSchnittstelle12(PipeIndexBasis):
     clone_mit = TestDeployment.clone_mit
 
-    @unittest.skip("devloop: REQ-SON-14 noch nicht implementiert")
     def test_req_son_14_schnittstelle_12_und_suchanfrage_in_der_pruefliste(self):
         """[REQ-SON-14] rag.SCHNITTSTELLE und MIN_SCHNITTSTELLE steigen auf 12, suchanfrage steht in _RAG_INDEX_WEG."""
         self.assertEqual(rag.SCHNITTSTELLE, 12)
         self.assertEqual(op.MIN_SCHNITTSTELLE, 12)
         self.assertIn("suchanfrage", op._RAG_INDEX_WEG)
 
-    @unittest.skip("devloop: REQ-SON-14 noch nicht implementiert")
     def test_req_son_14_rag_mit_schnittstelle_11_ergibt_meldung_statt_typeerror(self):
         """[REQ-SON-14] Gegenstueck zu REQ-SPF-17: ein rag.py mit SCHNITTSTELLE = 11 (Stand vor dieser Spec, hat
         suchanfrage nur mit zwei Argumenten) ergibt die Meldung "passt nicht zu dieser Pipe ... Schnittstelle 11",
@@ -1241,7 +1223,6 @@ class TestSchnittstelle12(PipeIndexBasis):
             self.assertNotIn("TypeError", text)
             self.assertNotIn("AttributeError", text)
 
-    @unittest.skip("devloop: REQ-SON-14 noch nicht implementiert")
     def test_req_son_14_fehlende_suchanfrage_wird_gemeldet(self):
         """[REQ-SON-14] Fehlt suchanfrage im rag.py, meldet die Pipe "fehlt: suchanfrage"."""
         self.clone_mit("def suchanfrage(", "def _weg(")
