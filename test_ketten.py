@@ -539,7 +539,6 @@ class SuchanfrageEvalBasis(tes.EvalTest):
 
 
 class TestSuchanfrageEval(SuchanfrageEvalBasis):
-    @unittest.skip("devloop: REQ-SON-10 noch nicht implementiert")
     def test_req_son_10_markiertes_spiel_sucht_ohne_namen_antwort_mit_originaltext(self):
         """[REQ-SON-10] Das Spiel des Golden Sets gilt als gewaehlt, das Woerterbuch kommt mit Markierung aus dem
         Index: jede Suche (Zwischenfrage der Kette wie letzte Frage) laeuft ueber suchanfrage -- die suche-Attrappe
@@ -549,7 +548,6 @@ class TestSuchanfrageEval(SuchanfrageEvalBasis):
         self.assertEqual(self.gesucht, [SON_F1_OHNE, SON_F1_OHNE, Q2])        # Frage 1; Frage 2: Zwischenfrage, letzte
         self.assertEqual(self.beantwortet, [SON_F1, SON_F1, Q2])
 
-    @unittest.skip("devloop: REQ-SON-10 noch nicht implementiert")
     def test_req_son_10_unmarkiert_sucht_mit_dem_originaltext(self):
         """[REQ-SON-10] Ohne Markierung bekommt die Suche den Originaltext (byte-gleich wie vorher)."""
         self.markiere(False)
@@ -557,7 +555,6 @@ class TestSuchanfrageEval(SuchanfrageEvalBasis):
         self.assertEqual(self.gesucht, [SON_F1, SON_F1, Q2])
         self.assertEqual(self.beantwortet, [SON_F1, SON_F1, Q2])
 
-    @unittest.skip("devloop: REQ-SON-10 noch nicht implementiert")
     def test_req_son_10_entscheidungsschritt_bekommt_die_frage_unveraendert(self):
         """[REQ-SON-10] Der Entscheidungsschritt (ENTSCHEIDUNG an) bekommt die Frage unveraendert, gesucht wird
         trotzdem ohne den Namen."""
@@ -567,7 +564,6 @@ class TestSuchanfrageEval(SuchanfrageEvalBasis):
         self.assertEqual(self.gesucht, [SON_F1_OHNE, SON_F1_OHNE, Q2])
         self.assertEqual(self.entschieden, [SON_F1, SON_F1, Q2])
 
-    @unittest.skip("devloop: REQ-SON-10 noch nicht implementiert")
     def test_req_son_10_antworten_jsonl_behaelt_format_und_goldfrage(self):
         """[REQ-SON-10] Der Messlauf (messung/lauf.py, Haken an rag.antworte_frage) laeuft denselben Weg:
         antworten.jsonl hat dieselben Felder wie vorher, "frage" ist die Golden-Set-Frage, auch bei den Zwischenschritten
@@ -586,7 +582,6 @@ class TestSuchanfrageEval(SuchanfrageEvalBasis):
         self.assertEqual([z["frage"] for z in zeilen], [SON_F1, Q2])
         self.assertEqual([v["frage"] for v in zeilen[1]["verlauf"]], [SON_F1])
 
-    @unittest.skip("devloop: REQ-SON-10 noch nicht implementiert")
     def test_req_son_10_cmd_eval_einzeldatei_bleibt_unveraendert(self):
         """[REQ-SON-10] cmd_eval (Einzeldatei ohne Index) kennt kein Spiel und bleibt unveraendert: der Suchtext
         geht unveraendert an die Suche."""

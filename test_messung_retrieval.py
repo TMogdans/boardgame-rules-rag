@@ -129,7 +129,6 @@ class RetrievalSuchanfrageTest(unittest.TestCase):
 
 
 class TestRetrievalSuchanfrage(RetrievalSuchanfrageTest):
-    @unittest.skip("devloop: REQ-SON-11 noch nicht implementiert")
     def test_req_son_11_trefferquote_sucht_ohne_namen(self):
         """[REQ-SON-11] trefferquote sucht mit rag.suchanfrage(f["frage"], [], <Name>, wb), Spiel und Woerterbuch
         wie der Eval: die Frage mit Namen zaehlt bei markiertem Spiel als Treffer (mit Namen waere sie verfehlt).
@@ -145,7 +144,6 @@ class TestRetrievalSuchanfrage(RetrievalSuchanfrageTest):
         self.assertEqual(erg["je_spiel"], {tes.A: (0, 1)})
         self.assertEqual(erg["verfehlt"], [f"{tes.A}/1"])
 
-    @unittest.skip("devloop: REQ-SON-11 noch nicht implementiert")
     def test_req_son_11_verzeichnis_anteil_sucht_ebenso(self):
         """[REQ-SON-11] verzeichnis_anteil sucht ebenso: bei markiertem Spiel steht Seite 11 unter den Treffern der
         Frage mit Namen, unmarkiert nicht."""
@@ -160,7 +158,6 @@ class TestRetrievalSuchanfrage(RetrievalSuchanfrageTest):
         self.assertIn(11, seiten[True])
         self.assertNotIn(11, seiten[False])
 
-    @unittest.skip("devloop: REQ-SON-11 noch nicht implementiert")
     def test_req_son_11_gleiche_treffer_wie_der_eval(self):
         """[REQ-SON-11] Retrieval-Werkzeug und Lauf liefern fuer dieselbe Frage dieselben Treffer: der Eval
         (rag.cmd_eval_spiele) und die Trefferquote urteilen je Markierung gleich -- markiert Treffer, unmarkiert

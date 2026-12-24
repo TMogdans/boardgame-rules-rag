@@ -94,6 +94,8 @@ def ist_zeittest(rot):
 KT = ("test_ketten.py", "test_judge.py", "test_openwebui_pipe.py", "test_pipe_alt.py", "test_pipe_index.py",
       "test_messung_lauf.py", "test_messung_bewerte.py", "test_messung_vergleiche.py", "test_eval_spiele.py")
 
+SO = ("test_suchanfrage.py", "test_pipe_index.py", "test_ketten.py", "test_messung_retrieval.py", "test_chat.py")
+
 # (Name, Datei, Suchmuster, Ersatz)
 MUTATIONEN = [
     ("M1 Negationserkennung aus (NEG_FENSTER = 0)",
@@ -491,8 +493,8 @@ MUTATIONEN = [
      "                    voll |= knapp\n"
      "    return genannt, voll\n"),
     ("SPF4d nur Einzelwoerter statt Wortfolgen",
-     "rag.py", "            w += toks[j]\n            if len(w) > wb.maxkey:\n                break\n",
-     "            if j > i:\n                break\n            w += toks[j]\n            if len(w) > wb.maxkey:\n"
+     "rag.py", "            w += ws[j][2]\n            if len(w) > wb.maxkey:\n                break\n",
+     "            if j > i:\n                break\n            w += ws[j][2]\n            if len(w) > wb.maxkey:\n"
      "                break\n"),
     # Fassung 5a (E8, REQ-SPF-19): Warnung im Indexlauf (test_mehrbuch.py TestWarnungImIndexlauf)
     ("SPF19a Warnung entfernt",
@@ -546,7 +548,7 @@ MUTATIONEN = [
      "openwebui_pipe.py", '                self._spiel_aus_verlauf, messages, v, not rf.get("sprache"))',
      "                self._spiel_aus_verlauf, messages, v, True)"),
     ("SPF17 MIN_SCHNITTSTELLE bleibt 10",
-     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 11 ", "MIN_SCHNITTSTELLE = 10 "),
+     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 12 ", "MIN_SCHNITTSTELLE = 10 "),
     # Fassung 4a: laengster Titel gewinnt (E5, REQ-SPF-18), gemeinsame Schreibweise (E6, REQ-SPF-7/-10, A27, A28)
     ("SPF18a Verdraengung nur durch markierte Spiele",
      "rag.py", "(a, b) != (i, j) and name not in andere\n",
@@ -560,11 +562,10 @@ MUTATIONEN = [
      "rag.py", "(a, b) != (i, j) and name not in andere\n",
      "(a, b) != (i, j) and name not in andere and name in wb.markiert\n"),
     ("SPF7b gemeinsame Schreibweise mit nicht markiertem Spiel ignoriert (E6)",
-     "rag.py", "            genannt |= bleiben\n            if i == 0 and j == n - 1:\n                voll |= bleiben\n",
-     "            genannt |= bleiben & wb.markiert\n            if i == 0 and j == n - 1:\n"
-     "                voll |= bleiben & wb.markiert\n"),
+     "rag.py", "            treffer.append((i, j, bleiben))\n",
+     "            treffer.append((i, j, bleiben & wb.markiert))\n"),
     ("SPF10b Namensnachricht 'voll' nur mit markierten Besitzern",
-     "rag.py", "                voll |= bleiben\n", "                voll |= bleiben & wb.markiert\n"),
+     "rag.py", "            voll |= bleiben\n", "            voll |= bleiben & wb.markiert\n"),
     ("DW2 Fenster wieder da (nur die letzten 20 Nutzer-Nachrichten)",
      "rag.py", '    nutzer = [i for i, m in enumerate(nachrichten) if m.get("role") == "user"]\n    if not nutzer:\n        return "frage", None, None, None',
      '    nutzer = [i for i, m in enumerate(nachrichten) if m.get("role") == "user"][-20:]\n    if not nutzer:\n        return "frage", None, None, None'),
@@ -975,7 +976,7 @@ MUTATIONEN = [
     ("MK2 Verlauf hinter die Quellen-Frage statt davor (gemeinsame Funktion)", "rag.py",
      "    return nachrichten[:1] + verlauf + nachrichten[1:]", "    return nachrichten + verlauf", KT),
     ("MK3 Retrieval auf der ganzen Kette statt der letzten Nachricht", "rag.py",
-     '    hits = suche(suchanfrage(f["frage"], nachrichten))',
+     '    hits = suche(suchanfrage(f["frage"], nachrichten, spiel, wb))',
      '    hits = suche(" ".join(fruehere_fragen(f) + [f["frage"]]))', KT),
     ("MK4 Hinweis des Entscheidungsschritts bleibt im Verlauf", "rag.py",
      '    return _HINWEIS_IM_VERLAUF.sub("", text)', "    return text", KT),
@@ -984,7 +985,7 @@ MUTATIONEN = [
     ("MK6 letzte Frage der Kette wird auch als Zwischenfrage beantwortet", "rag.py",
      '    if verlauf and verlauf[-1] == frage.get("frage"):', "    if False:", KT),
     ("MK7 Suchanfrage-Stelle umgangen (Zwischenfragen)", "rag.py",
-     "        hits = suche(suchanfrage(q, nachrichten))", "        hits = suche(q)", KT),
+     "        hits = suche(suchanfrage(q, nachrichten, spiel, wb))", "        hits = suche(q)", KT),
     ("MK8 Pipe setzt den Verlauf nicht ein", "openwebui_pipe.py",
      "        return rag.setze_verlauf_ein(nachrichten, verlauf)", "        return nachrichten", KT),
     ("MK9 Zwischenschritte fehlen in antworten.jsonl", "messung/lauf.py",
@@ -1030,6 +1031,69 @@ MUTATIONEN = [
     ("MK26 Eval: Aufschluesselung je Typ auch fuer reine Faktensets (Ausgabe aendert sich)", "rag.py",
      '    if not any(s.get("typ") in PRAXIS_TYPEN for s in saetze):\n        return []',
      '    if False:\n        return []', KT),
+    # ---- Spec suchanfrage-ohne-name (REQ-SON-1 bis -14), test_suchanfrage.py / test_pipe_index.py / test_ketten.py ----
+    ("SON1 auch Nennungen anderer Spiele entfernen (O2)", "rag.py",
+     "        if spiel not in bleiben:\n            continue\n", "", SO),
+    ("SON2 nur das erste Vorkommen entfernen", "rag.py",
+     "    spannen.sort()\n", "    spannen.sort()\n    spannen = spannen[:1]\n", SO),
+    ("SON3 Pipe ruft suchanfrage nicht auf (Stand a6aeda4)", "openwebui_pipe.py",
+     "            such = rag.suchanfrage(frage, verlauf, spiel_name, wb)\n", "            such = frage\n", SO),
+    ("SON4 unmarkiertes Woerterbuch wirkt trotzdem (Markierung ignoriert)", "rag.py",
+     '    if spiel is None or not getattr(wb, "markiert", None):\n        return frage\n    ws, treffer = _nennstellen(frage, wb)\n',
+     '    if spiel is None or wb is None:\n        return frage\n'
+     '    wb = ChatWoerterbuch(wb)\n    wb.markiert = frozenset(n for v in wb.values() for n in v)\n'
+     '    wb.maxkey = max(len(k) for k in wb)\n    ws, treffer = _nennstellen(frage, wb)\n', SO),
+    ("SON5 Suchanfrage auch ans Antwortmodell", "openwebui_pipe.py",
+     "        return rag.baue_nachrichten(frage, hits), hits", "        return rag.baue_nachrichten(such, hits), hits", SO),
+    ("SON6 Entfernen auch auf dem HA-Weg (regelfrage.spiel)", "openwebui_pipe.py",
+     "                                                        name if entfernen else None)",
+     "                                                        name)", SO),
+    ("SON7 Praepositionsliste leer", "rag.py",
+     '_PRAEP = frozenset({"in", "im", "bei", "beim", "fuer", "zu", "zum", "von", "vom", "aus"})', "_PRAEP = frozenset()", SO),
+    ("SON8 haengendes Trennzeichen am Ende bleibt stehen", "rag.py",
+     '    rest = re.sub(r"([,;:])(?=[?!.]?$)", "", rest)', "    pass", SO),
+    ("SON9 Bindestrich an der Naht und vorn nicht behandelt", "rag.py",
+     '    rest = re.sub(r"[-\\u2010\\u2013]?\\x00[-\\u2010\\u2013]?", " ", rest)   # Bindestrich an der Naht ("Stonesaga-Regeln")\n    rest = re.sub(r"^\\s*[\'\\u2019]s\\b", "", rest)\n    rest = re.sub(r"\\s+[\'\\u2019]s\\b", " ", rest)                        # Apostroph-s der Nennung (REQ-SON-3 (c))\n    rest = re.sub(r"\\s+", " ", rest).strip()\n    rest = re.sub(r"\\s+([,.;:?!])", r"\\1", rest)                        # kein Leerraum vor Satzzeichen\n    rest = re.sub(r"^[\\s,;:\\-\\u2013]+", "", rest)                         # haengende Trenner vorn\n',
+     '    rest = rest.replace("\\x00", " ")   # Bindestrich an der Naht ("Stonesaga-Regeln")\n    rest = re.sub(r"^\\s*[\'\\u2019]s\\b", "", rest)\n    rest = re.sub(r"\\s+[\'\\u2019]s\\b", " ", rest)                        # Apostroph-s der Nennung (REQ-SON-3 (c))\n    rest = re.sub(r"\\s+", " ", rest).strip()\n    rest = re.sub(r"\\s+([,.;:?!])", r"\\1", rest)                        # kein Leerraum vor Satzzeichen\n    rest = re.sub(r"^[\\s,;:]+", "", rest)                         # haengende Trenner vorn\n', SO),
+    ("SON10 Leerraum vor Satzzeichen bleibt stehen", "rag.py",
+     '    rest = re.sub(r"\\s+([,.;:?!])", r"\\1", rest)', "    pass", SO),
+    ("SON11 leerer Rest wird zurueckgegeben (REQ-SON-5)", "rag.py",
+     "    if not _WORT.search(rest):\n        return frage\n    return rest", "    return rest", SO),
+    ("SON12 Leerraum auch ohne Nennung normalisiert (REQ-SON-6)", "rag.py",
+     "    if not spannen:\n        return frage\n", '    if not spannen:\n        return " ".join(frage.split())\n', SO),
+    ("SON13 Stoppwoerter in geaenderten Suchanfragen mit entfernt (REQ-SON-4)", "rag.py",
+     "    if not _WORT.search(rest):\n        return frage\n    return rest",
+     '    rest = re.sub(r"\\b(?:wie|die|der|das|ich|es|man|ein|eine|in|bei)\\b\\s*", "", rest, flags=re.I).strip()\n'
+     "    if not _WORT.search(rest):\n        return frage\n    return rest", SO),
+    ("SON14 Abgleich unscharf (Beugung zaehlt als Nennung)", "rag.py",
+     "            namen = wb.get(w)\n            if namen:\n                spannen.append((i, j, namen))\n    treffer = []",
+     "            namen = wb.get(w) or (wb.get(w[:-1]) if len(w) > 6 else None)\n"
+     "            if namen:\n                spannen.append((i, j, namen))\n    treffer = []", SO),
+    ("SON15 Antwortmodell/Entscheidungsschritt im Eval bekommt die Suchanfrage", "rag.py",
+     '    ans = answer(f["frage"], hits, nachrichten) if nachrichten else answer(f["frage"], hits)\n    return {"hits"',
+     '    sa = suchanfrage(f["frage"], nachrichten, spiel, wb)\n'
+     '    ans = answer(sa, hits, nachrichten) if nachrichten else answer(sa, hits)\n    return {"hits"', SO),
+    ("SON16 Eval uebergibt kein Spiel", "rag.py", "                              spiel=name, wb=wb)", "                              spiel=None, wb=wb)", SO),
+    ("SON17 Eval-Woerterbuch ohne Markierung", "rag.py",
+     '    return chat_woerterbuch(katalog, {s["name"] for s in spiele if s.get("im_freitext")})',
+     "    return chat_woerterbuch(katalog)", SO),
+    ("SON18 retrieval.py sucht mit der Frage direkt", "messung/retrieval.py",
+     'hits = rag.retrieve(rag.suchanfrage(f["frage"], [], name, wb), chunks, embs, spiel_id=sid, index=con)',
+     'hits = rag.retrieve(f["frage"], chunks, embs, spiel_id=sid, index=con)', SO),
+    ("SON19 Pipe uebergibt ein unmarkiertes Woerterbuch", "openwebui_pipe.py",
+     "            wb = self._lade_katalog(rag, v)[3] if spiel_name else None",
+     "            wb = rag.chat_woerterbuch(self._lade_katalog(rag, v)[1]) if spiel_name else None", SO),
+    ("SON20 Pipe nimmt das Spiel des Verlaufs statt des gewaehlten dieser Antwort", "openwebui_pipe.py",
+     "                                                        name if entfernen else None)",
+     "                                                        (vorher or name) if entfernen else None)", SO),
+    ("SON21 MIN_SCHNITTSTELLE bleibt 11", "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 12 ", "MIN_SCHNITTSTELLE = 11 ", SO),
+    ("SON22 suchanfrage fehlt in _RAG_INDEX_WEG", "openwebui_pipe.py",
+     '"fundstelle", "chat_wechsel", "suchanfrage")', '"fundstelle", "chat_wechsel")', SO),
+    ("SON23 Apostroph-s der Nennung bleibt stehen", "rag.py",
+     '    rest = re.sub(r"\\s+[\'\\u2019]s\\b", " ", rest)', "    pass", SO),
+    ("SON24 doppelte Trenner bleiben doppelt", "rag.py",
+     '    rest = re.sub(r"([,;:])\\1+", r"\\1", rest)', "    pass", SO),
+    ("SON26 SCHNITTSTELLE bleibt 11", "rag.py", "SCHNITTSTELLE = 12 ", "SCHNITTSTELLE = 11 ", SO),
     # ---- Mehr-Buecher-Bestand (Spec mehrbuch-bestand, REQ-MB-1..29) ----
     # MBB10d, MBB23d, MBB23e: seit test_kritiker_luecken.py (Docling-Attrappe, Slug mit vorhandener
     # Buchdatei) mit rotem Test.
@@ -1632,7 +1696,7 @@ MUTATIONEN = [
      "stand[0] != rag.fingerprint(wissen, konfig):"),
     # REQ-ERG-11
     ("ERG11 MIN_SCHNITTSTELLE zieht nicht nach",
-     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 11 ", "MIN_SCHNITTSTELLE = 8 "),
+     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 12 ", "MIN_SCHNITTSTELLE = 8 "),
     # REQ-ERG-12
     ("ERG12a Messprotokoll ohne herkunft",
      "messung/lauf.py", '        if any(h.get("herkunft") == "ergaenzung" for h, _ in erg["hits"]):', "        if False:"),
@@ -1703,7 +1767,7 @@ MUTATIONEN = [
      "rag.py", "        if os.path.lexists(erg):\n            dateien.append(erg)", "        if False:\n            dateien.append(erg)"),
     # REQ-ERGMB-12
     ("ERGMB12 MIN_SCHNITTSTELLE bleibt beim Stand vor der Buch-Ergaenzung",
-     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 11 ", "MIN_SCHNITTSTELLE = 9 "),
+     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 12 ", "MIN_SCHNITTSTELLE = 9 "),
     # REQ-ERGMB-16
     ("ERGMB16 Altbestand-Pruefung im Mehr-Buecher-Zweig wieder eingeschaltet",
      "openwebui_pipe.py", "        if stand_buecher is None and stand_wissen is not None:", "        if stand_wissen is not None:"),
