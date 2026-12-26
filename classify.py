@@ -124,18 +124,21 @@ def auswerten(antwort):
     return FALLBACK
 
 
-def classify(text):
+def classify(text, fest=False):
     """(kategorie, rohe Modellantwort) -- die Rohantwort wird mitgeschrieben.
 
     Ohne sie ist am fertigen Lauf nicht mehr zu unterscheiden, ob das MODELL
     einen Chunk als flavor bezeichnet hat oder die AUSWERTUNG ihn dazu gemacht
     hat. Genau diese Frage liess sich beim letzten Messlauf nicht beantworten.
+    fest: Temperatur 0. Fuer Stuecke noetig: mit der Vorgabe des Modells bekam ein reines Inhaltsverzeichnis
+    in 3 von 5 Laeufen ein Regelstueck, mit 0 nie; die gemischten Seiten blieben in allen Laeufen erhalten.
     """
     r = requests.post(f"{OLLAMA}/api/chat", json={
         "model": LLM,
         "messages": [{"role": "system", "content": PROMPT},
                      {"role": "user", "content": text}],
         "think": False, "stream": False,
+        **({"options": {"temperature": 0}} if fest else {}),
     }, timeout=300)
     r.raise_for_status()
     roh = r.json()["message"]["content"]
@@ -168,7 +171,7 @@ def klassifiziere_eintrag(text):
     typ, roh = classify(text)
     if typ == "regel" or len(text) < STUECK_AB:
         return {"typ": typ, "typ_antwort": roh}
-    teile = [classify(s)[0] for s in stuecke(text)]
+    teile = [classify(s, fest=True)[0] for s in stuecke(text)]
     return {"typ": "regel" if "regel" in teile else typ, "typ_antwort": roh, "typ_stuecke": teile}
 
 

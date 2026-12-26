@@ -214,8 +214,9 @@ class TestGemischteSeiten(unittest.TestCase):
         """Attrappe: der ganze Text bekommt `ganz`, ein Stueck ist genau dann regel, wenn "Spielerzahl" darin steht."""
         gefragt = []
 
-        def classify_(t):
+        def classify_(t, fest=False):
             gefragt.append(t)
+            self.assertEqual(fest, t != text)       # Stuecke mit Temperatur 0, sonst schwankt das Urteil
             k = ganz if t == text else "regel" if "Spielerzahl" in t else "flavor"
             return k, k
         with mock.patch.object(classify, "classify", classify_):
@@ -240,6 +241,18 @@ class TestGemischteSeiten(unittest.TestCase):
         e, gefragt = self.lauf(kurz)
         self.assertEqual((e, len(gefragt)), ({"typ": "flavor", "typ_antwort": "flavor"}, 1))
 
+    def test_temperatur_0_nur_fuer_stuecke(self):
+        bekam = []
+
+        class Antwort:
+            raise_for_status = staticmethod(lambda: None)
+            json = staticmethod(lambda: {"message": {"content": "flavor"}})
+        with mock.patch.object(classify.requests, "post", lambda url, json, timeout: bekam.append(json) or Antwort):
+            classify.klassifiziere_eintrag(self.ERZAEHLUNG)
+        self.assertNotIn("options", bekam[0])
+        self.assertGreater(len(bekam), 1)
+        self.assertEqual([b.get("options") for b in bekam[1:]], [{"temperature": 0}] * (len(bekam) - 1))
+
     def test_stuecke_verlieren_nichts_und_sind_nicht_zu_lang(self):
         lang = "wort " * 300
         for text in (self.ERZAEHLUNG + self.REGEL, lang, "a\n\n\nb", "x" * 1300, lang + "\n" + self.REGEL):
@@ -256,7 +269,7 @@ class TestGemischteSeiten(unittest.TestCase):
                 f.write(json.dumps({"id": 1, "seite": 8, "text": text}) + "\n")
                 f.write(json.dumps({"id": 2, "seite": 9, "text": "Kurz.", "typ_stuecke": ["alt"]}) + "\n")
 
-            def classify_(t):
+            def classify_(t, fest=False):
                 k = "flavor" if t == text else "regel" if "Spielerzahl" in t or t == "Kurz." else "flavor"
                 return k, k
             with mock.patch.object(classify, "KNOW", know), mock.patch.object(classify, "classify", classify_), \

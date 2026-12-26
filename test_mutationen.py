@@ -1104,6 +1104,7 @@ MUTATIONEN = [
     ("GS3 Rest einer ueberlangen Zeile geht verloren", "classify.py", 'akt, zeile = "", rest', 'akt, zeile = "", ""', GST),
     ("GS4 alte Stueck-Angaben bleiben stehen", "classify.py", '        e.pop("typ_stuecke", None)', '        pass', GST),
     ("GS5 auch kurze Eintraege in Stuecken nachfragen", "classify.py", "len(text) < STUECK_AB", "False", GST),
+    ("GS6 Stuecke mit der Temperatur des Modells", "classify.py", "classify(s, fest=True)", "classify(s)", GST),
     # ---- Einleitung "Es geht um <Spiel>." (REQ-SON-15) ----
     ("SE1 Einleitung bleibt stehen (Stand Spec A)", "rag.py", "spannen.append(_mit_einleitung(frage, a, b))", "spannen.append((a, b))", SO),
     ("SE2 Teilsatz mit Inhalt faellt mit weg (nur Anfang passt)", "rag.py", "_EINLEITUNG.fullmatch(", "_EINLEITUNG.match(", SO),
