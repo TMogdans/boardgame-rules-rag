@@ -55,6 +55,13 @@ _HINWEIS_TEILWEISE = re.compile(r"(?:\n\n)?Hinweis: nur teilweise belegt[^\n]*\s
 # "vorher <X>" luede das Modell ein, ueber X zu reden. Nutzertext und Ansagen mitten im Text bleiben.
 ANSAGE_START = "*Gewechselt zu "
 _ANSAGE = re.compile(r"\A\*Gewechselt zu [^\n]*\*[ \t]*(?:\n[ \t]*)*")
+# Hinweis hinter einer Antwort, die Ollama wegen des vollen Kontextfensters abgebrochen hat (done_reason "length").
+# Steht vor der Fusszeile und geht wie sie nicht in den Verlauf.
+ABGESCHNITTEN = "\n\n*Hinweis: Die Antwort ist unvollständig, das Gespräch ist zu lang geworden. Ein neuer Chat hilft.*"
+_ABGESCHNITTEN = re.compile(re.escape(ABGESCHNITTEN.strip()) + r"\s*\Z")
+# Platzbedarf vorsichtig geschaetzt (Live-Log 2026-12: gut 3 Zeichen je Token bei deutschem Regeltext)
+ZEICHEN_JE_TOKEN = 2.5
+TOKEN_FUER_ANTWORT = 2048
 # Mindest-Schnittstelle des geladenen rag.py fuer den Index-Weg (rag.SCHNITTSTELLE).
 # Ein aelterer Clone im Mount ergaebe sonst AttributeError mitten in der Antwort.
 MIN_SCHNITTSTELLE = 12     # 12: suchanfrage(frage, verlauf, spiel, wb) (REQ-SON-14); 11: Spiel im Freitext (REQ-SPF-17)
@@ -86,6 +93,7 @@ def ohne_fusszeile(text, index_weg=False):
     """
     if index_weg:
         text = _FUSSZEILE_INDEX.sub("", text)
+        text = _ABGESCHNITTEN.sub("", text).rstrip() if _ABGESCHNITTEN.search(text) else text
         text = _ANSAGE.sub("", text)
     return _HINWEIS_TEILWEISE.sub("", _FEHLERZEILE.sub("", _FUSSZEILE.sub("", text)))
 
@@ -108,6 +116,23 @@ def zerlege_verlauf(messages, index_weg=False):
         elif m.get("role") == "assistant":
             verlauf.append({"role": "assistant", "content": ohne_fusszeile(text_von(m.get("content")), index_weg)})
     return text_von(messages[letzte].get("content")).strip(), verlauf
+
+
+def kuerze_verlauf(verlauf, rest, num_ctx):
+    """Aelteste Wortwechsel weglassen, bis Prompt und Antwort ins Kontextfenster passen.
+
+    rest: die uebrigen Nachrichten (Systemprompt, Quellen, Frage). Ohne das kuerzt Ollama selbst, laesst der
+    Antwort aber keinen Platz: sie bricht dann mitten im Wort ab. num_ctx 0 = unveraendert."""
+    if not num_ctx:
+        return verlauf
+    frei = (num_ctx - TOKEN_FUER_ANTWORT) * ZEICHEN_JE_TOKEN - sum(len(m["content"]) for m in rest)
+    i = len(verlauf)
+    while i and len(verlauf[i - 1]["content"]) <= frei:
+        i -= 1
+        frei -= len(verlauf[i]["content"])
+    while i and i < len(verlauf) and verlauf[i]["role"] != "user":     # nicht mit einer Antwort ohne Frage beginnen
+        i += 1
+    return verlauf[i:]
 
 
 def ansage(neu, alt):
@@ -248,6 +273,7 @@ class Pipe:
         TOP_K: int = Field(4, ge=1)
         DROP_TYPES: str = Field("flavor,meta", description="Chunk-Typen, die nicht in den Index gehen (regel, flavor, meta)")
         THINK: bool = False
+        NUM_CTX: int = Field(0, ge=0, description="Kontextfenster in Token (Ollama num_ctx); 0 = Vorgabe von Ollama (oft 4096, fuer lange Chats zu klein)")
         PROMPT_VERSION: str = Field("v1", description="Systemprompt: v1 (Bestand) oder v2 (Regel 6 ersetzt, Regel 9 neu); wie PROMPT_VERSION bei rag.py")
         ENTSCHEIDUNG: bool = Field(False, description="Entscheidungsschritt vor der Antwort (A/B/C); C = fester Text ohne Antwort-Aufruf, B = Hinweis; wie ENTSCHEIDUNG=1 bei rag.py")
         # Welches Spiel knowledge.jsonl beschreibt -- fuer Anfragen mit "regelfrage.spiel"
@@ -373,7 +399,7 @@ class Pipe:
         self._rag ist nach der Suche geladen; ohne (Suche ersetzt) wird es im Thread geholt, nie
         unter dem Lock im Event-Loop (er liegt waehrend eines Embeddings in einem anderen Thread)."""
         rag = self._rag or await asyncio.to_thread(self._rag_fuer, self.valves)
-        return rag.setze_verlauf_ein(nachrichten, verlauf)
+        return rag.setze_verlauf_ein(nachrichten, kuerze_verlauf(verlauf, nachrichten, self.valves.NUM_CTX))
 
     async def _entscheid_fuer(self, frage, hits, sprache):
         """(option, Text) -- ohne Valve ENTSCHEIDUNG (None, "") und kein Aufruf."""
@@ -382,14 +408,14 @@ class Pipe:
             return None, ""
         return await asyncio.to_thread(self._entscheide, frage, hits, v, sprache)
 
-    async def _antwort_oder_fest(self, nachrichten, entscheid):
+    async def _antwort_oder_fest(self, nachrichten, entscheid, ende=None):
         """LLM-Antwort nach dem Entscheidungsschritt. Bei C laeuft KEIN Stream vom LLM, die
         Pipe gibt den festen Text aus; bei B folgt der Hinweis; ohne Schritt wie bisher."""
         option, zusatz = entscheid
         if option == "C":
             yield zusatz
             return
-        async for stueck in self._stream(nachrichten):
+        async for stueck in (self._stream(nachrichten) if ende is None else self._stream(nachrichten, ende)):
             yield stueck
         if zusatz:
             yield zusatz
@@ -525,9 +551,12 @@ class Pipe:
                 con.close()
         return rag.baue_nachrichten(frage, hits), hits
 
-    async def _stream(self, nachrichten):
+    async def _stream(self, nachrichten, ende=None):
+        """ende: dict, bekommt aus Ollamas letzter Zeile den Grund des Endes und die Tokenzahlen."""
         v = self.valves
         payload = {"model": v.LLM_MODEL, "messages": nachrichten, "think": v.THINK, "stream": True}
+        if v.NUM_CTX:
+            payload["options"] = {"num_ctx": v.NUM_CTX}
         async with httpx.AsyncClient(timeout=httpx.Timeout(600, connect=10)) as client:
             async with client.stream("POST", f"{v.OLLAMA_URL}/api/chat", json=payload) as r:
                 if r.status_code >= 400:
@@ -541,6 +570,9 @@ class Pipe:
                     stueck = ollama_zeile(zeile)
                     if stueck:
                         yield stueck
+                    if ende is not None and '"done":true' in zeile.replace(" ", ""):
+                        d = json.loads(zeile)
+                        ende.update(grund=d.get("done_reason"), ein=d.get("prompt_eval_count"), aus=d.get("eval_count"))
 
     async def pipe(self, body: dict, __task__=None):
         # Ein async-Generator wird von Open WebUI erst ausserhalb seines
@@ -641,7 +673,8 @@ class Pipe:
                                      "gesamt": round(time.monotonic() - start, 2)}
                 notiz["konfig"] = {"llm": v.LLM_MODEL, "embed": v.EMBED_MODEL, "top_k": v.TOP_K,
                                    "chunk": [v.CHUNK_SIZE, v.CHUNK_OVERLAP], "prompt": v.PROMPT_VERSION,
-                                   "hybrid": v.HYBRID, "ohne_doppel": v.OHNE_DOPPEL, "entscheidung": v.ENTSCHEIDUNG,
+                                   "num_ctx": v.NUM_CTX, "hybrid": v.HYBRID, "ohne_doppel": v.OHNE_DOPPEL,
+                                   "entscheidung": v.ENTSCHEIDUNG,
                                    "schnittstelle": getattr(self._rag, "SCHNITTSTELLE", None)}
                 schreibe_mitschrift(v.MITSCHRIFT_DIR, notiz, datetime.datetime.now(datetime.timezone.utc))
             except Exception as e:
@@ -731,9 +764,11 @@ class Pipe:
             merke(fehler=grund)
             yield f"**Fehler in der RAG-Pipe:** {grund}\n\n---\n*Quelle: {name} -- keine Antwort*"
             return
+        ende = {}
         try:
-            async for stueck in self._antwort_oder_fest(await self._mit_verlauf(nachrichten, verlauf), entscheid):
+            async for stueck in self._antwort_oder_fest(await self._mit_verlauf(nachrichten, verlauf), entscheid, ende):
                 yield stueck
+            merke(token=ende)
         except Exception as e:
             # Auch im Fehlerpfad sichtbar, welches Heft geantwortet hat (Teilantwort!)
             grund = " ".join(f"{type(e).__name__}: {e}".split())
@@ -741,4 +776,6 @@ class Pipe:
             yield f"\n\n---\n*Quelle: {name} -- Antwort unvollstaendig: {grund}*"
             return
         if not rf.get("sprache"):
+            if ende.get("grund") == "length":
+                yield ABGESCHNITTEN
             yield fundstellen_spiel(hits, name)

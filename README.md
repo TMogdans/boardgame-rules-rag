@@ -573,6 +573,7 @@ python test_messung_bewerte.py     # messung/: judge.bewerte-Fake, urteile.jsonl
 python test_messung_lauf.py        # messung/: Antwortprotokoll und meta.json
 python test_messung_retrieval.py   # messung/: Trefferquote, Verzeichnis-Anteil
 python test_suchanfrage.py         # Suchanfrage ohne Spielnamen: Entfernen, Raender, Gleichlauf, Laufzeit
+python test_kontextfenster.py      # Pipe: num_ctx, Verlauf kuerzen, Hinweis bei abgeschnittener Antwort
 python test_mitschrift.py          # Mitschrift der Pipe: Eintrag, Abbruch, Fehler, Loeschfrist, Antwort unveraendert
 python test_mehrbuch.py      # Mehr-Buecher-Bestand: Datenmodell, Filter, Fassungsregel, Fundstelle, Laufzeit
 python test_ergaenzung.py    # Ergaenzungsdatei: Pruefung, Index, Fingerprint, Herkunft in Fusszeile/ask/Messprotokoll
@@ -974,6 +975,11 @@ noch die Frage ein. Dann gilt:
   seit dem letzten `rag.py index` geaendert, erscheint das als Fehlertext mit dem
   passenden `rag.py index`-Befehl -- keine stille Antwort aus altem Material.
 - `HYBRID` gibt es als Valve (Default aus), nie aus der Container-Umgebung.
+- **Kontextfenster** (Valve `NUM_CTX`, Default 0 = Vorgabe von Ollama): Ollama nimmt ohne Angabe oft 4096 Token.
+  Ein Chat mit gut 20 Fragen fuellt das; der Antwort bleiben dann nur wenige Woerter, sie bricht mitten im Satz ab
+  (gemessen 2026-12-26: 4038 Token Eingabe, 57 fuer die Antwort). Mit `NUM_CTX` (z. B. 16384) geht das Fenster an
+  Ollama, und die Pipe laesst bei sehr langen Chats die aeltesten Wortwechsel weg, sodass etwa 2000 Token fuer die
+  Antwort bleiben. Bricht Ollama trotzdem ab, steht ein Hinweis unter der Antwort, auch ohne `NUM_CTX`.
 - **Mitschrift** (Valve `MITSCHRIFT`, Default aus, nur Index-Weg): Die Pipe haengt je Antwort eine
   JSON-Zeile an `MITSCHRIFT_DIR/JJJJ-MM-TT.jsonl` an (Tag in UTC): Eingabe, Vorfragen, Spiel, Suchanfrage,
   Treffer mit Score und Text, Antwort, Zeiten, Konfiguration, dazu Rueckfragen, Fehler und Abbrueche.

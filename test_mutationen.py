@@ -75,6 +75,7 @@ TESTS = ("test_classify.py", "test_ingest_seite.py", "test_wertung.py", "test_op
          "test_pipe_alt.py", "test_judge.py", "test_prompt.py", "test_entscheidung.py",
          "test_messung_vergleiche.py", "test_messung_bewerte.py", "test_messung_lauf.py",
          "test_messung_retrieval.py", "test_ketten.py", "test_suchanfrage.py", "test_mitschrift.py",
+         "test_kontextfenster.py",
          "test_mehrbuch.py", "test_einlesen_reparatur.py", "test_zerschneiden.py", "test_pdf_schrift.py",
          "test_kritiker_luecken.py", "test_ergaenzung.py", "test_ergaenzung_mehrbuch.py", "test_ingest_buch.py")
 # Tests der Spec ingest-buch (Mutationen INGB* -- Heft als Buch einlesen, Altwege gleich zu bdc308f)
@@ -94,6 +95,8 @@ def ist_zeittest(rot):
 ODT = ("test_suche.py", "test_pipe_index.py")
 # Tests der Mitschrift (Mutationen MS*)
 MST = ("test_mitschrift.py",)
+# Tests des Kontextfensters (Mutationen KF*)
+KFT = ("test_kontextfenster.py",)
 # Tests, die Ketten/Praxisfragen beruehren (Mutationen MK*)
 KT = ("test_ketten.py", "test_judge.py", "test_openwebui_pipe.py", "test_pipe_alt.py", "test_pipe_index.py",
       "test_messung_lauf.py", "test_messung_bewerte.py", "test_messung_vergleiche.py", "test_eval_spiele.py")
@@ -633,8 +636,8 @@ MUTATIONEN = [
      "openwebui_pipe.py", '        if not rf.get("sprache"):\n            yield fundstellen(hits)',
      '        if not rf.get("sprache"):\n            yield fundstellen_spiel(hits, self.valves.SPIEL)'),
     ("DW6 Fusszeile auch im Sprachmodus (Index-Weg)",
-     "openwebui_pipe.py", '        if not rf.get("sprache"):\n            yield fundstellen_spiel(hits, name)',
-     '        if True:\n            yield fundstellen_spiel(hits, name)'),
+     "openwebui_pipe.py", '        if not rf.get("sprache"):\n            if ende.get("grund")',
+     '        if True:\n            if ende.get("grund")'),
     ("DW7 Rueckfrage ohne Beispiel 'Spiel: X'",
      "openwebui_pipe.py", 'Schreib zum Beispiel „Spiel: {namen[0]}“. Im Index', 'Im Index'),
     ("DW8 'Spiel: X: <Frage>' sucht mit der ganzen Nachricht",
@@ -1002,7 +1005,8 @@ MUTATIONEN = [
     ("MK7 Suchanfrage-Stelle umgangen (Zwischenfragen)", "rag.py",
      "        hits = suche(suchanfrage(q, nachrichten, spiel, wb))", "        hits = suche(q)", KT),
     ("MK8 Pipe setzt den Verlauf nicht ein", "openwebui_pipe.py",
-     "        return rag.setze_verlauf_ein(nachrichten, verlauf)", "        return nachrichten", KT),
+     "        return rag.setze_verlauf_ein(nachrichten, kuerze_verlauf(verlauf, nachrichten, self.valves.NUM_CTX))",
+     "        return nachrichten", KT),
     ("MK9 Zwischenschritte fehlen in antworten.jsonl", "messung/lauf.py",
      '        if f.get("verlauf"):   # Kette', "        if False:   # Kette", KT),
     ("MK10 Judge-Prompt: Verlaufsblock erscheint auch ohne Verlauf (golden-v2 nicht mehr byte-gleich)", "judge.py",
@@ -1046,6 +1050,21 @@ MUTATIONEN = [
     ("MK26 Eval: Aufschluesselung je Typ auch fuer reine Faktensets (Ausgabe aendert sich)", "rag.py",
      '    if not any(s.get("typ") in PRAXIS_TYPEN for s in saetze):\n        return []',
      '    if False:\n        return []', KT),
+    # ---- Kontextfenster (Valve NUM_CTX), test_kontextfenster.py ----
+    ("KF1 NUM_CTX geht nicht an Ollama", "openwebui_pipe.py",
+     "        if v.NUM_CTX:\n            payload", "        if False:\n            payload", KFT),
+    ("KF2 neueste statt aelteste Wortwechsel weglassen", "openwebui_pipe.py",
+     "    return verlauf[i:]\n", "    return verlauf[:len(verlauf) - i]\n", KFT),
+    ("KF3 kein Platz fuer die Antwort", "openwebui_pipe.py",
+     "(num_ctx - TOKEN_FUER_ANTWORT) * ZEICHEN_JE_TOKEN", "num_ctx * ZEICHEN_JE_TOKEN", KFT),
+    ("KF4 Quellen und Frage zaehlen nicht mit", "openwebui_pipe.py",
+     ' - sum(len(m["content"]) for m in rest)', "", KFT),
+    ("KF5 Verlauf beginnt mit einer Antwort ohne Frage", "openwebui_pipe.py",
+     'verlauf[i]["role"] != "user"', 'verlauf[i]["role"] == "?"', KFT),
+    ("KF6 abgeschnittene Antwort ohne Hinweis", "openwebui_pipe.py",
+     'if ende.get("grund") == "length":', 'if ende.get("grund") == "?":', KFT),
+    ("KF7 Hinweis bleibt im Verlauf", "openwebui_pipe.py",
+     "if _ABGESCHNITTEN.search(text) else text", "if False else text", KFT),
     # ---- Mitschrift der Pipe (Valve MITSCHRIFT), test_mitschrift.py ----
     ("MS1 Mitschrift ab Werk an", "openwebui_pipe.py",
      'MITSCHRIFT: bool = Field(False,', 'MITSCHRIFT: bool = Field(True,', MST),
