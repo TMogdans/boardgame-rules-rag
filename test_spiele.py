@@ -264,6 +264,29 @@ class TestAutoIngest(DataDirTest):
         self.assertIn("Antworte auf Englisch", vision[0])
         self.assertNotIn("Mitarbeiterkarten", vision[0])
 
+    SATZ = "Eine Probe gelingt, wenn die Summe mindestens so hoch ist wie die Zahl."
+
+    def test_vision_seite_behaelt_ihre_saetze(self):
+        """Frueher fiel der gelesene Text weg, sobald eine Seite mehr als FRAGMENT_THRESHOLD Schnipsel hatte."""
+        kopf = Text("Proben", 2)
+        kopf.label = "section_header"
+        viele = [Text(f"f{i}", 2) for i in range(auto_ingest.FRAGMENT_THRESHOLD)]
+        self.lauf(["x.pdf", "--spiel", "Bilderheft"], Doc(viele[:9] + [kopf] + viele[9:20] + [Text(self.SATZ, 2)] + viele[20:]))
+        c = [(z["seite"], z["text"]) for z in lies(os.path.join(self.data, "bilderheft", "knowledge.jsonl")) if z["route"] == "text-roh"]
+        self.assertEqual(c, [(2, f"Proben\n{self.SATZ}")])
+
+    def test_fliesstext(self):
+        f, s = auto_ingest.fliesstext, self.SATZ
+        for posten, soll in (
+                ([("text", "Preis -$1"), ("caption", "4 Tableaus")], ""),                                # nur Beschriftung
+                ([("section_header", "A"), ("text", "kurz"), ("section_header", "B"), ("list_item", s)], f"B\n{s}"),
+                ([("section_header", "A"), ("text", s), ("text", s)], f"A\n{s}\n{s}"),                  # Ueberschrift einmal
+                ([("text", s), ("section_header", "Ende")], s),                                          # ohne Text darunter
+                ([("text", "7.1 Build Ships" + "." * 60 + "25"), ("text", "7.2 Colonise . . . . . . . . . . . . . . . 25")], ""),
+                ([("text", "x" * 39)], ""), ([("text", "x" * 40)], "x" * 40), ([], "")):
+            with self.subTest(posten):
+                self.assertEqual(f(posten), soll)
+
     def test_leeres_heft_bricht_ab(self):
         with self.assertRaises(rag.KonfigFehler):
             self.lauf(["scan.pdf", "--spiel", "Scan"], Doc([]))

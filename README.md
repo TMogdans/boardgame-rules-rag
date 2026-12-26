@@ -161,7 +161,9 @@ faelschlich C).
   `entscheidung=1` nur, wenn an. Ohne die Variable ist alles byte-gleich zum bisherigen Stand.
 
 `FRAGMENT_THRESHOLD=50` (in `auto_ingest.py`) entscheidet, ab wie vielen Text-Fragmenten
-eine Seite als Grafik gilt und zur Vision-Route geht.
+eine Seite als Grafik gilt und zur Vision-Route geht. Vision liest dort nur Karten und Tabellen ab;
+zusammenhaengende Saetze (ab 40 Zeichen, mit ihrer Ueberschrift) uebernimmt `auto_ingest.py` zusaetzlich
+als `text-roh`. Verzeichniszeilen und kurze Beschriftungen bleiben weg.
 
 > **`CHUNK_OVERLAP` skaliert nicht mit `CHUNK_SIZE`.** Die Ueberlappung ist absolut, nicht
 > relativ. Wer `CHUNK_SIZE` von 800 auf 400 halbiert, aendert damit **vier** Dinge auf
