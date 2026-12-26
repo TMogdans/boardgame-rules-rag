@@ -565,6 +565,7 @@ python test_messung_bewerte.py     # messung/: judge.bewerte-Fake, urteile.jsonl
 python test_messung_lauf.py        # messung/: Antwortprotokoll und meta.json
 python test_messung_retrieval.py   # messung/: Trefferquote, Verzeichnis-Anteil
 python test_suchanfrage.py         # Suchanfrage ohne Spielnamen: Entfernen, Raender, Gleichlauf, Laufzeit
+python test_mitschrift.py          # Mitschrift der Pipe: Eintrag, Abbruch, Fehler, Loeschfrist, Antwort unveraendert
 python test_mehrbuch.py      # Mehr-Buecher-Bestand: Datenmodell, Filter, Fassungsregel, Fundstelle, Laufzeit
 python test_ergaenzung.py    # Ergaenzungsdatei: Pruefung, Index, Fingerprint, Herkunft in Fusszeile/ask/Messprotokoll
 python test_ergaenzung_mehrbuch.py  # Ergaenzung je Buch: Pruefung, Uebergang, Fingerprint je Buch, Fusszeile/ask, Pipe
@@ -965,6 +966,18 @@ noch die Frage ein. Dann gilt:
   seit dem letzten `rag.py index` geaendert, erscheint das als Fehlertext mit dem
   passenden `rag.py index`-Befehl -- keine stille Antwort aus altem Material.
 - `HYBRID` gibt es als Valve (Default aus), nie aus der Container-Umgebung.
+- **Mitschrift** (Valve `MITSCHRIFT`, Default aus, nur Index-Weg): Die Pipe haengt je Antwort eine
+  JSON-Zeile an `MITSCHRIFT_DIR/JJJJ-MM-TT.jsonl` an (Tag in UTC): Eingabe, Vorfragen, Spiel, Suchanfrage,
+  Treffer mit Score und Text, Antwort, Zeiten, Konfiguration, dazu Rueckfragen, Fehler und Abbrueche.
+  Daraus lassen sich echte Fragen fuer die Messung gewinnen.
+  - **Datenschutz:** Nutzername, Chat-ID und Anhaenge stehen nicht darin; was jemand in die Frage schreibt,
+    schon. Wer das System mitbenutzt, sollte davon wissen. Ordner und Dateien sind nur fuer den Besitzer
+    lesbar. Einen Chat in Open WebUI zu loeschen, loescht seine Zeilen in der Mitschrift nicht. Die Treffer
+    enthalten Regeltext: die Dateien gehoeren nicht in ein oeffentliches Repo.
+  - **Frist:** Tagesdateien, die aelter als `MITSCHRIFT_TAGE` (90) sind, loescht die Pipe bei der ersten
+    Frage eines Tages, auch wenn die Mitschrift wieder aus ist. Ohne Fragen wird nicht geloescht.
+  - Ein Schreibfehler stoert die Antwort nicht; im Container-Log steht dann nur die Fehlerart.
+  - Der Default-Ordner `/app/backend/data/rag-mitschrift` liegt im Datenvolume von Open WebUI.
 - `PROMPT_VERSION` gibt es als Valve (Default `v1`); es gilt auf dem alten wie auf dem Index-Weg und
   schlaegt eine `PROMPT_VERSION` aus der Container-Umgebung. Der Sprachmodus aendert daran nichts.
 - `ENTSCHEIDUNG` gibt es als Valve (Default aus); es gilt auf beiden Wegen und schlaegt eine
