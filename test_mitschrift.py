@@ -181,7 +181,7 @@ class TestFehlerUndAbbruch(MitschriftBasis):
 
     def test_abgebrochene_aufgabe_schreibt_auch(self):
         """Stopp-Knopf: Open WebUI bricht die asyncio-Aufgabe ab, waehrend das Modell noch rechnet."""
-        async def haengt(_):
+        async def haengt(*_):
             yield "Ant"
             await asyncio.sleep(60)
 
