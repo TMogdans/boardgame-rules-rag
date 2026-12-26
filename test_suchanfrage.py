@@ -678,5 +678,44 @@ class TestVorbedingungAbnahme(unittest.TestCase):
         print(f"\n  REQ-SON-12 (c), erfundene Daten: {len(geaendert)} von {len(alle)} Texten geaendert (Soll 6, die Varianten)")
 
 
+
+class TestEinleitung(unittest.TestCase):
+    """[REQ-SON-15] "Es geht um <Spiel>. <Frage>": der Teilsatz faellt ganz weg, nicht nur der Name."""
+    N = "Food Chain Magnate"
+    F = "Wie wird aufgebaut?"
+
+    def such(self, text, spiel=N):
+        spiele = [{"spiel_id": rag.spiel_slug(n), "name": n, "aliase": a, "im_freitext": True}
+                  for n, a in ((self.N, ["FCM"]), ("Carcassonne", []))]
+        katalog, _ = rag.katalog_aus_index(spiele)
+        return rag.suchanfrage(text, [], spiel, rag.chat_woerterbuch(katalog, {self.N, "Carcassonne"}))
+
+    def test_einleitende_teilsaetze_fallen_weg(self):
+        for vorn in ("Es geht um FCM.", "Es geht um Food chain magnate.", "es geht jetzt um FCM:", "Jetzt geht es um FCM,", "Und jetzt geht's um FCM!",
+                     "Ich habe eine Frage zu FCM.", "Hab mal ne Frage zu FCM:", "Frage zu FCM:", "Kurze Frage zu FCM -", "Wir spielen gerade FCM.",
+                     "Ich spiele FCM.", "Thema FCM:", "Es geht um FCM\n"):
+            with self.subTest(vorn):
+                self.assertEqual(self.such(f"{vorn} {self.F}"), self.F)
+
+    def test_auch_am_ende_und_in_der_mitte(self):
+        self.assertEqual(self.such(f"{self.F} Es geht um FCM."), self.F)
+        self.assertEqual(self.such("Hallo! Es geht um FCM. Wie viel Geld gibt es?"), "Hallo! Wie viel Geld gibt es?")
+
+    def test_teilsaetze_mit_inhalt_bleiben(self):
+        for text, soll in (("Wir spielen FCM zu dritt. " + self.F, "Wir spielen zu dritt. " + self.F),
+                           ("Wir spielen zu dritt FCM. " + self.F, "Wir spielen zu dritt. " + self.F),
+                           ("Es geht um FCM mit fünf Spielern. " + self.F, "Es geht um mit fünf Spielern. " + self.F),
+                           ("Es geht um den Kühlschrank in FCM. Was bringt der?", "Es geht um den Kühlschrank. Was bringt der?"),
+                           ("Geht es um Geld in FCM?", "Geht es um Geld?")):
+            with self.subTest(text):
+                self.assertEqual(self.such(text), soll)
+
+    def test_nur_die_einleitung_oder_ein_anderes_spiel_aendert_nichts(self):
+        self.assertEqual(self.such("Es geht um FCM."), "Es geht um FCM.")
+        for text in ("Es geht um Carcassonne. " + self.F, "Es geht um Geld. " + self.F, "Ich habe eine Frage. " + self.F):
+            self.assertEqual(self.such(text), text)
+        self.assertEqual(self.such("Es geht um FCM. " + self.F, spiel=None), "Es geht um FCM. " + self.F)
+
+
 if __name__ == "__main__":
     unittest.main()
