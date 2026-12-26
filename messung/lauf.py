@@ -36,12 +36,12 @@ import rag  # noqa: E402
 
 # Umgebungsvariablen, die das Ergebnis beeinflussen koennen. Bewusst eine feste Liste:
 # nie die ganze Umgebung protokollieren (Tokens!).
-ENV_SCHLUESSEL = ("LLM_MODEL", "THINK", "PROMPT_VERSION", "ENTSCHEIDUNG", "HYBRID", "TOP_K", "RERANK",
+ENV_SCHLUESSEL = ("LLM_MODEL", "THINK", "PROMPT_VERSION", "ENTSCHEIDUNG", "HYBRID", "OHNE_DOPPEL", "TOP_K", "RERANK",
                   "RRF_K", "CANDIDATES", "CHUNK_SIZE", "CHUNK_OVERLAP", "DROP_TYPES", "SOURCE",
                   "EMBED_MODEL", "RERANK_MODEL", "OLLAMA_URL", "GOLDEN_DATEI")
 # Wirksame Werte, wie rag.py sie nach dem Import haelt (Default eingerechnet).
 RAG_KONFIG = ("OLLAMA", "EMBED_MODEL", "LLM_MODEL", "CHUNK_SIZE", "CHUNK_OVERLAP", "TOP_K", "THINK", "RERANK",
-              "HYBRID", "RRF_K", "RERANK_MODEL", "CANDIDATES", "PROMPT_VERSION", "ENTSCHEIDUNG")
+              "HYBRID", "OHNE_DOPPEL", "RRF_K", "RERANK_MODEL", "CANDIDATES", "PROMPT_VERSION", "ENTSCHEIDUNG")
 
 
 class MessFehler(Exception):

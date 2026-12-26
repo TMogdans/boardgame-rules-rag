@@ -1,7 +1,7 @@
 """
 title: Brettspiel-Regeln (RAG)
 description: Beantwortet Regelfragen aus dem Index (viele Spiele) oder knowledge.jsonl mit derselben Retrieval-Logik wie rag.py.
-version: 0.5.0
+version: 0.5.2
 
 Open-WebUI-Pipe: erscheint in der Modellauswahl als eigenes Modell. Die Logik
 (Chunking, Embedding, Retrieval, Prompt) kommt aus rag.py -- diese Datei laedt
@@ -259,6 +259,7 @@ class Pipe:
         INDEX_PATH: str = Field("", description="z.B. /rag/data/index.sqlite; leer = Ein-Spiel-Weg ueber KNOWLEDGE_PATH")
         STANDARD_SPIEL: str = Field("", description="spiel_id fuer Anfragen ohne regelfrage.spiel; leer = nur bei genau einem Spiel im Index")
         HYBRID: bool = Field(False, description="Vektor + BM25 (nur Index-Weg), wie HYBRID=1 bei rag.py")
+        OHNE_DOPPEL: bool = Field(False, description="wortgleiche Haeppchen nur einmal unter den Treffern; wie OHNE_DOPPEL=1 bei rag.py")
         CACHE_SPIELE: int = Field(16, ge=1, description="so viele Spiele haelt die Pipe im Speicher")
         MITSCHRIFT: bool = Field(False, description="Fragen, Suche, Treffer und Antworten mitschreiben (nur Index-Weg, ohne Nutzernamen)")
         MITSCHRIFT_DIR: str = Field("/app/backend/data/rag-mitschrift", description="Ordner der Mitschrift, eine Datei je Tag")
@@ -307,6 +308,10 @@ class Pipe:
         rag.CHUNK_OVERLAP = v.CHUNK_OVERLAP
         rag.RERANK = False  # braucht torch, das im Open-WebUI-Image fehlt
         rag.HYBRID = v.HYBRID  # nie aus der Container-Umgebung
+        if v.OHNE_DOPPEL and not hasattr(rag, "ohne_doppel"):
+            raise RuntimeError(f"rag.py unter {pfad} kennt OHNE_DOPPEL nicht, das Valve waere wirkungslos. "
+                               "Clone aktualisieren.")
+        rag.OHNE_DOPPEL = v.OHNE_DOPPEL
         # Prompt-Version: das Valve gilt immer, auch ueber eine PROMPT_VERSION in der Container-
         # Umgebung. Ein rag.py ohne SYSTEM_PROMPTS wuerde v2 still ignorieren -> laut abbrechen.
         if v.PROMPT_VERSION != "v1" and not hasattr(rag, "SYSTEM_PROMPTS"):
@@ -636,7 +641,7 @@ class Pipe:
                                      "gesamt": round(time.monotonic() - start, 2)}
                 notiz["konfig"] = {"llm": v.LLM_MODEL, "embed": v.EMBED_MODEL, "top_k": v.TOP_K,
                                    "chunk": [v.CHUNK_SIZE, v.CHUNK_OVERLAP], "prompt": v.PROMPT_VERSION,
-                                   "hybrid": v.HYBRID, "entscheidung": v.ENTSCHEIDUNG,
+                                   "hybrid": v.HYBRID, "ohne_doppel": v.OHNE_DOPPEL, "entscheidung": v.ENTSCHEIDUNG,
                                    "schnittstelle": getattr(self._rag, "SCHNITTSTELLE", None)}
                 schreibe_mitschrift(v.MITSCHRIFT_DIR, notiz, datetime.datetime.now(datetime.timezone.utc))
             except Exception as e:

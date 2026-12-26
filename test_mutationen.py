@@ -90,6 +90,8 @@ ZEITTESTS = ("test_mehrbuch.py::test_req_mb_19_", "test_ergaenzung_mehrbuch.py::
 
 def ist_zeittest(rot):
     return rot.startswith(ZEITTESTS)
+# Tests der wortgleichen Haeppchen (Mutationen OD*)
+ODT = ("test_suche.py", "test_pipe_index.py")
 # Tests der Mitschrift (Mutationen MS*)
 MST = ("test_mitschrift.py",)
 # Tests, die Ketten/Praxisfragen beruehren (Mutationen MK*)
@@ -397,12 +399,23 @@ MUTATIONEN = [
     ("K2 Gleichstand in der gemeinsamen Rangfolge-Zeile umgedreht",
      "rag.py", '    return np.argsort(-sims, kind="stable")', "    return np.lexsort((-np.arange(len(sims)), -sims))"),
     ("K3 Gleichstand kippt nur im Index-Weg",
-     "rag.py", "    order = rangfolge(sims)[:k]\n",
+     "rag.py", "    order = ohne_doppel(rangfolge(sims), chunks, k)\n",
      "    order = rangfolge(sims)[:k] if spiel_id is None else np.lexsort((-np.arange(len(sims)), -sims))[:k]\n"),
+    # ---- wortgleiche Haeppchen (OHNE_DOPPEL) ----
+    ("OD1 ab Werk an", "rag.py", 'os.environ.get("OHNE_DOPPEL", "0") == "1"', 'os.environ.get("OHNE_DOPPEL", "1") == "1"', ODT),
+    ("OD2 Leerraum zaehlt mit", "rag.py", '" ".join(c["text"].split()), c.get("buch_id")', 'c["text"], c.get("buch_id")', ODT),
+    ("OD3 Buch zaehlt nicht", "rag.py", 'c.get("buch_id"), c.get("fassung"))\n        if key', 'c.get("fassung"))\n        if key', ODT),
+    ("OD4 Fassung zaehlt nicht", "rag.py", 'c.get("buch_id"), c.get("fassung"))\n        if key', 'c.get("buch_id"))\n        if key', ODT),
+    ("OD5 Hybrid behaelt Doppelte", "rag.py", "for i in ohne_doppel(punkte, chunks, k)]", "for i in list(punkte)[:k]]", ODT),
+    ("OD6 Reranker bekommt Doppelte (Vektor)", "rag.py", "cand = ohne_doppel((int(i) for i in rangfolge(sims)), chunks, CANDIDATES)",
+     "cand = [int(i) for i in rangfolge(sims)[:CANDIDATES]]", ODT),
+    ("OD7 Reranker bekommt Doppelte (Hybrid)", "rag.py", "cand = ohne_doppel([i for i, _ in fusion], chunks, CANDIDATES)",
+     "cand = [i for i, _ in fusion[:CANDIDATES]]", ODT),
+    ("OD8 Valve wirkungslos", "openwebui_pipe.py", "        rag.OHNE_DOPPEL = v.OHNE_DOPPEL\n", "", ODT),
     ("K2b Rangfolge wieder instabil (quicksort, plattformabhaengig bei Gleichstand)",
      "rag.py", '    return np.argsort(-sims, kind="stable")', "    return np.argsort(-sims)"),
     ("K2c Reranker-Kandidaten ohne definierte Gleichstandsregel",
-     "rag.py", "        cand = [int(i) for i in rangfolge(sims)[:CANDIDATES]]\n        # 2. Stufe",
+     "rag.py", "        cand = ohne_doppel((int(i) for i in rangfolge(sims)), chunks, CANDIDATES)\n        # 2. Stufe",
      "        cand = [int(i) for i in np.lexsort((-np.arange(len(sims)), -sims))[:CANDIDATES]]\n        # 2. Stufe"),
     ("K2d Hybrid-Vektorliste ohne definierte Gleichstandsregel",
      "rag.py", "        vektor = [int(i) for i in rangfolge(sims)[:CANDIDATES]]",
@@ -686,8 +699,8 @@ MUTATIONEN = [
     ("B2 WAL-Index wird nicht erkannt",
      "rag.py", "    if len(kopf) == 20 and kopf[18] == 2 and kopf[19] == 2:", "    if False:"),
     ("I1 ein kaputtes Spiel bricht index --alle ab",
-     "rag.py", "                if len(spiel_ids) == 1 and not alle:\n                    raise",
-     "                if True:\n                    raise"),
+     "rag.py", "                if len(spiel_ids) == 1 and not alle:\n                    _melde_warnungen",
+     "                if True:\n                    _melde_warnungen"),
     ("I2 Fehler einzelner Spiele werden verschluckt (Exit 0)",
      "rag.py", "        if fehler:\n            e = KonfigFehler(", "        if False:\n            e = KonfigFehler("),
     ("S11 Slug ohne NFKD (Café -> caf)",

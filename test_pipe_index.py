@@ -1221,6 +1221,31 @@ class TestSuchanfragePipe(SuchanfrageBasis):
         self.assertEqual(self.frage_embeds(), pipe_eingabe)
 
 
+class TestOhneDoppelPipe(PipeIndexBasis):
+    def setUp(self):
+        super().setUp()
+        self.lege_an(AN, FCM + [c(A, AN, 9, 30, "Geld verdient man in Phase 5. Geld Geld.")])
+        self.baue()
+
+    def test_valve_wirkt_pro_anfrage_und_schlaegt_die_umgebung(self):
+        with mock.patch.dict(os.environ, {"OHNE_DOPPEL": "1"}):
+            aus = self.frage("Geld?", spiel="FCM")
+            self.pipe.valves.OHNE_DOPPEL = True
+            an = self.frage("Geld?", spiel="FCM")
+            self.pipe.valves.OHNE_DOPPEL = False
+            self.assertEqual(self.frage("Geld?", spiel="FCM"), aus)
+        self.assertEqual(self.quellen(0).count("Phase 5."), 2)
+        self.assertEqual(self.quellen(1).count("Phase 5."), 1)
+        self.assertNotEqual(an, aus)
+
+    def test_altes_rag_py_meldet_sich(self):
+        self.frage("Geld?", spiel="FCM")
+        self.pipe.valves.OHNE_DOPPEL = True
+        with mock.patch.object(self.pipe._rag, "ohne_doppel", create=True):
+            del self.pipe._rag.ohne_doppel
+            self.assertIn("kennt OHNE_DOPPEL nicht", self.frage("Geld?", spiel="FCM"))
+
+
 class TestSchnittstelle12(PipeIndexBasis):
     clone_mit = TestDeployment.clone_mit
 

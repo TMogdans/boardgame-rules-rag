@@ -125,6 +125,7 @@ SOURCE=knowledge python rag.py eval       # knowledge.jsonl statt roher PDF-Extr
 DROP_TYPES=flavor,meta python rag.py eval # Ballast aus dem Index werfen (nur mit SOURCE=knowledge)
 THINK=1 python rag.py eval                # Reasoning des LLM anschalten
 HYBRID=1 python rag.py eval food-chain-magnate  # Vektor + BM25 (FTS5) per Reciprocal Rank Fusion, nur mit Index
+OHNE_DOPPEL=1 python rag.py eval          # wortgleiche Haeppchen nur einmal unter den Treffern (Default 0)
 RRF_K=60                                  # Daempfung der Rangfusion, Default 60
 PROMPT_VERSION=v2 python rag.py eval food-chain-magnate  # Systemprompt v2 statt v1 (Default v1)
 ENTSCHEIDUNG=1 python rag.py eval food-chain-magnate     # Entscheidungsschritt vor der Antwort (Default 0 = aus)
@@ -242,6 +243,13 @@ hing die Reihenfolge gleichauf liegender Chunks und an der top_k-Grenze die Ausw
 der Plattform ab (Linux/x86_64 und macOS/arm64 lieferten in 487 von 1008 Testfaellen
 andere, gleich bewertete Chunks). "Zahlengleich zu ed36f99" heisst deshalb: gleich bis auf
 die Reihenfolge innerhalb exakter Gleichstaende, die dort nicht definiert war.
+
+**Wortgleiche Haeppchen:** Beim Einlesen von Karten entstehen Schnipsel wie `Effekt: ...` vielfach. Liegen sie
+vorn, belegen sie mehrere der `TOP_K` Plaetze (im echten Chat bei 5 von 25 Fragen, einmal alle vier).
+`OHNE_DOPPEL=1` bzw. das Valve `OHNE_DOPPEL` laesst je Buch und Fassung nur das bestplatzierte stehen, die
+naechsten Treffer ruecken nach; auch fuer `HYBRID` und `RERANK`. Gemessen an 321 Fragen: 7 mit anderen
+Treffern, keine verliert ihre Soll-Seite, keine gewinnt eine. Default aus, damit die Zahlen gleich
+zu ed36f99 bleiben.
 
 **Suche pro Spiel:** `retrieve(frage, spiel_id=...)` laedt nur die Zeilen dieses Spiels
 und rankt dann -- der Filter wirkt vor dem Ranking, ein fremdes Spiel kann keine Treffer
