@@ -95,6 +95,8 @@ def ist_zeittest(rot):
 ODT = ("test_suche.py", "test_pipe_index.py")
 # Tests der Mitschrift (Mutationen MS*)
 MST = ("test_mitschrift.py",)
+# Tests der gemischten Seiten (Mutationen GS*)
+GST = ("test_classify.py",)
 # Tests des Kontextfensters (Mutationen KF*)
 KFT = ("test_kontextfenster.py",)
 # Tests, die Ketten/Praxisfragen beruehren (Mutationen MK*)
@@ -193,8 +195,8 @@ MUTATIONEN = [
      "    if False:\n        raise SystemExit("),
 
     ("M12 classify.py schreibt die Rohantwort nicht mit",
-     "classify.py", '        e["typ"], e["typ_antwort"] = classify(e["text"])',
-     '        e["typ"] = classify(e["text"])[0]'),
+     "classify.py", '        e.update(klassifiziere_eintrag(e["text"]))\n',
+     '        e.update({k: v for k, v in klassifiziere_eintrag(e["text"]).items() if k != "typ_antwort"})\n'),
 
     ("M13 classify.py verliert beim Neuschreiben das 'seite'-Feld",
      "classify.py",
@@ -1096,6 +1098,18 @@ MUTATIONEN = [
     ("MS13 Abbruch schliesst die Kette nicht sofort", "openwebui_pipe.py",
      "            async with contextlib.aclosing(self._antworte(body, __task__)) as stuecke:\n                async for stueck in stuecke:",
      "            if True:\n                async for stueck in self._antworte(body, __task__):", MST),
+    # ---- gemischte Seiten im Klassifikator ----
+    ("GS1 nur die ganze Seite zaehlt (Stand vor dem Fix)", "classify.py", '"regel" if "regel" in teile else typ', "typ", GST),
+    ("GS2 alle Stuecke muessen regel sein", "classify.py", '"regel" in teile', 'set(teile) == {"regel"}', GST),
+    ("GS3 Rest einer ueberlangen Zeile geht verloren", "classify.py", 'akt, zeile = "", rest', 'akt, zeile = "", ""', GST),
+    ("GS4 alte Stueck-Angaben bleiben stehen", "classify.py", '        e.pop("typ_stuecke", None)', '        pass', GST),
+    ("GS5 auch kurze Eintraege in Stuecken nachfragen", "classify.py", "len(text) < STUECK_AB", "False", GST),
+    # ---- Einleitung "Es geht um <Spiel>." (REQ-SON-15) ----
+    ("SE1 Einleitung bleibt stehen (Stand Spec A)", "rag.py", "spannen.append(_mit_einleitung(frage, a, b))", "spannen.append((a, b))", SO),
+    ("SE2 Teilsatz mit Inhalt faellt mit weg (nur Anfang passt)", "rag.py", "_EINLEITUNG.fullmatch(", "_EINLEITUNG.match(", SO),
+    ("SE3 auch ohne Satzende dahinter", "rag.py", "return (start, b + ende.end()) if ende else (a, b)", "return (start, b + (ende.end() if ende else 0))", SO),
+    ("SE4 Satzanfang nicht beachtet (alles davor muss Einleitung sein)", "rag.py",
+     'start = max((m.end() for m in re.finditer(r"[.!?\\n]", frage[:a])), default=0)', "start = 0", SO),
     # ---- Spec suchanfrage-ohne-name (REQ-SON-1 bis -14), test_suchanfrage.py / test_pipe_index.py / test_ketten.py ----
     ("SON1 auch Nennungen anderer Spiele entfernen (O2)", "rag.py",
      "        if spiel not in bleiben:\n            continue\n", "", SO),

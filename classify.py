@@ -19,6 +19,10 @@ Erst damit ist am fertigen Lauf pruefbar, ob das MODELL einen Chunk als flavor
 bezeichnet hat oder die AUSWERTUNG ihn dazu gemacht hat.
 
 Die Modellantwort wird von auswerten() geprueft, nicht per Substring-Suche.
+Lange Eintraege sind oft ganze Heftseiten und gemischt: vorn Erzaehlung, unten Regeln. EIN Wort fuer die ganze
+Seite verwarf solche Regeln (Spielerzahl, Spielziel, Regeln fuers erste Spiel). Sagt das Modell zu einem langen
+Eintrag nicht "regel", wird er deshalb in Stuecken nachgefragt; ein einziges Regelstueck behaelt ihn.
+
 Substring-Suche hat die Zusage der Zeile darueber ins Gegenteil verkehrt:
 "Das ist eine regel, kein flavor." wurde zu flavor, und bei
 DROP_TYPES=flavor,meta fiel die Regel damit aus dem Index.
@@ -32,6 +36,12 @@ KNOW   = os.path.join(BASE, "knowledge.jsonl")
 
 KATEGORIEN = ("regel", "flavor", "meta")
 FALLBACK   = "regel"
+
+# Ab dieser Laenge wird ein nicht als regel eingestufter Eintrag in Stuecken von hoechstens etwa
+# STUECK_ZEICHEN nachgefragt. Gemessen 2026-12-26 (qwen3:14b, je 3 Laeufe, 12 lange Eintraege aus 5 Heften):
+# alle 5 gemischten Seiten haben mindestens 2 Regelstuecke, Impressum und Verzeichnisse 0 oder 1.
+STUECK_AB = 600
+STUECK_ZEICHEN = 500
 
 # Negiert das Modell eine Kategorie ("kein flavor", "nicht um Flavor"), zaehlt sie
 # nicht als Kandidat. Fenster: die zwei Woerter davor -- deckt "nicht nur flavor"
@@ -132,6 +142,36 @@ def classify(text):
     return auswerten(roh), roh.strip()
 
 
+def stuecke(text, laenge=STUECK_ZEICHEN):
+    """Text an Zeilenenden in Stuecke von hoechstens `laenge` Zeichen teilen; ueberlange Zeilen an Leerstellen."""
+    aus, akt = [], ""
+    for zeile in text.split("\n"):
+        while len(zeile) > laenge:
+            schnitt = zeile.rfind(" ", 1, laenge)
+            schnitt = schnitt if schnitt > 0 else laenge
+            zeile, rest = zeile[:schnitt], zeile[schnitt:].lstrip()
+            if akt.strip():
+                aus.append(akt)
+            aus.append(zeile)
+            akt, zeile = "", rest
+        if akt and len(akt) + len(zeile) + 1 > laenge:
+            aus.append(akt)
+            akt = ""
+        akt += zeile + "\n"
+    if akt.strip():
+        aus.append(akt)
+    return [s for s in aus if s.strip()]
+
+
+def klassifiziere_eintrag(text):
+    """{"typ", "typ_antwort"} und, wenn in Stuecken nachgefragt wurde, "typ_stuecke" (Kategorie je Stueck)."""
+    typ, roh = classify(text)
+    if typ == "regel" or len(text) < STUECK_AB:
+        return {"typ": typ, "typ_antwort": roh}
+    teile = [classify(s)[0] for s in stuecke(text)]
+    return {"typ": "regel" if "regel" in teile else typ, "typ_antwort": roh, "typ_stuecke": teile}
+
+
 def _buch_ziel(rag, spiel_id, buch_id):
     """Buchdatei eines deklarierten Buchs (REQ-INGB-11); jeder Fehler vor dem ersten Modellaufruf."""
     meta = rag.lies_spiel(spiel_id)
@@ -190,7 +230,8 @@ def main(argv=()):
         entries = [json.loads(l) for l in f if l.strip()]
     counts = {}
     for e in entries:
-        e["typ"], e["typ_antwort"] = classify(e["text"])
+        e.pop("typ_stuecke", None)         # nicht aus einem frueheren Lauf stehen lassen
+        e.update(klassifiziere_eintrag(e["text"]))
         counts[e["typ"]] = counts.get(e["typ"], 0) + 1
 
     if BASE not in sys.path:
@@ -206,6 +247,12 @@ def main(argv=()):
                 if e["typ_antwort"].strip().lower() not in KATEGORIEN]
     print(f"{len(gedeutet)} von {len(entries)} Modellantworten waren nicht einwortig "
           f"-- dort hat die Auswertung gedeutet, nicht das Modell diktiert.")
+    gerettet = [e for e in entries if e["typ"] == "regel" and "typ_stuecke" in e]
+    if gerettet:
+        print(f"--- {len(gerettet)} gemischte Eintraege behalten (ganze Seite waere weggefallen) ---")
+        for e in gerettet:
+            print(f"  S. {e.get('seite')}: Modell sagte {e['typ_antwort'][:20]!r}, aber "
+                  f"{e['typ_stuecke'].count('regel')} von {len(e['typ_stuecke'])} Stuecken sind regel")
     print("--- als flavor/meta markiert (zur Kontrolle) ---")
     for e in entries:
         if e["typ"] != "regel":

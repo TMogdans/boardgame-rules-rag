@@ -2878,13 +2878,31 @@ def _naht(links, rechts):
     return links + " " + rechts
 
 
+# Einleitung, die ohne den Spielnamen nichts mehr sagt (REQ-SON-15). Ganze Teilsaetze, keine Wortliste:
+# "Wir spielen zu dritt Stonesaga." traegt Inhalt und bleibt.
+_EINLEITUNG = re.compile(
+    r"(?:(?:und )?(?:jetzt |nun |diesmal )?(?:geht es|geht's|gehts) (?:jetzt |nun )?um|es geht (?:jetzt |nun |diesmal |hier )?um"
+    r"|(?:ich )?hab(?:e)? (?:mal |noch |da )?(?:eine|ne|'ne) (?:kurze )?frage|(?:eine |kurze |ne )?frage"
+    r"|(?:wir|ich) spielen? ?(?:gerade|grade|heute|jetzt|nun)?|thema)", re.I)
+
+
+def _mit_einleitung(frage, a, b):
+    """(a, b) der Nennung, erweitert um den Teilsatz darum, wenn er nur einleitet ("Es geht um <Spiel>.")."""
+    start = max((m.end() for m in re.finditer(r"[.!?\n]", frage[:a])), default=0)
+    if not _EINLEITUNG.fullmatch(" ".join(frage[start:a].split())):
+        return a, b
+    ende = re.match(r"[ \t]*(?:[.,:;!]+|\s[-\u2010\u2013]\s|\n|\Z)", frage[b:])
+    return (start, b + ende.end()) if ende else (a, b)
+
+
 def suchanfrage(frage, verlauf, spiel=None, wb=None):
     """Die Suchanfrage aus letzter Frage und bisherigem Verlauf (Nachrichten-Liste) -- so sucht die Pipe, so
     sucht der Eval (REQ-SON-1 bis -6).
 
     Ist `spiel` gewaehlt und `wb` mit Markierung, fallen alle Nennungen dieses Spiels weg (dieselbe Regel wie
     chat_nennungen, REQ-SON-2), samt einer Praeposition direkt davor, einem Bindestrich an der Nahtstelle,
-    einem Apostroph-s danach und haengenden Trennern (REQ-SON-3). Sonst bleibt jedes Zeichen. Bleibt kein Wort
+    einem Apostroph-s danach und haengenden Trennern (REQ-SON-3). Leitet der Teilsatz um die Nennung nur ein
+    ("Es geht um <Spiel>."), faellt er ganz weg (REQ-SON-15). Sonst bleibt jedes Zeichen. Bleibt kein Wort
     uebrig, ist die Suchanfrage die unveraenderte Frage (REQ-SON-5). Ohne Nennung, ohne Spiel oder ohne
     Markierung ist sie byte-gleich zur Frage (REQ-SON-1, -6). `verlauf` ist die Stelle fuer das spaetere
     Umformulieren ("condense question"); hier noch nicht ausgewertet.
@@ -2899,7 +2917,7 @@ def suchanfrage(frage, verlauf, spiel=None, wb=None):
         a, b = ws[i][0], ws[j][1]
         if i > 0 and ws[i - 1][2] in _PRAEP and frage[ws[i - 1][1]:a].strip() == "":
             a = ws[i - 1][0]
-        spannen.append((a, b))
+        spannen.append(_mit_einleitung(frage, a, b))
     if not spannen:
         return frage
     spannen.sort()

@@ -441,6 +441,14 @@ Kein Detektor liest Quelltext. Die Detektoren prüfen die Wirkung:
   „Schnittstelle 11“, kein `TypeError`. Suite grün mit `OLLAMA_URL=http://127.0.0.1:9`.
   *Mutationsprobe:* `MIN_SCHNITTSTELLE` bleibt 11 → Gegenstück rot.
 
+- **REQ-SON-15** — *Einleitender Teilsatz* (Nachtrag 2026-12-26, E3)
+  *When* die Nennung des gewählten markierten Spiels in einem Teilsatz steht, der ohne sie nur aus einer Einleitung
+  besteht („Es geht um …“, „Ich habe eine Frage zu …“, „Wir spielen gerade …“, „Frage zu …“, „Thema …“), *shall* der
+  ganze Teilsatz samt Satzzeichen wegfallen. Trägt er weiteren Inhalt („Wir spielen zu dritt …“) oder folgt kein
+  Satzende, gelten REQ-SON-2 und REQ-SON-3 unverändert. Bleibt nichts übrig, gilt REQ-SON-5.
+  - **Detektor:** `test_suchanfrage.TestEinleitung`; Messung über 307 vorhandene Fragen mit vier vorangestellten
+    Einleitungen: Suchtext gleich dem ohne Einleitung in 307 von 307 Fällen, Seitentreffer 235 statt 225 bis 235.
+
 ## Offene Entscheidungen
 
 Keine. O1 bis O3 aus Fassung 1 sind entschieden (E1, E2; O2 bleibt bei A mit F5). Die Vorlage
@@ -513,6 +521,9 @@ steht unten zur Nachvollziehbarkeit.
     muss dort zusätzlich geladen werden (heute nur `ordne_spiel`).
 - **Empfehlung B:** gleicher Nutzen bei gleicher Regel, Aufwand eine Zeile plus ein Test. Weil
   der Weg ohne eigene Messung geändert würde, steht in den REQs bis zur Entscheidung A.
+
+- **E3 Einleitender Teilsatz (Nachtrag)** (Tobias, 2026-12-26, im Chat, „Ja“ auf „‚Es geht um …‘ fällt künftig ganz weg,
+  wenn in dem Satz sonst nichts steht“): REQ-SON-15.
 
 ## Annahmen
 
