@@ -42,7 +42,7 @@ sind weiter unten beschrieben.
 | `vision_test.py` | Schickt ein Bild + Frage an ein lokales Vision-Modell (schneller Check). |
 | `vision_ingest.py` | Verbalisiert eine Grafik-/Infografik-Seite per Vision und haengt jede Karte als Chunk an `knowledge.jsonl`. |
 | `auto_ingest.py` | **Auto-Router:** entscheidet pro Seite selbst zwischen Text/Tabelle/Vision (Docling-Layout + Fragment-Heuristik) -> `knowledge.jsonl`. |
-| `classify.py` | Taggt jeden Chunk als `regel`/`flavor`/`meta`, damit sich Ballast beim Retrieval ausfiltern laesst. |
+| `classify.py` | Taggt jeden Chunk als `regel`/`flavor`/`meta`, damit sich Ballast beim Retrieval ausfiltern laesst. Lange Seiten, die nicht `regel` sind, werden in Stuecken nachgefragt: ein Regelstueck behaelt die Seite. |
 | `inspect_layout.py` | Zeigt die Docling-Region-Labels pro Seite (zum Debuggen und Verstehen des Routings). |
 | `openwebui_pipe.py` | Open-WebUI-Pipe: dieselbe Retrieval-Logik als Modell in der Chat-Oberflaeche (siehe "Open WebUI"). |
 | `install_openwebui_pipe.py` | Laedt die Pipe per API in Open WebUI (anlegen oder aktualisieren). |
@@ -939,6 +939,8 @@ noch die Frage ein. Dann gilt:
     („Concordias“), ein nicht markiertes Spiel. Bleibt nach dem Entfernen kein Wort uebrig
     („Spiel: Concordia: Concordia“), wird mit dem unveraenderten Text gesucht. Ohne
     Markierung (`"im_freitext"`) ist die Suchanfrage byte-gleich zur Frage.
+  - Leitet der Teilsatz um den Namen nur ein (`Es geht um Azul. Wie wird aufgebaut?`), faellt er ganz weg:
+    gesucht wird `Wie wird aufgebaut?`. Mit dem Rest `Es geht um.` verlor die Suche messbar Treffer.
   - Bekannte Grenze (G7): Bei konstruierten Resten bleiben Klammern oder Anfuehrungszeichen
     leer stehen ("Wie endet es (Concordia)?" -> "Wie endet es ( )?"), und bei Komposita faellt
     die Praeposition davor mit weg ("Was zaehlt im Concordia-Endspiel?" -> "Was zaehlt
