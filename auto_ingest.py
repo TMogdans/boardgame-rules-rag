@@ -42,6 +42,7 @@ if BASE not in sys.path:
     sys.path.insert(0, BASE)
 import rag  # noqa: E402  (Spiel-Layout: rag.spiel_argumente, rag.bereite_spiel_vor)
 import einlesen  # noqa: E402  (Buch-Weg: dieselbe Seitenrechnung _seitenzahlen, atomares Schreiben)
+import gliederung  # noqa: E402  (Abschnitte: welche Ueberschrift steht unter welcher)
 
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
 LLM    = os.environ.get("LLM_MODEL", "qwen3:14b")
@@ -235,6 +236,7 @@ def main(argv=None):
         # Typisch fuer ein Heft ohne Textlayer, wenn Docling kein OCR macht: lieber
         # laut als eine leere Wissensbasis, die spaeter zu allem "keine Angaben" sagt.
         raise rag.KonfigFehler(f"{pdf}: keine einzige Seite mit Inhalt erkannt (Scan ohne Textlayer?).")
+    gliederung.gliedere_heft(chunks, pdf, gliederungs_elemente({(p, None): pages[p] for p in pages}))
     rag.schreibe_jsonl(know, chunks)
     print(f"{len(chunks)} Chunks -> {know}")
     routes = defaultdict(int)
@@ -403,6 +405,12 @@ def zuordnung(buch, decl, pdf, groessen):
     aktiv = sorted((u for u in einheiten if u["seite"] is not None), key=lambda u: u["seite"])
     leer = [u for u in einheiten if u["seite"] is None]
     return aktiv, leer, folge, any(len(e) == 2 for e in folge)
+
+
+def gliederungs_elemente(inhalt, einheiten=None):
+    """{(pdf_seite, haelfte): {"posten"}} -> [((pdf_seite, haelfte), Label, Text)] in Heftreihenfolge."""
+    ordnung = einheiten if einheiten is not None else sorted(inhalt, key=lambda o: (o[0], o[1] or ""))
+    return [(ort, label, text) for ort in ordnung for label, text in inhalt.get(ort, {}).get("posten", ())]
 
 
 def _klasse(item):
@@ -589,6 +597,7 @@ def buch_main(argv):
 
     if not eintraege:
         raise rag.KonfigFehler(f"{pdf}: keine einzige Einheit mit Inhalt erkannt (Scan ohne Textlayer?).")
+    gliederung.gliedere_heft(eintraege, pdf, gliederungs_elemente(inhalt, [(u["pdf"], u["haelfte"]) for u in aktiv]))
     luecken = _luecken(aktiv)
     print(f"Einheiten: {len(aktiv)} Einheiten, {bestaetigt} bestätigt, {len(aktiv) - bestaetigt} ungeprüft")
     print(f"Lücken der Heftseiten: {', '.join(map(str, luecken)) if luecken else 'keine'}")

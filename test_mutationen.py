@@ -69,7 +69,7 @@ def _git_nur_lesend(ziel):
     subprocess.run(["git", "init", "-q", ziel], check=True, capture_output=True)
     with open(os.path.join(ziel, ".git", "objects", "info", "alternates"), "w") as f:
         f.write(os.path.join(p.stdout.strip(), "objects") + "\n")
-TESTS = ("test_classify.py", "test_ingest_seite.py", "test_wertung.py", "test_openwebui_pipe.py",
+TESTS = ("test_gliederung.py", "test_classify.py", "test_ingest_seite.py", "test_wertung.py", "test_openwebui_pipe.py",
          "test_spiele.py", "test_index.py", "test_suche.py", "test_eval_spiele.py",
          "test_pipe_index.py", "test_regression.py", "test_zuordnung.py", "test_chat.py",
          "test_pipe_alt.py", "test_judge.py", "test_prompt.py", "test_entscheidung.py",
@@ -96,6 +96,7 @@ ODT = ("test_suche.py", "test_pipe_index.py")
 # Tests der Mitschrift (Mutationen MS*)
 MST = ("test_mitschrift.py",)
 # Tests zum Regeltext auf Vision-Seiten (Mutationen FT*)
+GLT = ("test_gliederung.py", "test_spiele.py", "test_ingest_buch.py")
 FTT = ("test_spiele.py", "test_ingest_buch.py")
 # Tests der gemischten Seiten (Mutationen GS*)
 GST = ("test_classify.py",)
@@ -309,9 +310,9 @@ MUTATIONEN = [
     ("F7 Einzelaufruf raeumt fremde Spiele ab",
      "rag.py", "    alle = spiel_ids is None\n", "    alle = True\n"),
     ("F8 erst loeschen, dann einbetten (Abbruch hinterlaesst leeren Stand)",
-     "rag.py", "    embs = l2norm(embed_gebatcht([s for _, _, s in stuecke])).astype(\"<f4\")\n",
+     "rag.py", "    embs = l2norm(embed_gebatcht([s[2] for s in stuecke])).astype(\"<f4\")\n",
      "    con.execute(\"DELETE FROM chunks WHERE spiel_id=? AND konfig=?\", (spiel_id, konfig)); con.commit()\n"
-     "    embs = l2norm(embed_gebatcht([s for _, _, s in stuecke])).astype(\"<f4\")\n"),
+     "    embs = l2norm(embed_gebatcht([s[2] for s in stuecke])).astype(\"<f4\")\n"),
     ("F9 Seite verliert beim Speichern ihren Typ",
      "rag.py", '"seite": json.loads(z[2]), "text": z[4],', '"seite": z[2], "text": z[4],'),
 
@@ -392,8 +393,8 @@ MUTATIONEN = [
      "rag.py", '"WHERE spiel_id=? AND konfig=? ORDER BY pos", (spiel_id, konfig)).fetchall()',
      '"WHERE spiel_id=? AND konfig=? ORDER BY pos DESC", (spiel_id, konfig)).fetchall()'),
     ("R2 Vektoren als float16 gespeichert",
-     "rag.py", "(spiel_id, konfig, pos, json.dumps(seite), typ, text, e.tobytes())",
-     "(spiel_id, konfig, pos, json.dumps(seite), typ, text, e.astype('<f2').astype('<f4').tobytes())"),
+     "rag.py", "(spiel_id, konfig, pos, json.dumps(seite), typ, text, e.tobytes(),",
+     "(spiel_id, konfig, pos, json.dumps(seite), typ, text, e.astype('<f2').astype('<f4').tobytes(),"),
     ("R3 Migration verliert das typ-Feld",
      "rag.py", "    zeilen = \"\".join(json.dumps({**c, **felder}, ensure_ascii=False)",
      "    zeilen = \"\".join(json.dumps({**{k: v for k, v in c.items() if k != 'typ'}, **felder}, ensure_ascii=False)"),
@@ -1101,6 +1102,34 @@ MUTATIONEN = [
      "            async with contextlib.aclosing(self._antworte(body, __task__)) as stuecke:\n                async for stueck in stuecke:",
      "            if True:\n                async for stueck in self._antworte(body, __task__):", MST),
     # ---- Regeltext auf Vision-Seiten (auto_ingest.fliesstext) ----
+    # ---- Gliederung ----
+    ("GL1 seltener Stil bekommt eine eigene Ebene", "gliederung.py", "if stile[k] >= 3 or (stile[k] == 2 and k[0] == oben)] or gut", "] or gut", GLT),
+    ("GL29 seltene kleine Ueberschrift auf Kapitelebene", "gliederung.py", "len(fest) + (k[0] < fest[-1][0] * .7)", "len(fest)", GLT),
+    ("GL2 Reihen nicht auf einer Ebene", "gliederung.py", "if len(mitglieder) >= 2 and bekannt:", "if False:", GLT),
+    ("GL3 Nummern setzen nicht fort", "gliederung.py", "stapel = letzte[reihe][1][:]         #", "pass  #", GLT),
+    ("GL4 Kapiteltitel wird nicht vorgezogen", "gliederung.py", "    for j in sorted(ebene):\n        _, y, x", "    for j in ():\n        _, y, x", GLT),
+    ("GL5 auch aus der rechten Spalte vorgezogen", "gliederung.py", " or x >= .5:", ":", GLT),
+    ("GL6 Saetze zaehlen als Ueberschrift", "gliederung.py", "len(text.split()) >= 7", "False", GLT),
+    ("GL7 Kapitelname am Rand ohne Wirkung", "gliederung.py", "if 3 <= k < seiten * .8}", "if False}", GLT),
+    ("GL8 auch die Randzeile des ganzen Hefts ist Kapitel", "gliederung.py", "3 <= k < seiten * .8", "3 <= k", GLT),
+    ("GL9 altes Kapitel bleibt im Pfad", "gliederung.py", "            if stapel and norm(stapel[0][1]) != norm(kap):\n                stapel = []", "            pass", GLT),
+    ("GL10 Lesezeichen ohne Wirkung", "gliederung.py", "len(lesezeichen) >= max(15, seiten // 3)", "False", GLT),
+    ("GL11 Marke nicht geprueft", "rag.py", "(kopf and gliederung.norm(zeilen[zeile]) != gliederung.norm(pfad[-1]))", "False", GLT),
+    ("GL12 Ueberschrift doppelt (Pfad und Text)", "rag.py", "            if kopf:\n                continue\n        for teil", "        for teil", GLT),
+    ("GL13 lange Absaetze ungeteilt", "rag.py", "if len(zeile) <= STUECK_MAX:", "if True:", GLT),
+    ("GL14 nur der eigene Abschnitt, kein Oberabschnitt", "rag.py", "for tiefe in range(1, len(pfad) + 1):", "for tiefe in (len(pfad),):", GLT),
+    ("GL15 Grenze ohne Wirkung", "rag.py", "for j in zweig) <= grenze:", "for j in zweig) >= 0:", GLT),
+    ("GL16 weitere Treffer mit grosser Grenze", "rag.py", "ZWEIG_WEITERE if geliefert else ZWEIG_ERSTER", "ZWEIG_ERSTER", GLT),
+    ("GL17 Nachbarn fehlen", "rag.py", "return eigene[max(0, p - 1):p + 2]", "return [i]", GLT),
+    ("GL18 Text doppelt geliefert", "rag.py", "ZWEIG_ERSTER) if j not in geliefert]", "ZWEIG_ERSTER)]", GLT),
+    ("GL19 Gesamtgrenze ohne Wirkung", "rag.py", "if aus and summe + laenge > LIEFERUNG_MAX:", "if False:", GLT),
+    ("GL20 Fassungen gemischt", "rag.py", 'if d.get("gegliedert") and (d.get("buch_id"), d.get("fassung")) == buch]', 'if d.get("gegliedert")]', GLT),
+    ("GL21 Lieferung kommt nicht in den Kontext", "rag.py", 'h["lieferung"] if "lieferung" in h else', 'h["lieferung"] if False else', GLT),
+    ("GL22 Altbestand verliert das Kennzeichen", "rag.py", 'c.update(abschnittspfad=json.loads(z[7]), gegliedert=True)', 'pass', GLT),
+    ("GL23 Buch verliert das Kennzeichen", "rag.py", 'chunks[-1]["gegliedert"] = True', 'pass', GLT),
+    ("GL24 winzige Schrift wird nicht umgerechnet", "gliederung.py", "punkt if punkt > 4 else", "punkt if True else", GLT),
+    ("GL25 Einlesen ohne Gliederung (Altbestand)", "auto_ingest.py", "    gliederung.gliedere_heft(chunks, pdf,", "    (lambda *_: 0)(chunks, pdf,", GLT),
+    ("GL26 Einlesen ohne Gliederung (Buch)", "auto_ingest.py", "    gliederung.gliedere_heft(eintraege, pdf,", "    (lambda *_: 0)(eintraege, pdf,", GLT),
     ("FT1 Text der Vision-Seite faellt wieder weg (Altbestand)", "auto_ingest.py",
      'if txt := fliesstext(info["posten"]):\n                neu(p,', 'if txt := "":\n                neu(p,', FTT),
     ("FT2 Text der Vision-Seite faellt wieder weg (Buch)", "auto_ingest.py",
