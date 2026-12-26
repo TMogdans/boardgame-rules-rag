@@ -1,7 +1,7 @@
 """
 title: Brettspiel-Regeln (RAG)
 description: Beantwortet Regelfragen aus dem Index (viele Spiele) oder knowledge.jsonl mit derselben Retrieval-Logik wie rag.py.
-version: 0.4.0
+version: 0.5.0
 
 Open-WebUI-Pipe: erscheint in der Modellauswahl als eigenes Modell. Die Logik
 (Chunking, Embedding, Retrieval, Prompt) kommt aus rag.py -- diese Datei laedt
@@ -22,12 +22,17 @@ Modell rechnet. Die requests-basierten rag.py-Funktionen laufen deshalb per
 asyncio.to_thread, die Antwort streamt ueber httpx.
 """
 import asyncio
+import contextlib
+import datetime
 import difflib
+import functools
 import importlib.util
 import json
 import os
 import re
+import sys
 import threading
+import time
 
 import httpx
 from pydantic import BaseModel, Field
@@ -192,6 +197,43 @@ def datei_stand(pfad):
     return (st.st_mtime_ns, st.st_size, st.st_ino)
 
 
+# ---------- Mitschrift (Valve MITSCHRIFT, Default aus) ----------
+# Eine JSON-Zeile je Antwort, eine Datei je Tag (UTC). Ohne Nutzer, Chat-ID oder Anhaenge: die Pipe bekommt
+# diese Angaben von Open WebUI gar nicht erst (sie fragt __user__/__metadata__ nicht an).
+_MITSCHRIFT_DATEI = re.compile(r"(\d{4}-\d{2}-\d{2})\.jsonl")
+
+
+def raeume_mitschrift_auf(ordner, tage, heute):
+    """Tagesdateien loeschen, die aelter als `tage` sind. Nur Dateien mit genau diesem Namensmuster."""
+    grenze = heute - datetime.timedelta(days=tage)
+    for name in os.listdir(ordner):
+        m = _MITSCHRIFT_DATEI.fullmatch(name)
+        if not m:
+            continue
+        try:
+            tag = datetime.date.fromisoformat(m.group(1))
+        except ValueError:          # 2026-99-99.jsonl ist keine Tagesdatei
+            continue
+        if tag < grenze:
+            os.remove(os.path.join(ordner, name))
+
+
+def schreibe_mitschrift(ordner, eintrag, jetzt):
+    """Eintrag als eine Zeile anhaengen; Ordner und Datei sind nur fuer den Besitzer lesbar."""
+    os.makedirs(ordner, mode=0o700, exist_ok=True)
+    pfad = os.path.join(ordner, f"{jetzt.date().isoformat()}.jsonl")
+    zeile = json.dumps({"zeit": jetzt.isoformat(timespec="seconds"), **eintrag}, ensure_ascii=False) + "\n"
+    fd = os.open(pfad, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with os.fdopen(fd, "a", encoding="utf-8") as f:
+        f.write(zeile)
+
+
+def treffer_fuer_mitschrift(hits):
+    """Treffer mit Text: nach einem neuen Index waere sonst nicht mehr nachvollziehbar, was das Modell bekam."""
+    return [{**{k: h[k] for k in ("buch_id", "seite", "herkunft") if h.get(k) is not None},
+             "score": round(float(s), 4), "text": h["text"]} for h, s in hits]
+
+
 # ---------- Pipe ----------
 class Pipe:
     class Valves(BaseModel):
@@ -218,6 +260,9 @@ class Pipe:
         STANDARD_SPIEL: str = Field("", description="spiel_id fuer Anfragen ohne regelfrage.spiel; leer = nur bei genau einem Spiel im Index")
         HYBRID: bool = Field(False, description="Vektor + BM25 (nur Index-Weg), wie HYBRID=1 bei rag.py")
         CACHE_SPIELE: int = Field(16, ge=1, description="so viele Spiele haelt die Pipe im Speicher")
+        MITSCHRIFT: bool = Field(False, description="Fragen, Suche, Treffer und Antworten mitschreiben (nur Index-Weg, ohne Nutzernamen)")
+        MITSCHRIFT_DIR: str = Field("/app/backend/data/rag-mitschrift", description="Ordner der Mitschrift, eine Datei je Tag")
+        MITSCHRIFT_TAGE: int = Field(90, ge=1, description="aeltere Tagesdateien werden geloescht, auch wenn MITSCHRIFT aus ist")
 
     def __init__(self):
         self.valves = self.Valves()
@@ -229,6 +274,7 @@ class Pipe:
         self._spiel_cache = {}      # key -> (chunks, embs), Einfuegereihenfolge = LRU
         self._katalog = None
         self._katalog_key = None
+        self._aufgeraeumt = None    # (Tag, Ordner, Tage) des letzten Aufraeumens der Mitschrift
 
     # rag.py neu laden, wenn es sich geaendert hat (git pull im gemounteten Clone)
     def _lade_rag(self, v):
@@ -454,7 +500,7 @@ class Pipe:
             return None
         return [meta_pfad] + rag.wissens_dateien(spiel_id, data_dir)
 
-    def _suche_spiel(self, frage, v, spiel_id, verlauf=(), spiel_name=None):
+    def _suche_spiel(self, frage, v, spiel_id, verlauf=(), spiel_name=None, notiz=None):
         # Unter dem Lock aus demselben Grund wie _suche: Modul-Globale gehoeren zu DIESER Anfrage.
         # Gesucht wird mit der Suchanfrage (REQ-SON-7): ohne die Nennung des gewaehlten Spiels, wenn spiel_name
         # gesetzt ist; das Antwortmodell bekommt weiter die Frage selbst. Ohne spiel_name ist sie die Frage.
@@ -462,6 +508,8 @@ class Pipe:
             rag = self._lade_rag(v)
             wb = self._lade_katalog(rag, v)[3] if spiel_name else None
             such = rag.suchanfrage(frage, verlauf, spiel_name, wb)
+            if notiz is not None:
+                notiz["suchanfrage"] = such
             con = rag.oeffne_index(v.INDEX_PATH)
             try:
                 chunks, embs = self._lade_spiel(rag, v, spiel_id, con)
@@ -494,8 +542,10 @@ class Pipe:
         # Fehler-Handlers iteriert -- was hier entkommt, erreicht den Chat nicht.
         # Deshalb jeder Fehler als sichtbarer Text.
         try:
-            async for stueck in self._antworte(body, __task__):
-                yield stueck
+            # aclosing: beim Abbruch im Chat endet die Kette sofort, nicht erst bei der Speicherbereinigung
+            async with contextlib.aclosing(self._antworte(body, __task__)) as stuecke:
+                async for stueck in stuecke:
+                    yield stueck
         except Exception as e:
             yield f"\n\n**Fehler in der RAG-Pipe:** {type(e).__name__}: {e}"
 
@@ -513,8 +563,11 @@ class Pipe:
         # Ohne das Feld (Chat in Open WebUI) aendert sich nichts.
         rf = body.get("regelfrage") if isinstance(body.get("regelfrage"), dict) else {}
         if self.valves.INDEX_PATH:
-            async for stueck in self._antworte_index(messages, rf):
-                yield stueck
+            self._raeume_auf()
+            strom = self._mitgeschrieben if self.valves.MITSCHRIFT else self._antworte_index
+            async with contextlib.aclosing(strom(messages, rf)) as stuecke:
+                async for stueck in stuecke:
+                    yield stueck
             return
         if rf.get("spiel") is not None:
             v = self.valves
@@ -536,6 +589,58 @@ class Pipe:
         # bleibt derselbe wie bei der CLI, damit das Golden Set weiter gilt.
         if not rf.get("sprache"):
             yield fundstellen(hits)
+
+    # ---------- Mitschrift ----------
+    @staticmethod
+    def _mitschrift_fehler(e):
+        # Nie die Antwort stoeren und nie Fragetext ins Container-Log schreiben: nur Art und Fehlernummer.
+        print(f"RAG-Pipe: Mitschrift nicht moeglich ({type(e).__name__}, errno {getattr(e, 'errno', None)})",
+              file=sys.stderr, flush=True)
+
+    def _raeume_auf(self):
+        """Hoechstens einmal je Tag (UTC) alte Tagesdateien loeschen -- auch bei abgeschalteter Mitschrift."""
+        v = self.valves
+        heute = datetime.datetime.now(datetime.timezone.utc).date()
+        stand = (heute, v.MITSCHRIFT_DIR, v.MITSCHRIFT_TAGE)
+        if stand == self._aufgeraeumt:
+            return
+        self._aufgeraeumt = stand
+        try:
+            if os.path.isdir(v.MITSCHRIFT_DIR):
+                raeume_mitschrift_auf(v.MITSCHRIFT_DIR, v.MITSCHRIFT_TAGE, heute)
+        except Exception as e:
+            self._mitschrift_fehler(e)
+
+    async def _mitgeschrieben(self, messages, rf):
+        """_antworte_index durchreichen und danach EINE Zeile schreiben, auch bei Fehler oder Abbruch."""
+        v = self.valves
+        start, erstes, teile = time.monotonic(), None, []
+        notiz = {"weg": "ha" if rf.get("spiel") is not None else "sprache" if rf.get("sprache") else "chat",
+                 "eingabe": zerlege_verlauf(messages, index_weg=True)[0], "ende": "abgebrochen"}
+        try:
+            async with contextlib.aclosing(self._antworte_index(messages, rf, notiz)) as stuecke:
+                async for stueck in stuecke:
+                    if erstes is None:
+                        erstes = time.monotonic()
+                    teile.append(stueck)
+                    yield stueck
+            notiz["ende"] = "fehler" if "fehler" in notiz else "ok"
+        except Exception as e:
+            notiz.update(ende="fehler", fehler=f"{type(e).__name__}: {e}")
+            raise
+        finally:
+            # Ein Anhaengen dauert Bruchteile einer Millisekunde; ein Thread waere beim Abbruch nicht mehr sicher
+            try:
+                notiz["antwort"] = ohne_fusszeile("".join(teile), index_weg=True)
+                notiz["sekunden"] = {"erstes_zeichen": None if erstes is None else round(erstes - start, 2),
+                                     "gesamt": round(time.monotonic() - start, 2)}
+                notiz["konfig"] = {"llm": v.LLM_MODEL, "embed": v.EMBED_MODEL, "top_k": v.TOP_K,
+                                   "chunk": [v.CHUNK_SIZE, v.CHUNK_OVERLAP], "prompt": v.PROMPT_VERSION,
+                                   "hybrid": v.HYBRID, "entscheidung": v.ENTSCHEIDUNG,
+                                   "schnittstelle": getattr(self._rag, "SCHNITTSTELLE", None)}
+                schreibe_mitschrift(v.MITSCHRIFT_DIR, notiz, datetime.datetime.now(datetime.timezone.utc))
+            except Exception as e:
+                self._mitschrift_fehler(e)
 
     def _spiel_aus_verlauf(self, messages, v, freitext=True):
         """(spiel_id, Nachrichten bis zur eigentlichen Frage, Meldung, vorher) fuer den Chat.
@@ -580,8 +685,10 @@ class Pipe:
             return spiel_id, teil, meldung, None
         return ids[erg], teil, None, rag.chat_wechsel(als_text, wb, (art, erg, bis, frage))
 
-    async def _antworte_index(self, messages, rf):
+    async def _antworte_index(self, messages, rf, notiz=None):
+        """notiz: dict der Mitschrift, wird unterwegs gefuellt; None (Mitschrift aus) aendert nichts."""
         v = self.valves
+        merke = (lambda **k: None) if notiz is None else notiz.update
         vorher = None
         if rf.get("spiel") is not None:
             spiel_id, meldung = await asyncio.to_thread(self._waehle_spiel, rf["spiel"], v)
@@ -589,6 +696,7 @@ class Pipe:
             spiel_id, messages, meldung, vorher = await asyncio.to_thread(
                 self._spiel_aus_verlauf, messages, v, not rf.get("sprache"))
         if meldung:
+            merke(art="meldung")        # Rueckfrage, Bestaetigung der Spielwahl, "kein Regelheft"
             yield meldung
             return
         frage, verlauf = zerlege_verlauf(messages, index_weg=True)
@@ -596,18 +704,26 @@ class Pipe:
             yield "Keine Frage gefunden."
             return
         name = next((s["name"] for s in self._katalog[0] if s["spiel_id"] == spiel_id), spiel_id)
+        merke(art="antwort", spiel_id=spiel_id, frage=frage, gewechselt_von=vorher,
+              vorfragen=[m["content"] for m in verlauf if m["role"] == "user"])
         if vorher:
             # Wechsel aus dem Freitext (REQ-SPF-9): erste Zeile, dann Leerzeile, dann die Antwort aus dem neuen Spiel
             yield ansage(name, vorher) + "\n\n"
         try:
             # Home Assistant (regelfrage.spiel) und Sprachmodus suchen mit dem Suchtext (E2, REQ-SPF-12 (6))
             entfernen = rf.get("spiel") is None and not rf.get("sprache")
-            nachrichten, hits = await asyncio.to_thread(self._suche_spiel, frage, v, spiel_id, verlauf,
+            extra = {} if notiz is None else {"notiz": notiz}
+            nachrichten, hits = await asyncio.to_thread(functools.partial(self._suche_spiel, **extra), frage, v,
+                                                        spiel_id, verlauf,
                                                         name if entfernen else None)
+            merke(treffer=treffer_fuer_mitschrift(hits))
             entscheid = await self._entscheid_fuer(frage, hits, bool(rf.get("sprache")))
+            if entscheid[0]:
+                merke(entscheid=entscheid[0])
         except Exception as e:
             # Embedding/Index-Ausfall (auch der Entscheidungsschritt): sichtbar, welches Heft gefragt war
             grund = " ".join(f"{type(e).__name__}: {e}".split())
+            merke(fehler=grund)
             yield f"**Fehler in der RAG-Pipe:** {grund}\n\n---\n*Quelle: {name} -- keine Antwort*"
             return
         try:
@@ -616,6 +732,7 @@ class Pipe:
         except Exception as e:
             # Auch im Fehlerpfad sichtbar, welches Heft geantwortet hat (Teilantwort!)
             grund = " ".join(f"{type(e).__name__}: {e}".split())
+            merke(fehler=grund)
             yield f"\n\n---\n*Quelle: {name} -- Antwort unvollstaendig: {grund}*"
             return
         if not rf.get("sprache"):

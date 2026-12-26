@@ -74,7 +74,7 @@ TESTS = ("test_classify.py", "test_ingest_seite.py", "test_wertung.py", "test_op
          "test_pipe_index.py", "test_regression.py", "test_zuordnung.py", "test_chat.py",
          "test_pipe_alt.py", "test_judge.py", "test_prompt.py", "test_entscheidung.py",
          "test_messung_vergleiche.py", "test_messung_bewerte.py", "test_messung_lauf.py",
-         "test_messung_retrieval.py", "test_ketten.py", "test_suchanfrage.py",
+         "test_messung_retrieval.py", "test_ketten.py", "test_suchanfrage.py", "test_mitschrift.py",
          "test_mehrbuch.py", "test_einlesen_reparatur.py", "test_zerschneiden.py", "test_pdf_schrift.py",
          "test_kritiker_luecken.py", "test_ergaenzung.py", "test_ergaenzung_mehrbuch.py", "test_ingest_buch.py")
 # Tests der Spec ingest-buch (Mutationen INGB* -- Heft als Buch einlesen, Altwege gleich zu bdc308f)
@@ -90,6 +90,8 @@ ZEITTESTS = ("test_mehrbuch.py::test_req_mb_19_", "test_ergaenzung_mehrbuch.py::
 
 def ist_zeittest(rot):
     return rot.startswith(ZEITTESTS)
+# Tests der Mitschrift (Mutationen MS*)
+MST = ("test_mitschrift.py",)
 # Tests, die Ketten/Praxisfragen beruehren (Mutationen MK*)
 KT = ("test_ketten.py", "test_judge.py", "test_openwebui_pipe.py", "test_pipe_alt.py", "test_pipe_index.py",
       "test_messung_lauf.py", "test_messung_bewerte.py", "test_messung_vergleiche.py", "test_eval_spiele.py")
@@ -1031,6 +1033,37 @@ MUTATIONEN = [
     ("MK26 Eval: Aufschluesselung je Typ auch fuer reine Faktensets (Ausgabe aendert sich)", "rag.py",
      '    if not any(s.get("typ") in PRAXIS_TYPEN for s in saetze):\n        return []',
      '    if False:\n        return []', KT),
+    # ---- Mitschrift der Pipe (Valve MITSCHRIFT), test_mitschrift.py ----
+    ("MS1 Mitschrift ab Werk an", "openwebui_pipe.py",
+     'MITSCHRIFT: bool = Field(False,', 'MITSCHRIFT: bool = Field(True,', MST),
+    ("MS2 Frist um einen Tag zu kurz (Tag 90 geht mit)", "openwebui_pipe.py",
+     "        if tag < grenze:", "        if tag <= grenze:", MST),
+    ("MS3 Aufraeumen loescht auch fremde Dateien (Muster nur am Anfang)", "openwebui_pipe.py",
+     "m = _MITSCHRIFT_DATEI.fullmatch(name)", "m = _MITSCHRIFT_DATEI.match(name)", MST),
+    ("MS4 Aufraeumen nur bei eingeschalteter Mitschrift", "openwebui_pipe.py",
+     "            self._raeume_auf()\n", "            if self.valves.MITSCHRIFT:\n                self._raeume_auf()\n", MST),
+    ("MS5 Aufraeumen nur einmal je Prozess", "openwebui_pipe.py",
+     "        if stand == self._aufgeraeumt:", "        if self._aufgeraeumt:", MST),
+    ("MS6 Schreibfehler stoert die Antwort", "openwebui_pipe.py",
+     "                schreibe_mitschrift(v.MITSCHRIFT_DIR, notiz, datetime.datetime.now(datetime.timezone.utc))\n"
+     "            except Exception as e:\n                self._mitschrift_fehler(e)",
+     "                schreibe_mitschrift(v.MITSCHRIFT_DIR, notiz, datetime.datetime.now(datetime.timezone.utc))\n"
+     "            except Exception as e:\n                raise", MST),
+    ("MS7 Log nennt den Fehlertext", "openwebui_pipe.py",
+     "({type(e).__name__}, errno {getattr(e, 'errno', None)})", "({e})", MST),
+    ("MS8 Datei fuer alle lesbar", "openwebui_pipe.py",
+     "os.O_APPEND, 0o600)", "os.O_APPEND, 0o644)", MST),
+    ("MS9 Abbruch gilt als ok", "openwebui_pipe.py",
+     '"ende": "abgebrochen"}', '"ende": "ok"}', MST),
+    ("MS10 Suchanfrage fehlt (Frage statt Suchtext)", "openwebui_pipe.py",
+     'notiz["suchanfrage"] = such', 'notiz["suchanfrage"] = frage', MST),
+    ("MS11 Ansage und Fusszeile bleiben in der Antwort", "openwebui_pipe.py",
+     'notiz["antwort"] = ohne_fusszeile("".join(teile), index_weg=True)', 'notiz["antwort"] = "".join(teile)', MST),
+    ("MS12 Fehlertext des Modells fehlt", "openwebui_pipe.py",
+     "            merke(fehler=grund)\n            yield f\"\\n\\n---", "            yield f\"\\n\\n---", MST),
+    ("MS13 Abbruch schliesst die Kette nicht sofort", "openwebui_pipe.py",
+     "            async with contextlib.aclosing(self._antworte(body, __task__)) as stuecke:\n                async for stueck in stuecke:",
+     "            if True:\n                async for stueck in self._antworte(body, __task__):", MST),
     # ---- Spec suchanfrage-ohne-name (REQ-SON-1 bis -14), test_suchanfrage.py / test_pipe_index.py / test_ketten.py ----
     ("SON1 auch Nennungen anderer Spiele entfernen (O2)", "rag.py",
      "        if spiel not in bleiben:\n            continue\n", "", SO),
