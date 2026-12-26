@@ -270,6 +270,8 @@ python gliederung.py <spiel_id> [<buch_id>] --pdf <heft.pdf>
 
 Wer den Text eines gegliederten Eintrags von Hand aendert, laesst den Befehl noch einmal laufen; passt die Gliederung
 nicht mehr zum Text, bricht der Indexbau mit einem Hinweis ab.
+Zurueck auf einen Stand ohne Gliederung: Code zuruecksetzen, `rag.py index --alle` (gegliederte Hefte haben einen eigenen
+Stand und werden dabei neu eingebettet; das Feld `abschnitte` stoert den alten Code nicht), `TOP_K` wieder auf 4.
 
 **Suche pro Spiel:** `retrieve(frage, spiel_id=...)` laedt nur die Zeilen dieses Spiels
 und rankt dann -- der Filter wirkt vor dem Ranking, ein fremdes Spiel kann keine Treffer

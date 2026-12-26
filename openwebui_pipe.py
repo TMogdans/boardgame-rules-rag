@@ -151,6 +151,12 @@ def _kennzeichen_buch(h):
     return " Ergänzung" if h.get("herkunft") == "ergaenzung" else ""
 
 
+def _mitgeliefert(h):
+    """" mit S. 7, 8": weitere Seiten des Oberabschnitts, den ein gegliederter Treffer mitbringt."""
+    seiten = dict.fromkeys(c["seite"] for c, _ in h.get("lieferung") or () if c["seite"] not in (None, h["seite"]))
+    return f" mit S. {', '.join(map(str, seiten))}" if seiten else ""
+
+
 def fundstellen_spiel(hits, spiel):
     """Fusszeile des Index-Wegs: welches Spiel, welche Seiten -- sichtbar, welches Heft
     geantwortet hat (auch bei STANDARD_SPIEL und im Chat ohne Nennung).
@@ -159,12 +165,12 @@ def fundstellen_spiel(hits, spiel):
     _suche_spiel mit rag.fundstelle angehaengt hat -- dieselbe Funktion wie Prompt und CLI."""
     if any("fundstelle" in h for h, _ in hits):
         # jedes Ergaenzungs-Haeppchen als "<Fundstelle> Ergänzung (score)" (Spec ergaenzung-mehrbuch, REQ-ERGMB-10)
-        teile = [f"{h['fundstelle']}{_kennzeichen_buch(h)} ({s:.3f})" for h, s in hits]
+        teile = [f"{h['fundstelle']}{_kennzeichen_buch(h)}{_mitgeliefert(h)} ({s:.3f})" for h, s in hits]
         return f"\n\n---\n*Quelle: {spiel} -- Abgerufen: {'; '.join(teile)}*"
     seiten = list(dict.fromkeys(str(h["seite"]) for h, _ in hits))
     # Ergaenzungs-Haeppchen (Spec ergaenzungsdatei, REQ-ERG-9) als "S. n Ergänzung (score)"; die Seitenliste
     # nennt jede Seite einmal, gleich welcher Herkunft
-    teile = [f"S. {h['seite']}{' Ergänzung' if h.get('herkunft') == 'ergaenzung' else ''} ({s:.3f})"
+    teile = [f"S. {h['seite']}{' Ergänzung' if h.get('herkunft') == 'ergaenzung' else ''}{_mitgeliefert(h)} ({s:.3f})"
              for h, s in hits]
     wort = "Seite" if len(seiten) == 1 else "Seiten"
     return f"\n\n---\n*Quelle: {spiel}, {wort} {', '.join(seiten)} -- Abgerufen: {', '.join(teile)}*"
@@ -256,6 +262,8 @@ def schreibe_mitschrift(ordner, eintrag, jetzt):
 def treffer_fuer_mitschrift(hits):
     """Treffer mit Text: nach einem neuen Index waere sonst nicht mehr nachvollziehbar, was das Modell bekam."""
     return [{**{k: h[k] for k in ("buch_id", "seite", "herkunft") if h.get(k) is not None},
+             # gegliederter Treffer: der gelieferte Oberabschnitt je Seite ([] = steht schon bei einem besseren Treffer)
+             **({"lieferung": [{"seite": c["seite"], "text": t} for c, t in h["lieferung"]]} if "lieferung" in h else {}),
              "score": round(float(s), 4), "text": h["text"]} for h, s in hits]
 
 

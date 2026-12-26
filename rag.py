@@ -1421,11 +1421,16 @@ def index_konfig(embed_model=None, size=None, overlap=None):
 def fingerprint(pfad, konfig):
     """Datei-Hash + Konfiguration. mtime taugt nicht (cp -p, Restore)."""
     import hashlib
-    h = hashlib.sha256()
+    h, gegliedert = hashlib.sha256(), False
     with open(pfad, "rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            h.update(block)
+        for zeile in f:
+            h.update(zeile)
+            gegliedert = gegliedert or b'"abschnitte": [' in zeile
     h.update(b"\0" + konfig.encode())
+    if gegliedert:
+        # Nur gegliederte Dateien bekommen einen anderen Stand: Code ohne Gliederung und dieser halten den Index
+        # des jeweils anderen dann nicht fuer aktuell. Zahl erhoehen, wenn sich gliederung_stuecke() aendert.
+        h.update(b"\0gliederung 1")
     return h.hexdigest()
 
 
@@ -2254,6 +2259,8 @@ def _zweig(i, chunks, grenze):
     c = chunks[i]
     buch, pfad = (c.get("buch_id"), c.get("fassung")), c["abschnittspfad"]
     heft = [j for j, d in enumerate(chunks) if d.get("gegliedert") and (d.get("buch_id"), d.get("fassung")) == buch]
+    # nach Seite, nicht nach Dateifolge: nachgetragene Seiten stehen am Dateiende (stabil: je Seite bleibt die Folge)
+    heft.sort(key=lambda j: _heftseite(chunks[j]))
     for tiefe in range(1, len(pfad) + 1):
         zweig = [j for j in heft if chunks[j]["abschnittspfad"][:tiefe] == pfad[:tiefe]]
         if sum(len(_ohne_pfad(chunks[j])) for j in zweig) <= grenze:
@@ -2261,6 +2268,12 @@ def _zweig(i, chunks, grenze):
     eigene = [j for j in heft if chunks[j]["abschnittspfad"] == pfad]
     p = eigene.index(i)
     return eigene[max(0, p - 1):p + 2]
+
+
+def _heftseite(c):
+    """Gedruckte Seite; Seiten ohne arabische Zahl (Umschlag, Vorspann) nach PDF-Seite davor."""
+    s = c.get("seite")
+    return (1, s) if isinstance(s, int) else (0, c.get("seite_pdf") or 0)
 
 
 def _ohne_pfad(c):

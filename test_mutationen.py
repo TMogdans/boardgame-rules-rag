@@ -296,7 +296,7 @@ MUTATIONEN = [
 
     # ---- Persistenter Index, Fingerprint-Invalidierung (test_index.py) ----
     ("F1 Fingerprint ohne Dateiinhalt (nur Konfiguration)",
-     "rag.py", "            h.update(block)\n", "            pass\n"),
+     "rag.py", "            h.update(zeile)\n", "            pass\n"),
     ("F2 Konfiguration ohne EMBED_MODEL",
      "rag.py", '"embed_model": embed_model or EMBED_MODEL,', '"embed_model": "egal",'),
     ("F3 Konfiguration ohne CHUNK_OVERLAP",
@@ -791,7 +791,7 @@ MUTATIONEN = [
      "    if os.environ.get('ANTHROPIC_API_KEY'): return os.environ['ANTHROPIC_API_KEY']\n    pfad = pfad or ANTHROPIC_KEY_DATEI\n",
      ("test_judge.py",)),
     ("KI1 Fingerprint nur erste 1 KiB (Kritiker I1)", "rag.py",
-     '        for block in iter(lambda: f.read(1 << 20), b""):\n            h.update(block)', '        h.update(f.read(1024))',
+     '        for zeile in f:\n            h.update(zeile)', '        for zeile in f:\n            h.update(zeile if f.tell() <= 1024 else b"")',
      ("test_index.py",)),
     ("KI2 Fingerprint ohne Konfiguration (Kritiker I2)", "rag.py", '    h.update(b"\\0" + konfig.encode())', '    pass',
      ("test_index.py",)),
@@ -1129,6 +1129,16 @@ MUTATIONEN = [
     ("GL23 Buch verliert das Kennzeichen", "rag.py", 'chunks[-1]["gegliedert"] = True', 'pass', GLT),
     ("GL24 winzige Schrift wird nicht umgerechnet", "gliederung.py", "punkt if punkt > 4 else", "punkt if True else", GLT),
     ("GL25 Einlesen ohne Gliederung (Altbestand)", "auto_ingest.py", "    gliederung.gliedere_heft(chunks, pdf,", "    (lambda *_: 0)(chunks, pdf,", GLT),
+    ("GL30 Dateifolge statt Heftfolge beim Liefern", "rag.py", "    heft.sort(key=lambda j: _heftseite(chunks[j]))\n", "", GLT),
+    ("GL31 Dateifolge statt Heftfolge beim Eintragen", "gliederung.py", "for e in sorted(eintraege, key=heftfolge):\n        e.pop", "for e in eintraege:\n        e.pop", GLT),
+    ("GL32 Kapitel am Rand schlaegt den Titel im Text", "gliederung.py", "if name and not (pfad and norm(pfad[0]) in namen):\n            pfad = [name] + pfad", "if name and (not pfad or norm(pfad[0]) != norm(name)):\n            pfad = [name] + [t for t in pfad if norm(t) not in namen]", GLT),
+    ("GL33 Mitschrift ohne Lieferung", "openwebui_pipe.py", 'if "lieferung" in h else {})', 'if False else {})', GLT),
+    ("GL34 Fusszeile ohne mitgelieferte Seiten", "openwebui_pipe.py", "mit S. {', '.join(map(str, seiten))}\" if seiten else", "\" if False else", GLT),
+    ("GL35 Stand kennt die Schnittregel nicht", "rag.py", "    if gegliedert:\n        # Nur", "    if False:\n        # Nur", GLT),
+    ("GL36 gleichlautende Zeile zweimal zugeordnet", "gliederung.py", "            k[3] = True\n", "", GLT),
+    ("GL37 Inhaltsart des Buchs statt des Abschnitts", "rag.py", '"inhaltsart": inhaltsart_fuer(buch, p), "gegliedert"', '"inhaltsart": buch["inhaltsart"], "gegliedert"', GLT),
+    ("GL38 typ gegliederter Buchstuecke verworfen", "rag.py", '"typ": c.get("typ"), "text": titelvorsatz(p) + t', '"typ": None, "text": titelvorsatz(p) + t', GLT),
+    ("GL39 falsches PDF wird geschrieben", "gliederung.py", 'zahl["ohne"] > zahl["zeilen"] * .2', "False", GLT),
     ("GL26 Einlesen ohne Gliederung (Buch)", "auto_ingest.py", "    gliederung.gliedere_heft(eintraege, pdf,", "    (lambda *_: 0)(eintraege, pdf,", GLT),
     ("FT1 Text der Vision-Seite faellt wieder weg (Altbestand)", "auto_ingest.py",
      'if txt := fliesstext(info["posten"]):\n                neu(p,', 'if txt := "":\n                neu(p,', FTT),
@@ -1888,7 +1898,7 @@ MUTATIONEN = [
     ("ERGMB10b Pipe-Fusszeile (Mehr-Buecher) kennzeichnet jedes Haeppchen",
      "openwebui_pipe.py", '    return " Ergänzung" if h.get("herkunft") == "ergaenzung" else ""', '    return " Ergänzung"'),
     ("ERGMB10c Pipe-Fusszeile (Mehr-Buecher) kennzeichnet nur den ersten Ergaenzungs-Treffer",
-     "openwebui_pipe.py", "        teile = [f\"{h['fundstelle']}{_kennzeichen_buch(h)} ({s:.3f})\" for h, s in hits]",
+     "openwebui_pipe.py", "        teile = [f\"{h['fundstelle']}{_kennzeichen_buch(h)}{_mitgeliefert(h)} ({s:.3f})\" for h, s in hits]",
      "        erst = next((i for i, (h, _) in enumerate(hits) if _kennzeichen_buch(h)), None)\n"
      "        teile = [f\"{h['fundstelle']}{_kennzeichen_buch(h) if i == erst else ''} ({s:.3f})\"\n"
      "                 for i, (h, s) in enumerate(hits)]"),

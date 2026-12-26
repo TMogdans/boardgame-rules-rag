@@ -210,9 +210,10 @@ def gliedere(elemente, zeilen, lesezeichen=(), seiten=None):
                     letzte[reihe] = int(m.group(1)), stapel[:]
                 stapel = stapel + [(e, titel)]
         pfad = [t for _, t in stapel]
+        # Steht das Kapitel schon als Titel im Text, gilt das -- auch wenn am Rand der Seite noch das vorige steht
         name = kapitel.get(ort[0])
-        if name and (not pfad or norm(pfad[0]) != norm(name)):
-            pfad = [name] + [t for t in pfad if norm(t) not in namen]
+        if name and not (pfad and norm(pfad[0]) in namen):
+            pfad = [name] + pfad
         aus.append((ort, text, pfad, kopf))
     return aus
 
@@ -220,6 +221,13 @@ def gliedere(elemente, zeilen, lesezeichen=(), seiten=None):
 def _passt(zeile, element):
     return zeile == element or (len(zeile) > 25 and len(element) > 25
                                 and (element.startswith(zeile[:25]) or zeile.startswith(element[:25])))
+
+
+def heftfolge(e):
+    """Sortierschluessel eines Eintrags nach Seite: nachgetragene Seiten stehen am Dateiende. Halbe Druckbogen
+    zaehlen nach Heftseite, alles andere nach PDF-Seite."""
+    seite = e["seite"] if e.get("haelfte") else e.get("seite_pdf") or e["seite"]
+    return (0, 0) if seite is None else (1, seite)
 
 
 def trage_ein(eintraege, gegliedert):
@@ -231,7 +239,7 @@ def trage_ein(eintraege, gegliedert):
         je_ort[ort].append([norm(text), pfad, kopf, False])
     zahl = {"zeilen": 0, "ohne": 0, "eintraege": 0}
     pfad = []
-    for e in eintraege:
+    for e in sorted(eintraege, key=heftfolge):
         e.pop("abschnitte", None)
         if e.get("route") != "text-roh" or not gegliedert:
             continue
@@ -303,7 +311,8 @@ def main(argv=None):
     doc = auto_ingest.DocumentConverter().convert(pdf).document
     halb = {e["seite_pdf"] for e in eintraege if e.get("haelfte")}
     inhalt = auto_ingest.ordne_elemente(doc, auto_ingest.seitengroessen(pdf), halb)
-    einheiten = dict.fromkeys((e.get("seite_pdf") or e["seite"], e.get("haelfte")) for e in eintraege)   # Heftfolge
+    einheiten = dict.fromkeys((e.get("seite_pdf") or e["seite"], e.get("haelfte"))
+                              for e in sorted(eintraege, key=heftfolge))
     zahl = gliedere_heft(eintraege, pdf, auto_ingest.gliederungs_elemente(inhalt, einheiten))
     if zahl["zeilen"] and zahl["ohne"] > zahl["zeilen"] * .2:
         raise SystemExit(f"ABBRUCH: {zahl['ohne']} von {zahl['zeilen']} Zeilen passen nicht zu {pdf} -- falsches PDF? "

@@ -1,7 +1,10 @@
 """Gliederung (gliederung.py, rag.gliederung_stuecke, rag.liefere_zweige): Ebenen erkennen, an Ueberschriften
 schneiden, den ganzen Oberabschnitt liefern. Alle Hefte hier sind erfunden."""
+import contextlib
+import io
 import json
 import os
+import pathlib
 import shutil
 import tempfile
 import unittest
@@ -10,6 +13,7 @@ from unittest import mock
 import numpy as np
 
 import gliederung
+import openwebui_pipe as op
 import rag
 
 try:
@@ -129,6 +133,22 @@ class TestEbenen(unittest.TestCase):
             h.rand(s, "W E I T E R E   R E G E L N" if s == 5 else "Weitere Regeln")
         self.assertEqual(h.pfade(seiten=20)["Regeltext auf der Seite 5 zu diesem Thema."], ["Weitere Regeln", "Thema a"])
 
+    def test_kapitel_beginnt_mitten_auf_der_seite(self):
+        """Am Rand steht noch das vorige Kapitel: der Titel im Text gilt, und der Indexbau kommt durch."""
+        h = Heft()
+        for s in range(1, 9):
+            h.kopf(s, f"Thema {'abcdefgh'[s - 1]}", SCHRITT).text(s, f"Regeltext auf der Seite {s} zum Thema.")
+            if s == 4:
+                h.kopf(4, "Wertung", KAPITEL, y=.6).text(4, "Gewertet wird genau einmal am Ende.")
+            h.rand(s, "Spielablauf" if s < 5 else "Wertung")
+        p = h.pfade(seiten=20)
+        self.assertEqual(p["Regeltext auf der Seite 4 zum Thema."], ["Spielablauf", "Thema d"])
+        self.assertEqual(p["Gewertet wird genau einmal am Ende."], ["Wertung"])
+        self.assertEqual(p["Regeltext auf der Seite 5 zum Thema."], ["Wertung", "Thema e"])
+        e = eintraege_aus(h)
+        gliederung.trage_ein(e, gliederung.gliedere(h.elemente, h.zeilen, (), 20))
+        self.assertEqual(sum(len(rag.gliederung_stuecke(x)) for x in e), 9)
+
     def test_wiederkehrende_randzeile_des_ganzen_hefts_ist_kein_kapitel(self):
         h = grundheft()
         for s in range(1, 6):
@@ -180,6 +200,20 @@ class TestEintragenUndSchneiden(unittest.TestCase):
     def test_pfad_gilt_auf_der_naechsten_seite_weiter(self):
         h = grundheft().text(3, "Diese Seite setzt den Abschnitt ohne eigene Ueberschrift fort.")
         self.assertEqual(rag.gliederung_stuecke(gegliedert(h)[2])[0][0], ["Ablauf", "Ziehen", "Zaehlen"])
+
+    def test_nachgetragene_seite_am_dateiende(self):
+        h = grundheft().text(3, "Diese Seite setzt den Abschnitt ohne eigene Ueberschrift fort.")
+        e = eintraege_aus(h)
+        e = [e[0], e[2], e[1]]
+        g = [x for x in gliederung.gliedere(h.elemente, h.zeilen) if not x[1].startswith("Diese Seite")]
+        gliederung.trage_ein(e, g)                       # die Zeile ohne Gegenstueck erbt den Pfad von Seite 2, nicht 1
+        self.assertEqual(rag.gliederung_stuecke(e[1])[0][0], ["Ablauf", "Ziehen", "Zaehlen"])
+
+    def test_gleiche_zeile_zweimal_auf_einer_seite(self):
+        """Derselbe Satz unter zwei Schritten: jeder gehoert zu seinem Schritt."""
+        h = grundheft()
+        h.kopf(3, "3. Kauf", SCHRITT).text(3, "Kosten: eine Muenze.").kopf(3, "4. Bau", SCHRITT).text(3, "Kosten: eine Muenze.")
+        self.assertEqual([p[-1] for p, _ in rag.gliederung_stuecke(gegliedert(h)[2])], ["3. Kauf", "4. Bau"])
 
     def test_lange_absaetze_werden_nur_an_satzenden_geteilt(self):
         satz = "Dieser Satz beschreibt eine Regel, die man beim Spielen immer beachten muss. "
@@ -280,6 +314,21 @@ class TestLiefern(unittest.TestCase):
         self.assertNotIn("Fremdes", k)
         self.assertNotIn("Alte", k)
 
+    def test_heftfolge_statt_dateifolge(self):
+        """Seite 2 wurde nachgetragen und steht am Dateiende: geliefert wird trotzdem 1, 2, 3."""
+        self.c = [stueck(0, ["Omen"], "erst", 1), stueck(1, ["Omen"], "dritt", 3), stueck(2, ["Omen"], "zweit", 2)]
+        k = self.kontext(1)
+        self.assertEqual([k.index(x) for x in ("erst", "zweit", "dritt")], sorted(k.index(x) for x in ("erst", "zweit", "dritt")))
+
+    def test_fusszeile_und_mitschrift_nennen_das_gelieferte(self):
+        self.kontext(1, 3)
+        self.assertIn("S. 1 mit S. 2 (1.000), S. 2 (1.000)", op.fundstellen_spiel(self.hits, "Probe"))
+        m = op.treffer_fuer_mitschrift(self.hits)
+        self.assertEqual([x["seite"] for x in m[0]["lieferung"]], [1, 2])
+        self.assertIn("Nimm einen Namen.", m[0]["lieferung"][1]["text"])
+        self.assertEqual(m[1]["lieferung"], [])
+        self.assertNotIn("lieferung", op.treffer_fuer_mitschrift([({"seite": 1, "text": "x"}, .5)])[0])
+
     def test_ungegliederte_treffer_unveraendert(self):
         alt = {"doc": "knowledge", "seite": 5, "text": "Effekt: ziehe 1 Karte", "spiel_id": "x", "chunk_id": 20}
         self.assertIs(rag.liefere_zweige([(0, .5)], [alt])[0][0], alt)
@@ -336,10 +385,64 @@ class TestIndex(unittest.TestCase):
         self.assertIn("[Grundspiel (1.0), S. 1]\nAufbau\n", k)
         self.assertIn("Lege alle Karten offen aus", k)
 
+    def test_buchstuecke_tragen_typ_und_inhaltsart_ihres_abschnitts(self):
+        buch = {"buch_id": "grund", "inhaltsart": "regeltext", "inhaltsarten": [{"praefix": ["Ablauf"], "inhaltsart": "beispiel"}]}
+        s = rag.buch_stuecke(gegliedert(grundheft(), typ="meta"), buch)
+        self.assertEqual({(x["abschnittspfad"][0], x["inhaltsart"], x["typ"]) for x in s},
+                         {("Aufbau", "regeltext", "meta"), ("Ablauf", "beispiel", "meta")})
+
+    def test_stand_unterscheidet_code_mit_und_ohne_gliederung(self):
+        """Rueckweg: alter Code (reiner Datei-Hash) darf den gegliederten Index nicht fuer aktuell halten."""
+        import hashlib
+        def alt(p):
+            with open(p, "rb") as f:
+                return hashlib.sha256(f.read() + b"\0k").hexdigest()
+        p = os.path.join(self.tmp, "k.jsonl")
+        self.schreibe(p, eintraege_aus(grundheft()))
+        self.assertEqual(rag.fingerprint(p, "k"), alt(p))
+        self.schreibe(p, gegliedert(grundheft()))
+        self.assertNotEqual(rag.fingerprint(p, "k"), alt(p))
+
     def test_ohne_feld_wie_bisher(self):
         e = eintraege_aus(grundheft())
         self.assertEqual(rag.indexiere_stuecke(e, 100, 20),
                          [(x["seite"], "regel", s) for x in e for s in rag.zerteile(x["text"], 100, 20)])
+
+
+class TestNachtragen(unittest.TestCase):
+    def lauf(self, texte):
+        """main() ohne Docling: die Elemente kommen vorgegeben, das Ziel ist eine echte Datei."""
+        h = grundheft()
+        with tempfile.TemporaryDirectory() as d:
+            ziel = os.path.join(d, "knowledge.jsonl")
+            vorher = "".join(json.dumps(e) + "\n" for e in eintraege_aus(h))
+            with open(ziel, "w") as f:
+                f.write(vorher)
+            auto = mock.MagicMock()
+            auto.gliederungs_elemente.return_value = [(o, l, t if texte else "Fremd " + t) for o, l, t in h.elemente]
+            zeilen = {s: [dict(z, n=z["n"] if texte else "fremd" + z["n"]) for z in zz] for s, zz in h.zeilen.items()}
+            einlesen = mock.MagicMock()
+            einlesen._schreibe_atomar = lambda p, inhalt: pathlib.Path(p).write_text(inhalt)
+            classify = mock.MagicMock()
+            classify.ziel.return_value = ziel
+            with mock.patch.dict("sys.modules", auto_ingest=auto, einlesen=einlesen, classify=classify), \
+                    mock.patch.object(gliederung, "pdf_zeilen", lambda pdf: (zeilen, [], 2)), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                try:
+                    gliederung.main(["probe", "--pdf", "h.pdf"])
+                    fehler = None
+                except SystemExit as e:
+                    fehler = str(e)
+            with open(ziel) as f:
+                return fehler, f.read() == vorher
+
+    def test_traegt_nach(self):
+        self.assertEqual(self.lauf(True), (None, False))
+
+    def test_falsches_pdf_schreibt_nichts(self):
+        fehler, gleich = self.lauf(False)
+        self.assertIn("falsches PDF", fehler)
+        self.assertTrue(gleich)
 
 
 @unittest.skipUnless(pymupdf, "braucht pymupdf")
