@@ -28,6 +28,7 @@ einen Nenner verschieben -- sonst zieht dieselbe Einstellung, die das Retrieval
 veraendert, auch den Beobachtungspunkt mit.
 """
 import sys, json, glob, re, os, sqlite3, difflib, unicodedata, math
+import itertools
 import numpy as np
 import requests
 # pypdf wird erst im PDF-Zweig von load_chunks importiert. Die Wissensbasis-Route
@@ -45,6 +46,7 @@ TOP_K         = int(os.environ.get("TOP_K", 4))           # wie viele Chunks in 
 THINK         = os.environ.get("THINK", "0") == "1"       # Qwen3-Reasoning an/aus (langsamer, gruendlicher)
 RERANK        = os.environ.get("RERANK", "0") == "1"      # zweite Stufe: Cross-Encoder-Reranking
 HYBRID        = os.environ.get("HYBRID", "0") == "1"      # Vektor + BM25 (FTS5) per Reciprocal Rank Fusion; nur mit Index
+OHNE_DOPPEL   = os.environ.get("OHNE_DOPPEL", "0") == "1"  # wortgleiche Haeppchen nur einmal unter den Treffern
 RRF_K         = int(os.environ.get("RRF_K", 60))          # Daempfung der Rangfusion (Cormack et al.: 60)
 RERANK_MODEL  = os.environ.get("RERANK_MODEL", "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1")
 CANDIDATES    = int(os.environ.get("CANDIDATES", 20))     # so viele grob abrufen, bevor der Reranker auf TOP_K eindampft
@@ -2121,6 +2123,29 @@ def rangfolge(sims):
     return np.argsort(-sims, kind="stable")
 
 
+def ohne_doppel(positionen, chunks, k):
+    """Die ersten k Positionen, wortgleiche Haeppchen eines Buchs (und einer Fassung) nur einmal.
+
+    Beim Einlesen von Karten entstehen Schnipsel wie "Effekt: ..." vielfach; ohne das belegen sie mehrere der
+    k Plaetze, und das Antwortmodell bekommt nichts anderes zu sehen (Mitschrift 2026-12-26: viermal derselbe
+    Satz). Es bleibt das bestplatzierte. Leerraum zaehlt nicht. Verschiedene Buecher oder Fassungen bleiben
+    beide, sonst verschwaende ein Widerspruch zwischen ihnen. Ohne OHNE_DOPPEL einfach die ersten k: dann
+    gilt "zahlengleich zu ed36f99" (test_regression.py)."""
+    if not OHNE_DOPPEL:
+        return list(itertools.islice(positionen, k))
+    aus, gesehen = [], set()
+    for i in positionen:
+        c = chunks[i]
+        key = (" ".join(c["text"].split()), c.get("buch_id"), c.get("fassung"))
+        if key in gesehen:
+            continue
+        gesehen.add(key)
+        aus.append(i)
+        if len(aus) == k:
+            break
+    return aus
+
+
 def filter_auswahl(chunks, filter):
     """Positionen der Chunks, die zum Filter {buch_id|fassung|sprache|inhaltsart: Wert} passen.
 
@@ -2179,19 +2204,20 @@ def retrieve(query, chunks=None, embs=None, k=TOP_K, spiel_id=None, index=None, 
         vektor = [int(i) for i in rangfolge(sims)[:CANDIDATES]]
         fusion = rrf([vektor, bm25_rangfolge(con, query, chunks, CANDIDATES)])
         if not RERANK:
-            return [(chunks[i], float(s)) for i, s in fusion[:k]]
-        cand = [i for i, _ in fusion[:CANDIDATES]]
+            punkte = dict(fusion)
+            return [(chunks[i], float(punkte[i])) for i in ohne_doppel(punkte, chunks, k)]
+        cand = ohne_doppel([i for i, _ in fusion], chunks, CANDIDATES)
         scores = get_reranker().predict([[query, chunks[i]["text"]] for i in cand])
         ranked = sorted(zip(cand, scores), key=lambda x: -x[1])[:k]
         return [(chunks[i], float(s)) for i, s in ranked]
     if RERANK:
         # 1. Stufe: grob CANDIDATES per Embedding holen
-        cand = [int(i) for i in rangfolge(sims)[:CANDIDATES]]
+        cand = ohne_doppel((int(i) for i in rangfolge(sims)), chunks, CANDIDATES)
         # 2. Stufe: Cross-Encoder bewertet jedes Frage-Chunk-Paar einzeln
         scores = get_reranker().predict([[query, chunks[i]["text"]] for i in cand])
         ranked = sorted(zip(cand, scores), key=lambda x: -x[1])[:k]
         return [(chunks[i], float(s)) for i, s in ranked]
-    order = rangfolge(sims)[:k]
+    order = ohne_doppel(rangfolge(sims), chunks, k)
     return [(chunks[i], float(sims[i])) for i in order]
 
 
@@ -2710,7 +2736,7 @@ def cmd_vergleiche(args):
     con = oeffne_index()
     try:
         neu_chunks, neu_embs = lade_spiel(con, sid, drop)
-        print(f"{_konfig_zeile('vergleich')}  hybrid={HYBRID}")
+        print(f"{_konfig_zeile('vergleich')}  hybrid={HYBRID}{'  ohne_doppel=True' if OHNE_DOPPEL else ''}")
         print(f"alt: {len(alt_chunks)} Chunks aus {quelle} (-> {os.path.realpath(quelle)})   "
               f"neu: {len(neu_chunks)} Chunks aus dem Index\n")
         abweichend, max_diff = [], 0.0
@@ -3008,7 +3034,7 @@ def cmd_eval_spiel(spiel_id, data_dir=None):
         name = lies_spiel(spiel_id, data_dir)["name"]
         wb, namen = _woerterbuch_aus_index(con)    # mit Markierung und Index-Name, wie die Pipe (REQ-SON-10)
         name = namen.get(spiel_id, name)
-        print(_konfig_zeile("index") + f"  hybrid={HYBRID}"
+        print(_konfig_zeile("index") + f"  hybrid={HYBRID}{'  ohne_doppel=True' if OHNE_DOPPEL else ''}"
               + (f"  golden={golden_datei()}" if golden_datei() != GOLDEN_STANDARD else ""))
         print(f"Spiel: {name} ({spiel_id})  Index: {len(chunks)} Chunks\n")
         saetze = werte_fragen(gs["fragen"],

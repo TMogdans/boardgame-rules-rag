@@ -296,5 +296,58 @@ class TestGleichstandsregel(SucheTest):
                              [101, 102, 103, 104, 105])
 
 
+
+class TestOhneDoppel(TestGleichstandsregel):
+    """OHNE_DOPPEL: 30 wortgleiche Haeppchen, dazu andere, die schlechter passen. Der Schalter ist nur hier an."""
+
+    def setUp(self):
+        super().setUp()
+        self.roh += [c(self.G, "Gleich", 31, 201, "Geld\n Geld."), c(self.G, "Gleich", 32, 202, "Geld Kette."),
+                     c(self.G, "Gleich", 33, 203, "Kette Kette Geld.")]
+        rag.schreibe_jsonl(rag.knowledge_pfad(self.G), self.roh)
+        rag.aktualisiere_index([self.G], ausgabe=lambda *_: None)
+        self.con.close()
+        self.con = rag.oeffne_index()
+
+    def ohne(self, k=3, **extra):
+        with mock.patch.multiple(rag, OHNE_DOPPEL=True, **extra):
+            return self.seiten(rag.retrieve("Geld", k=k, spiel_id=self.G, index=self.con))
+
+    def test_doppelte_geben_ihren_platz_frei_auch_bei_anderem_leerraum(self):
+        self.assertEqual(self.ohne(), [101, 202, 203])      # 201 ist bis auf den Leerraum gleich
+
+    def test_weniger_verschiedene_als_plaetze(self):
+        self.assertEqual(self.ohne(k=10), [101, 202, 203])
+
+    def test_ab_werk_aus(self):
+        self.assertFalse(rag.OHNE_DOPPEL)
+        self.assertEqual(self.seiten(rag.retrieve("Geld", k=3, spiel_id=self.G, index=self.con)), [101, 102, 103])
+
+    def test_hybrid(self):
+        self.assertEqual(sorted(self.ohne(HYBRID=True, CANDIDATES=40)), [101, 202, 203])
+
+    def test_reranker_bekommt_lauter_verschiedene_kandidaten(self):
+        bekam = []
+
+        class Merkt:
+            @staticmethod
+            def predict(paare):
+                bekam.extend(t for _, t in paare)
+                return np.zeros(len(paare))
+        for hybrid in (False, True):
+            with self.subTest(hybrid=hybrid):
+                bekam.clear()
+                self.assertEqual(sorted(self.ohne(RERANK=True, HYBRID=hybrid, CANDIDATES=33, get_reranker=lambda: Merkt)),
+                                 [101, 202, 203])
+                self.assertEqual(len(bekam), 3)
+
+    def test_gleicher_wortlaut_in_zwei_buechern_oder_fassungen_bleibt_beides(self):
+        t = {"text": "Geld Geld."}
+        chunks = [{**t, "buch_id": "a", "fassung": "1"}, {**t, "buch_id": "b", "fassung": "1"},
+                  {**t, "buch_id": "a", "fassung": "2"}, {**t, "buch_id": "a", "fassung": "1"}]
+        with mock.patch.object(rag, "OHNE_DOPPEL", True):
+            self.assertEqual(rag.ohne_doppel([3, 0, 1, 2], chunks, 4), [3, 1, 2])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

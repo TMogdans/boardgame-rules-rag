@@ -132,7 +132,7 @@ def verzeichnis_anteil(pfad_aus, data_dir=None, schwelle=0.5, ausgabe=print):
 
 
 def _konfig():
-    return (f"TOP_K={rag.TOP_K} HYBRID={rag.HYBRID} RERANK={rag.RERANK} CHUNK_SIZE={rag.CHUNK_SIZE} "
+    return (f"TOP_K={rag.TOP_K} HYBRID={rag.HYBRID} OHNE_DOPPEL={rag.OHNE_DOPPEL} RERANK={rag.RERANK} CHUNK_SIZE={rag.CHUNK_SIZE} "
             f"CHUNK_OVERLAP={rag.CHUNK_OVERLAP} EMBED_MODEL={rag.EMBED_MODEL} "
             f"DROP_TYPES={sorted(rag.drop_fuer_index())}")
 
