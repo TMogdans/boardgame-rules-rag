@@ -948,9 +948,8 @@ noch die Frage ein. Dann gilt:
   - Gilt im Chat fuer jedes gewaehlte Spiel (Freitext, Verlauf, `Spiel: X`, `STANDARD_SPIEL`,
     einziges Spiel), im Eval (`rag.py eval`, `messung/lauf.py`: das Spiel des Golden Sets,
     Woerterbuch samt Markierung aus dem Index -- nach dem Markieren `rag.py index` laufen
-    lassen) und in `messung/retrieval.py`. Nicht fuer `regelfrage.spiel` (Home Assistant) und
-    nicht im Sprachmodus: dort ist die Suchanfrage der Text. `cmd_eval` ohne Index ist
-    unveraendert.
+    lassen) und in `messung/retrieval.py`. Ebenso fuer `regelfrage.spiel` (Home Assistant) und im
+    Sprachmodus. `cmd_eval` ohne Index ist unveraendert.
   - Schnittstelle: `rag.SCHNITTSTELLE` und `MIN_SCHNITTSTELLE` der Pipe sind 12. Beim
     Ausrollen zuerst den Clone mit `rag.py` aktualisieren, dann die Pipe neu installieren.
   - Laufzeit (`test_suchanfrage.py`, 250 Spiele, 20 markiert, 25-Wort-Satz mit Nennung,

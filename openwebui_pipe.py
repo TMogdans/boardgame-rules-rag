@@ -748,12 +748,12 @@ class Pipe:
             # Wechsel aus dem Freitext (REQ-SPF-9): erste Zeile, dann Leerzeile, dann die Antwort aus dem neuen Spiel
             yield ansage(name, vorher) + "\n\n"
         try:
-            # Home Assistant (regelfrage.spiel) und Sprachmodus suchen mit dem Suchtext (E2, REQ-SPF-12 (6))
-            entfernen = rf.get("spiel") is None and not rf.get("sprache")
+            # Der Name des gewaehlten Spiels faellt auf jedem Weg aus der Suchanfrage, auch bei Home Assistant
+            # (regelfrage.spiel) und im Sprachmodus (REQ-SON-16)
             extra = {} if notiz is None else {"notiz": notiz}
             nachrichten, hits = await asyncio.to_thread(functools.partial(self._suche_spiel, **extra), frage, v,
                                                         spiel_id, verlauf,
-                                                        name if entfernen else None)
+                                                        name)
             merke(treffer=treffer_fuer_mitschrift(hits))
             entscheid = await self._entscheid_fuer(frage, hits, bool(rf.get("sprache")))
             if entscheid[0]:
