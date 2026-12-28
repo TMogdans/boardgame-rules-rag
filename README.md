@@ -259,6 +259,9 @@ als Feld `abschnitte` an die Eintraege; der Text bleibt unveraendert. Der Indexb
 Ueberschriften, Zeilen- und Satzenden (um 400 Zeichen, unabhaengig von `CHUNK_SIZE`) und stellt jedem Stueck seinen
 ganzen Pfad voran. Gesucht wird in den kleinen Stuecken, das Modell bekommt den groessten Oberabschnitt darum herum, der
 in 4.000 Zeichen passt (weitere Treffer 2.500, zusammen 7.000): "Charakter erstellen" kommt mit allen Schritten.
+Ist der Abschnitt des besten Treffers laenger, wird er hinterher aufgefuellt, solange er unter 8.000 und alles zusammen
+unter 11.000 Zeichen bleibt; kein anderer Treffer wird dafuer verdraengt. An den 25 betroffenen von 311 Fragen gemessen (je
+3 Laeufe): richtig +5 Punkte (nicht gesichert), falsch -1, gesprochene Erklaerungen am staerksten.
 Gemessen mit `TOP_K=6` an 202 beantwortbaren Fragen gegen den Schnitt nach Zeichen (`TOP_K=4`); wie viel es bringt, haengt
 stark vom Antwortmodell ab:
 
