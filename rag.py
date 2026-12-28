@@ -99,6 +99,32 @@ def _baue_v2(v1):
 SYSTEM_PROMPTS["v2"] = _baue_v2(SYSTEM_PROMPT)
 
 
+def _baue_sprache(v1):
+    """v1 fuer vorgelesene Antworten: kurz, reiner Fliesstext, Fundstelle einmal am Schluss. Gemessen mit
+    gemma4:12b-it-qat (202 Fragen): gleich viel falsch wie v1, richtig -3,5 Punkte, hoechstens 6 statt 34 s."""
+    ersetzungen = (
+        ("3. Nenne zu jeder Aussage die Fundstelle (Seite). Pruefe",
+         '3. Beantwortest du die Frage, nenne die Fundstelle nur einmal, im letzten Satz: "Das steht auf Seite 12." Pruefe'),
+        ("und rate NICHT.",
+         "und rate NICHT. Dann besteht deine ganze Antwort nur aus diesem Satz, ohne Seitenangabe."),
+        ("8. Lieber knapp und korrekt als ausfuehrlich und unsicher.",
+         "8. Die Antwort wird vorgelesen. Antworte in zwei bis drei kurzen, vollstaendigen Saetzen. Nur wenn "
+         "ausdruecklich eine genaue Erklaerung verlangt ist, duerfen es bis zu sechs Saetze sein.\n"
+         "9. Beginne mit der eigentlichen Antwort. Nenne bei einem Ablauf alle Schritte in der richtigen Reihenfolge, "
+         "jeden so kurz wie moeglich. Lass Beispiele und Nebensachen weg, aber nie eine Ausnahme, die die Antwort "
+         "aendert.\n"
+         "10. Schreibe reinen Fliesstext: keine Sternchen, keine Listen, keine Ueberschriften, keine Klammern."))
+    for alt, neu in ersetzungen:
+        if v1.count(alt) != 1:
+            raise RuntimeError(f"SYSTEM_PROMPTS['v1'] passt nicht mehr zur Ableitung des Sprachprompts: {alt!r}")
+        v1 = v1.replace(alt, neu)
+    return v1
+
+
+# Fuer Antworten, die vorgelesen werden (Pipe: regelfrage.sprache). Keine PROMPT_VERSION: sie gilt dort immer.
+SPRACH_PROMPT = _baue_sprache(SYSTEM_PROMPT)
+
+
 def system_prompt(version=None):
     """Systemprompt der Version (Default: PROMPT_VERSION). Unbekannte Version bricht laut ab,
     statt still auf v1 zu fallen -- sonst misst ein Lauf mit Tippfehler v1 unter v2-Etikett."""
@@ -907,7 +933,7 @@ def ordne_spiel(anfrage, katalog, schwelle=0.8):
 # Ohne Markierung ist alles wie D' (REQ-SPF-14, chat_referenz.json).
 # Gesucht wird mit suchanfrage(): ohne die Nennung des gewaehlten Spiels (Spec suchanfrage-ohne-name,
 # loest A11 der Spec spiel-freitext ab); das Antwortmodell bekommt die Frage unveraendert.
-SCHNITTSTELLE = 12           # Version der Funktionen, die openwebui_pipe.py braucht (12: suchanfrage mit Spiel und Woerterbuch, REQ-SON-14; 11: Spiel im Freitext, REQ-SPF-17)
+SCHNITTSTELLE = 13           # Version der Funktionen, die openwebui_pipe.py braucht (13: baue_nachrichten mit sprache; 12: suchanfrage mit Spiel und Woerterbuch, REQ-SON-14; 11: Spiel im Freitext, REQ-SPF-17)
 RUECKFRAGE = "Zu welchem Spiel ist die Frage?"
 KEIN_REGELHEFT = "Kein Regelheft zu „"   # Anfang unserer Meldung zu einer unbekannten Wahl
 _WAHL = re.compile(r"^\s*(?:spiel\s*:|wechsel\s+zu\s)\s*(?P<rest>.*)\Z", re.I | re.S)
@@ -2381,15 +2407,16 @@ def retrieve(query, chunks=None, embs=None, k=TOP_K, spiel_id=None, index=None, 
 
 
 # ---------- Antwort vom LLM ----------
-def baue_nachrichten(query, hits, verlauf=None):
+def baue_nachrichten(query, hits, verlauf=None, sprache=False):
     """Systemprompt + Quellen + Frage -- die eine Stelle, an der der Prompt entsteht.
 
     Die CLI (answer) und die Open-WebUI-Pipe (openwebui_pipe.py) bauen ihn beide
     hier, damit das Golden Set auch das misst, was im Chat ankommt. Mit verlauf
     (fruehere Wortwechsel) steht er zwischen Systemprompt und Quellen-Frage.
+    sprache=True: die Antwort wird vorgelesen (SPRACH_PROMPT), die Quellen bleiben dieselben.
     """
     nachrichten = [
-        {"role": "system", "content": system_prompt()},
+        {"role": "system", "content": SPRACH_PROMPT if sprache else system_prompt()},
         {"role": "user", "content": f"Quellen:\n{baue_kontext(hits)}\n\nFrage: {query}"},
     ]
     return setze_verlauf_ein(nachrichten, verlauf) if verlauf else nachrichten

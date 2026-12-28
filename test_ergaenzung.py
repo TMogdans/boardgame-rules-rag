@@ -1213,6 +1213,8 @@ class TestPipeRueckwaerts(PipeBasis):
                 self.llm_bekam.clear()
                 alt = self.frage(frage, spiel, pipe=p_alt, **extra)
                 self.assertEqual(neu, alt)
+                if extra.get("sprache"):          # seither eigener Systemprompt fuer Vorgelesenes; alles andere bleibt gleich
+                    self.llm_bekam[-1]["messages"][0]["content"] = rag.SPRACH_PROMPT
                 self.assertEqual(msgs_neu, self.llm_bekam)
 
 
