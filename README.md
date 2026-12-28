@@ -259,8 +259,15 @@ als Feld `abschnitte` an die Eintraege; der Text bleibt unveraendert. Der Indexb
 Ueberschriften, Zeilen- und Satzenden (um 400 Zeichen, unabhaengig von `CHUNK_SIZE`) und stellt jedem Stueck seinen
 ganzen Pfad voran. Gesucht wird in den kleinen Stuecken, das Modell bekommt den groessten Oberabschnitt darum herum, der
 in 4.000 Zeichen passt (weitere Treffer 2.500, zusammen 7.000): "Charakter erstellen" kommt mit allen Schritten.
-Gemessen mit `TOP_K=6` an 202 beantwortbaren Fragen gegen den Schnitt nach Zeichen (`TOP_K=4`): richtig 49 -> 57 %,
-falsch 9 -> 10 %, erfunden 0 -> 0 (von 17), Antwortzeit typisch 1,5 -> 2,3 s, hoechstens 6,6 -> 14 s.
+Gemessen mit `TOP_K=6` an 202 beantwortbaren Fragen gegen den Schnitt nach Zeichen (`TOP_K=4`); wie viel es bringt, haengt
+stark vom Antwortmodell ab:
+
+| Antwortmodell | richtig | falsch | Antwortzeit typisch / max. |
+|---|---|---|---|
+| `gemma3:12b-it-qat` | 49 -> 54 % (nicht gesichert) | 11 -> 12 % | 1,3 / 6,5 -> 1,6 / 14 s |
+| `gemma4:12b-it-qat` | 57 -> 72 % (+15, 95 %: +9 bis +22) | 17 -> 10 % | 1,7 / 22 -> 2,7 / 34 s |
+
+Bei 17 Fragen ohne Antwort im Heft wurde mit Gliederung nichts erfunden.
 Hefte ohne Textschicht oder Ueberschriften werden weiter nach Zeichen geschnitten. Schon eingelesene Hefte nachtragen
 (ohne Bildbeschreibung und Sprachmodell), danach `rag.py index`:
 
