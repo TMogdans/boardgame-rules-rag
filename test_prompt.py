@@ -80,6 +80,32 @@ class TestPromptTexte(unittest.TestCase):
         self.assertEqual(sorted(rag.SYSTEM_PROMPTS), ["v1", "v2"])
 
 
+class TestSprachPrompt(unittest.TestCase):
+    """Vorgelesene Antworten (regelfrage.sprache): v1 mit ersetzten Regeln 3, 6 und 8."""
+    def test_regeln_zu_quellen_bleiben_die_von_v1(self):
+        def regeln(p):
+            return {z.split(".")[0]: z for z in p.splitlines() if z[:1].isdigit()}
+        v1, sp = regeln(V1), regeln(rag.SPRACH_PROMPT)
+        self.assertEqual({n for n in v1 if v1[n] != sp[n]}, {"3", "6", "8"})
+        self.assertEqual(set(sp) - set(v1), {"9", "10"})
+
+    def test_verweigerungssatz_bleibt_und_steht_allein(self):
+        self.assertIn('"Dazu enthaelt das Dokument keine Angaben." und rate NICHT. Dann besteht deine ganze Antwort nur '
+                      "aus diesem Satz, ohne Seitenangabe.", rag.SPRACH_PROMPT)
+
+    def test_gilt_nur_mit_sprache_quellen_gleich(self):
+        an, aus = (rag.baue_nachrichten("Frage?", HITS, sprache=s) for s in (True, False))
+        self.assertEqual((system_von(an), system_von(aus)), (rag.SPRACH_PROMPT, V1))
+        self.assertEqual(an[1:], aus[1:])
+        verlauf = [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}]
+        self.assertEqual(rag.baue_nachrichten("Frage?", HITS, verlauf, sprache=True), an[:1] + verlauf + an[1:])
+
+    def test_geaenderte_vorlage_faellt_auf(self):
+        for weg in ("3. Nenne zu jeder Aussage", "und rate NICHT.", "8. Lieber knapp"):
+            with self.subTest(weg), self.assertRaises(RuntimeError):
+                rag._baue_sprache(V1.replace(weg, "Anders"))
+
+
 class TestVersionWahl(unittest.TestCase):
     def test_default_ist_v1(self):
         self.assertEqual(rag.PROMPT_VERSION, "v1")
@@ -204,11 +230,12 @@ class TestPipeIndexWeg(tindex.PipeIndexBasis):
             self.frage("Geld", spiel="Brass")
         self.assertEqual(self.prompt(), rag.SYSTEM_PROMPTS["v2"])
 
-    def test_sprachmodus_unveraendert(self):
-        self.pipe.valves.PROMPT_VERSION = "v2"
-        text = self.frage("Geld", spiel="Brass", sprache=True)
-        self.assertNotIn("*Quelle:", text)
-        self.assertEqual(self.prompt(), rag.SYSTEM_PROMPTS["v2"])
+    def test_sprachmodus_hat_seinen_eigenen_prompt_bei_jeder_version(self):
+        for version in ("v1", "v2"):
+            self.pipe.valves.PROMPT_VERSION = version
+            text = self.frage("Geld", spiel="Brass", sprache=True)
+            self.assertNotIn("*Quelle:", text)
+            self.assertEqual(self.prompt(), rag.SPRACH_PROMPT)
 
     def test_unbekannte_version_ist_im_chat_sichtbar(self):
         self.pipe.valves.PROMPT_VERSION = "v3"

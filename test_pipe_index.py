@@ -1198,6 +1198,19 @@ class TestSuchanfragePipe(SuchanfrageBasis):
                 self.assertEqual(self.frage_embeds(), [[soll]])
                 self.assertTrue(self.llm_bekam[-1]["messages"][-1]["content"].endswith(f"Frage: {frage}"))
 
+    def test_sprachmodus_antwortet_kurz_getippter_chat_wie_bisher(self):
+        """Nur mit regelfrage.sprache gilt der Sprachprompt; Quellen und Frage sind auf beiden Wegen dieselben."""
+        self.chat(self.FRAGE, spiel="Food Chain Magnate", sprache=True)
+        gesprochen = self.llm_bekam[-1]["messages"]
+        self.chat(self.FRAGE, spiel="Food Chain Magnate")
+        ohne_sprache = self.llm_bekam[-1]["messages"]
+        self.chat(self.FRAGE)
+        getippt = self.llm_bekam[-1]["messages"]
+        self.assertEqual(gesprochen[0], {"role": "system", "content": rag.SPRACH_PROMPT})
+        self.assertEqual(ohne_sprache[0], {"role": "system", "content": rag.SYSTEM_PROMPT})
+        self.assertEqual(getippt[0], {"role": "system", "content": rag.SYSTEM_PROMPT})
+        self.assertEqual(gesprochen[1:], getippt[1:])
+
     def test_req_son_8_rueckfrage_und_bestaetigung_suchen_nicht(self):
         """[REQ-SON-8] (4) Rueckfragen, Ansage, Bestaetigungen suchen nicht: kein Embedding, kein LLM."""
         self.assertTrue(self.chat("Wie verdiene ich Geld?").startswith(RUECKFRAGE_TEXT))
@@ -1255,10 +1268,10 @@ class TestOhneDoppelPipe(PipeIndexBasis):
 class TestSchnittstelle12(PipeIndexBasis):
     clone_mit = TestDeployment.clone_mit
 
-    def test_req_son_14_schnittstelle_12_und_suchanfrage_in_der_pruefliste(self):
-        """[REQ-SON-14] rag.SCHNITTSTELLE und MIN_SCHNITTSTELLE steigen auf 12, suchanfrage steht in _RAG_INDEX_WEG."""
-        self.assertEqual(rag.SCHNITTSTELLE, 12)
-        self.assertEqual(op.MIN_SCHNITTSTELLE, 12)
+    def test_req_son_14_schnittstelle_und_suchanfrage_in_der_pruefliste(self):
+        """[REQ-SON-14] rag.SCHNITTSTELLE und MIN_SCHNITTSTELLE sind gleich (13: Sprachprompt), suchanfrage steht in
+        _RAG_INDEX_WEG."""
+        self.assertEqual((rag.SCHNITTSTELLE, op.MIN_SCHNITTSTELLE), (13, 13))
         self.assertIn("suchanfrage", op._RAG_INDEX_WEG)
 
     def test_req_son_14_rag_mit_schnittstelle_11_ergibt_meldung_statt_typeerror(self):
@@ -1271,6 +1284,13 @@ class TestSchnittstelle12(PipeIndexBasis):
             self.assertIn("Schnittstelle 11", text)
             self.assertNotIn("TypeError", text)
             self.assertNotIn("AttributeError", text)
+
+    def test_rag_ohne_sprachprompt_ergibt_meldung_statt_typeerror(self):
+        """Neue Pipe, alter Clone (Schnittstelle 12, baue_nachrichten ohne sprache): klare Meldung."""
+        self.clone_mit(f"SCHNITTSTELLE = {rag.SCHNITTSTELLE}", "SCHNITTSTELLE = 12")
+        text = self.frage("Geld", spiel="FCM", sprache=True)
+        self.assertIn("Schnittstelle 12", text)
+        self.assertNotIn("TypeError", text)
 
     def test_req_son_14_fehlende_suchanfrage_wird_gemeldet(self):
         """[REQ-SON-14] Fehlt suchanfrage im rag.py, meldet die Pipe "fehlt: suchanfrage"."""

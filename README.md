@@ -742,8 +742,11 @@ OPENWEBUI_URL=http://localhost:8080 OPENWEBUI_KEY=sk-... python install_openwebu
 - `spiel` wird unscharf gegen die Valves `SPIEL`/`SPIEL_ALIASE` zugeordnet (Gross/Klein,
   Satzzeichen, Hoerfehler wie "Food Chain Magnet"). Ohne Treffer antwortet die Pipe
   "Zu „…“ habe ich kein Regelheft", ggf. mit Vorschlag -- ohne Suche und ohne LLM-Aufruf.
-- `sprache: true` laesst nur die Fundstellen-Fusszeile weg. Der Prompt bleibt derselbe wie
-  bei der CLI, damit das Golden Set weiter misst, was gesprochen wird.
+- `sprache: true` ist fuer Antworten, die vorgelesen werden: keine Fundstellen-Fusszeile und auf dem Index-Weg ein
+  eigener Systemprompt (`rag.SPRACH_PROMPT`): zwei bis drei Saetze (auf ausdruecklichen Wunsch bis sechs), reiner
+  Fliesstext, die Seite einmal am Schluss. Suche und Quellen sind dieselben. Gemessen mit `gemma4:12b-it-qat` an 202
+  beantwortbaren Fragen gegen den normalen Prompt: richtig 72 -> 69 %, falsch 10 -> 10 %, laengste Antwortzeit
+  34 -> 6 s, bei ausfuehrlichen Erklaerungen typisch 10,5 -> 3,7 s. `rag.py eval` misst weiter den normalen Prompt.
 - Ohne das Feld (Chat in Open WebUI) aendert sich nichts.
 
 Die Stellschrauben (`CHUNK_SIZE`, `CHUNK_OVERLAP`, `TOP_K`, `DROP_TYPES`, `LLM_MODEL`,
@@ -981,7 +984,7 @@ noch die Frage ein. Dann gilt:
     Woerterbuch samt Markierung aus dem Index -- nach dem Markieren `rag.py index` laufen
     lassen) und in `messung/retrieval.py`. Ebenso fuer `regelfrage.spiel` (Home Assistant) und im
     Sprachmodus. `cmd_eval` ohne Index ist unveraendert.
-  - Schnittstelle: `rag.SCHNITTSTELLE` und `MIN_SCHNITTSTELLE` der Pipe sind 12. Beim
+  - Schnittstelle: `rag.SCHNITTSTELLE` und `MIN_SCHNITTSTELLE` der Pipe sind 13. Beim
     Ausrollen zuerst den Clone mit `rag.py` aktualisieren, dann die Pipe neu installieren.
   - Laufzeit (`test_suchanfrage.py`, 250 Spiele, 20 markiert, 25-Wort-Satz mit Nennung,
     5 Laeufe, drei Durchlaeufe, der langsamste zaehlt): ein Aufruf typisch 0,06 ms (max

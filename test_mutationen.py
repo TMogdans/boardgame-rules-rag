@@ -96,6 +96,7 @@ ODT = ("test_suche.py", "test_pipe_index.py")
 # Tests der Mitschrift (Mutationen MS*)
 MST = ("test_mitschrift.py",)
 # Tests zum Regeltext auf Vision-Seiten (Mutationen FT*)
+SPT = ("test_prompt.py", "test_pipe_index.py")
 GLT = ("test_gliederung.py", "test_spiele.py", "test_ingest_buch.py")
 FTT = ("test_spiele.py", "test_ingest_buch.py")
 # Tests der gemischten Seiten (Mutationen GS*)
@@ -571,7 +572,7 @@ MUTATIONEN = [
      "openwebui_pipe.py", '                self._spiel_aus_verlauf, messages, v, not rf.get("sprache"))',
      "                self._spiel_aus_verlauf, messages, v, True)"),
     ("SPF17 MIN_SCHNITTSTELLE bleibt 10",
-     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 12 ", "MIN_SCHNITTSTELLE = 10 "),
+     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 13 ", "MIN_SCHNITTSTELLE = 10 "),
     # Fassung 4a: laengster Titel gewinnt (E5, REQ-SPF-18), gemeinsame Schreibweise (E6, REQ-SPF-7/-10, A27, A28)
     ("SPF18a Verdraengung nur durch markierte Spiele",
      "rag.py", "(a, b) != (i, j) and name not in andere\n",
@@ -830,7 +831,7 @@ MUTATIONEN = [
     ("PV10 v2 ohne Regel 9", "rag.py",
      "    return v1.replace(regel6, neu6) + neu9", "    return v1.replace(regel6, neu6)", ("test_prompt.py",)),
     ("PV11 baue_nachrichten ignoriert die Version", "rag.py",
-     '{"role": "system", "content": system_prompt()},', '{"role": "system", "content": SYSTEM_PROMPT},', ("test_prompt.py",)),
+     '{"role": "system", "content": SPRACH_PROMPT if sprache else system_prompt()},', '{"role": "system", "content": SPRACH_PROMPT if sprache else SYSTEM_PROMPT},', ("test_prompt.py",)),
     ("PV12 v2 mit alter Regel 6", "rag.py",
      "    return v1.replace(regel6, neu6) + neu9", "    return v1 + neu9", ("test_prompt.py",)),
 
@@ -1102,6 +1103,11 @@ MUTATIONEN = [
      "            async with contextlib.aclosing(self._antworte(body, __task__)) as stuecke:\n                async for stueck in stuecke:",
      "            if True:\n                async for stueck in self._antworte(body, __task__):", MST),
     # ---- Regeltext auf Vision-Seiten (auto_ingest.fliesstext) ----
+    # ---- Sprachantwort ----
+    ("SPR1 Sprachprompt wirkt nicht", "rag.py", "SPRACH_PROMPT if sprache else system_prompt()", "system_prompt()", SPT),
+    ("SPR2 Sprachprompt auch im getippten Chat", "openwebui_pipe.py", '{"sprache": bool(rf.get("sprache"))}', '{"sprache": True}', SPT),
+    ("SPR3 Pipe reicht den Sprachmodus nicht weiter", "openwebui_pipe.py", '{"sprache": bool(rf.get("sprache"))}', '{"sprache": False}', SPT),
+    ("SPR4 Ableitung merkt eine geaenderte Vorlage nicht", "rag.py", "        if v1.count(alt) != 1:", "        if False:", SPT),
     # ---- Gliederung ----
     ("GL1 seltener Stil bekommt eine eigene Ebene", "gliederung.py", "if stile[k] >= 3 or (stile[k] == 2 and k[0] == oben)] or gut", "] or gut", GLT),
     ("GL29 seltene kleine Ueberschrift auf Kapitelebene", "gliederung.py", "len(fest) + (k[0] < fest[-1][0] * .7)", "len(fest)", GLT),
@@ -1173,7 +1179,7 @@ MUTATIONEN = [
      '    wb = ChatWoerterbuch(wb)\n    wb.markiert = frozenset(n for v in wb.values() for n in v)\n'
      '    wb.maxkey = max(len(k) for k in wb)\n    ws, treffer = _nennstellen(frage, wb)\n', SO),
     ("SON5 Suchanfrage auch ans Antwortmodell", "openwebui_pipe.py",
-     "        return rag.baue_nachrichten(frage, hits), hits", "        return rag.baue_nachrichten(such, hits), hits", SO),
+     "        return rag.baue_nachrichten(frage, hits, sprache=sprache), hits", "        return rag.baue_nachrichten(such, hits, sprache=sprache), hits", SO),
     ("SON6 Name bleibt auf dem HA-Weg stehen (regelfrage.spiel)", "openwebui_pipe.py",
      "                                                        name)",
      "                                                        name if rf.get(\"spiel\") is None else None)", SO),
@@ -1223,7 +1229,7 @@ MUTATIONEN = [
     ("SON20 Pipe nimmt das Spiel des Verlaufs statt des gewaehlten dieser Antwort", "openwebui_pipe.py",
      "                                                        name)",
      "                                                        vorher or name)", SO),
-    ("SON21 MIN_SCHNITTSTELLE bleibt 11", "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 12 ", "MIN_SCHNITTSTELLE = 11 ", SO),
+    ("SON21 MIN_SCHNITTSTELLE bleibt 11", "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 13 ", "MIN_SCHNITTSTELLE = 11 ", SO),
     ("SON22 suchanfrage fehlt in _RAG_INDEX_WEG", "openwebui_pipe.py",
      '"fundstelle", "chat_wechsel", "suchanfrage")', '"fundstelle", "chat_wechsel")', SO),
     ("SON23 Apostroph-s der Nennung bleibt stehen", "rag.py",
@@ -1241,7 +1247,7 @@ MUTATIONEN = [
     ("SON29 Doppeltrenner im ganzen Rest zusammengezogen", "rag.py",
      "    if not _WORT.search(rest):\n        return frage\n    return rest",
      '    rest = re.sub(r"([,;:])\\1+", r"\\1", rest)\n' + "    if not _WORT.search(rest):\n        return frage\n    return rest", SO),
-    ("SON26 SCHNITTSTELLE bleibt 11", "rag.py", "SCHNITTSTELLE = 12 ", "SCHNITTSTELLE = 11 ", SO),
+    ("SON26 SCHNITTSTELLE bleibt 11", "rag.py", "SCHNITTSTELLE = 13 ", "SCHNITTSTELLE = 11 ", SO),
     # ---- Mehr-Buecher-Bestand (Spec mehrbuch-bestand, REQ-MB-1..29) ----
     # MBB10d, MBB23d, MBB23e: seit test_kritiker_luecken.py (Docling-Attrappe, Slug mit vorhandener
     # Buchdatei) mit rotem Test.
@@ -1844,7 +1850,7 @@ MUTATIONEN = [
      "stand[0] != rag.fingerprint(wissen, konfig):"),
     # REQ-ERG-11
     ("ERG11 MIN_SCHNITTSTELLE zieht nicht nach",
-     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 12 ", "MIN_SCHNITTSTELLE = 8 "),
+     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 13 ", "MIN_SCHNITTSTELLE = 8 "),
     # REQ-ERG-12
     ("ERG12a Messprotokoll ohne herkunft",
      "messung/lauf.py", '        if any(h.get("herkunft") == "ergaenzung" for h, _ in erg["hits"]):', "        if False:"),
@@ -1915,7 +1921,7 @@ MUTATIONEN = [
      "rag.py", "        if os.path.lexists(erg):\n            dateien.append(erg)", "        if False:\n            dateien.append(erg)"),
     # REQ-ERGMB-12
     ("ERGMB12 MIN_SCHNITTSTELLE bleibt beim Stand vor der Buch-Ergaenzung",
-     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 12 ", "MIN_SCHNITTSTELLE = 9 "),
+     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 13 ", "MIN_SCHNITTSTELLE = 9 "),
     # REQ-ERGMB-16
     ("ERGMB16 Altbestand-Pruefung im Mehr-Buecher-Zweig wieder eingeschaltet",
      "openwebui_pipe.py", "        if stand_buecher is None and stand_wissen is not None:", "        if stand_wissen is not None:"),

@@ -64,7 +64,7 @@ ZEICHEN_JE_TOKEN = 2.5
 TOKEN_FUER_ANTWORT = 2048
 # Mindest-Schnittstelle des geladenen rag.py fuer den Index-Weg (rag.SCHNITTSTELLE).
 # Ein aelterer Clone im Mount ergaebe sonst AttributeError mitten in der Antwort.
-MIN_SCHNITTSTELLE = 12     # 12: suchanfrage(frage, verlauf, spiel, wb) (REQ-SON-14); 11: Spiel im Freitext (REQ-SPF-17)
+MIN_SCHNITTSTELLE = 13     # 13: baue_nachrichten(..., sprache); 12: suchanfrage(frage, verlauf, spiel, wb) (REQ-SON-14); 11: Spiel im Freitext (REQ-SPF-17)
 _RAG_ALTER_WEG = ("lies_drop_types", "baue_knowledge_chunks", "l2norm", "embed", "retrieve", "baue_nachrichten",
                    "setze_verlauf_ein")
 # Nur mit Valve ENTSCHEIDUNG gebraucht -- ein aelterer Clone bleibt ohne es nutzbar.
@@ -539,7 +539,7 @@ class Pipe:
             return None
         return [meta_pfad] + rag.wissens_dateien(spiel_id, data_dir)
 
-    def _suche_spiel(self, frage, v, spiel_id, verlauf=(), spiel_name=None, notiz=None):
+    def _suche_spiel(self, frage, v, spiel_id, verlauf=(), spiel_name=None, notiz=None, sprache=False):
         # Unter dem Lock aus demselben Grund wie _suche: Modul-Globale gehoeren zu DIESER Anfrage.
         # Gesucht wird mit der Suchanfrage (REQ-SON-7): ohne die Nennung des gewaehlten Spiels, wenn spiel_name
         # gesetzt ist; das Antwortmodell bekommt weiter die Frage selbst. Ohne spiel_name ist sie die Frage.
@@ -557,7 +557,7 @@ class Pipe:
                 hits = [(dict(h, fundstelle=rag.fundstelle(h)) if "buch_id" in h else h, s) for h, s in hits]
             finally:
                 con.close()
-        return rag.baue_nachrichten(frage, hits), hits
+        return rag.baue_nachrichten(frage, hits, sprache=sprache), hits
 
     async def _stream(self, nachrichten, ende=None):
         """ende: dict, bekommt aus Ollamas letzter Zeile den Grund des Endes und die Tokenzahlen."""
@@ -758,7 +758,10 @@ class Pipe:
         try:
             # Der Name des gewaehlten Spiels faellt auf jedem Weg aus der Suchanfrage, auch bei Home Assistant
             # (regelfrage.spiel) und im Sprachmodus (REQ-SON-16)
-            extra = {} if notiz is None else {"notiz": notiz}
+            # Im Sprachmodus wird die Antwort vorgelesen: kurz und ohne Formatierung (rag.SPRACH_PROMPT)
+            extra = {"sprache": bool(rf.get("sprache"))}
+            if notiz is not None:
+                extra["notiz"] = notiz
             nachrichten, hits = await asyncio.to_thread(functools.partial(self._suche_spiel, **extra), frage, v,
                                                         spiel_id, verlauf,
                                                         name)
