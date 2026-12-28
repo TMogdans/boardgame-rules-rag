@@ -95,6 +95,8 @@ def ist_zeittest(rot):
 ODT = ("test_suche.py", "test_pipe_index.py")
 # Tests der Mitschrift (Mutationen MS*)
 MST = ("test_mitschrift.py",)
+# Tests zum Regeltext auf Vision-Seiten (Mutationen FT*)
+FTT = ("test_spiele.py", "test_ingest_buch.py")
 # Tests der gemischten Seiten (Mutationen GS*)
 GST = ("test_classify.py",)
 # Tests des Kontextfensters (Mutationen KF*)
@@ -1098,6 +1100,14 @@ MUTATIONEN = [
     ("MS13 Abbruch schliesst die Kette nicht sofort", "openwebui_pipe.py",
      "            async with contextlib.aclosing(self._antworte(body, __task__)) as stuecke:\n                async for stueck in stuecke:",
      "            if True:\n                async for stueck in self._antworte(body, __task__):", MST),
+    # ---- Regeltext auf Vision-Seiten (auto_ingest.fliesstext) ----
+    ("FT1 Text der Vision-Seite faellt wieder weg (Altbestand)", "auto_ingest.py",
+     'if txt := fliesstext(info["posten"]):\n                neu(p,', 'if txt := "":\n                neu(p,', FTT),
+    ("FT2 Text der Vision-Seite faellt wieder weg (Buch)", "auto_ingest.py",
+     'if txt := fliesstext(info["posten"]):\n                neu(u,', 'if txt := "":\n                neu(u,', FTT),
+    ("FT3 auch Beschriftungen kommen mit", "auto_ingest.py", "len(text) >= SATZ_ZEICHEN", "len(text) >= 1", FTT),
+    ("FT4 Verzeichniszeilen kommen mit", "auto_ingest.py", "if _FUEHRUNGSPUNKTE.search(text):", "if False:", FTT),
+    ("FT5 Ueberschrift geht verloren", "auto_ingest.py", "aus += [kopf, text] if kopf else [text]", "aus += [text]", FTT),
     # ---- gemischte Seiten im Klassifikator ----
     ("GS1 nur die ganze Seite zaehlt (Stand vor dem Fix)", "classify.py", '"regel" if "regel" in teile else typ', "typ", GST),
     ("GS2 alle Stuecke muessen regel sein", "classify.py", '"regel" in teile', 'set(teile) == {"regel"}', GST),

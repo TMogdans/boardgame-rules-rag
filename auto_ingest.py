@@ -6,7 +6,8 @@ schickt sie automatisch zur passenden Methode:
   - Tabellen-Region        -> LLM-Verbalisierung
   - normaler Text          -> LLM-Verbalisierung
   - Fragment-Seite         -> Vision (Sicherheitsnetz fuer Infografiken, die
-                              Docling faelschlich als viele kleine Text-Items labelt)
+                              Docling faelschlich als viele kleine Text-Items labelt);
+                              zusammenhaengende Saetze dieser Seite kommen zusaetzlich mit
 
 Ergebnis -> data/<spiel_id>/knowledge.jsonl (jeder Chunk traegt 'spiel' und
 'spiel_id'), dazu data/<spiel_id>/spiel.json. Andere Spiele werden nie angefasst.
@@ -50,6 +51,29 @@ DPI    = int(os.environ.get("DPI", 150))
 # Seiten mit auffaellig vielen Text-Fragmenten sind wahrscheinlich Infografiken,
 # die Docling als Text labelt -> ueber Vision behandeln.
 FRAGMENT_THRESHOLD = int(os.environ.get("FRAGMENT_THRESHOLD", 50))
+# Auf solchen Seiten steht oft trotzdem Regeltext neben den Bildern. Der Vision-Prompt liest nur Karten ab;
+# ohne fliesstext() ging er verloren (gemessen 2026-12-26: 6 von 14 Vision-Seiten in 5 Heften, darunter ein
+# ganzer Spielaufbau und alle Aktionen einer Hauptphase).
+SATZ_ZEICHEN = 40       # ab hier gilt ein Element als Satz, darunter als Beschriftung
+_FUEHRUNGSPUNKTE = re.compile(r"\.{5}|(?:\. ){5}")
+
+
+def fliesstext(posten):
+    """Regeltext einer Vision-Seite aus [(Docling-Label, Text)]: Saetze samt der Ueberschrift darueber.
+
+    Beschriftungen, Werte und Kartentitel (kurz) bleiben weg, sie liest Vision; Verzeichniszeilen mit
+    Fuehrungspunkten auch. "" = kein Regeltext."""
+    aus, kopf = [], None
+    for label, text in posten:
+        text = text.strip()
+        if _FUEHRUNGSPUNKTE.search(text):
+            continue
+        if label == "section_header":
+            kopf = text                     # gilt bis zur naechsten Ueberschrift, auch ueber Beschriftungen hinweg
+        elif len(text) >= SATZ_ZEICHEN:
+            aus += [kopf, text] if kopf else [text]
+            kopf = None
+    return "\n".join(aus)
 
 
 def verb_prompt(sprache="de"):
@@ -156,7 +180,7 @@ def main(argv=None):
     print(f"Docling parst {pdf} ...")
     doc = DocumentConverter().convert(pdf).document
 
-    pages = defaultdict(lambda: {"texts": [], "tables": [], "count": 0})
+    pages = defaultdict(lambda: {"texts": [], "tables": [], "count": 0, "posten": []})
     for item, _ in doc.iterate_items():
         prov = getattr(item, "prov", None)
         if not prov:
@@ -171,6 +195,7 @@ def main(argv=None):
             t = getattr(item, "text", "") or ""
             if t:
                 pages[p]["texts"].append(t)
+                pages[p]["posten"].append((_klasse(item), t))
             pages[p]["count"] += 1
 
     chunks = []
@@ -191,6 +216,8 @@ def main(argv=None):
             # Der Vision-Prompt listet Elemente und uebersieht Tabellen sonst leicht.
             for tbl in info["tables"]:
                 neu(p, "table", verbalize("Tabelle:\n" + tbl, sprache))
+            if txt := fliesstext(info["posten"]):
+                neu(p, "text-roh", txt)
         else:
             route = "text/table"
             for tbl in info["tables"]:
@@ -398,7 +425,7 @@ def _seitenbreite(doc, p, groessen):
 
 def ordne_elemente(doc, groessen, doppelseiten):
     """REQ-INGB-6: jedes Element zu genau einer Einheit (PDF-Seite, Haelfte nach dem waagerechten Mittelpunkt).
-    Rueckgabe {(pdf_seite, haelfte): {"texts", "tables", "count", "zahlen", "elemente"}}."""
+    Rueckgabe {(pdf_seite, haelfte): {"texts", "tables", "count", "zahlen", "elemente", "posten"}}."""
     inhalt = {}
     for item, _ in doc.iterate_items():
         prov = getattr(item, "prov", None)
@@ -411,7 +438,8 @@ def ordne_elemente(doc, groessen, doppelseiten):
                 raise rag.KonfigFehler(f"PDF-Seite {p} ist eine Doppelseite, aber ein Element hat keine Lage (bbox): "
                                        f"{_anfang(item)!r}. Ohne Lage laesst es sich keiner Haelfte zuordnen.")
             haelfte = "links" if (bbox.l + bbox.r) / 2 < _seitenbreite(doc, p, groessen) / 2 else "rechts"
-        info = inhalt.setdefault((p, haelfte), {"texts": [], "tables": [], "count": 0, "zahlen": [], "elemente": []})
+        info = inhalt.setdefault((p, haelfte), {"texts": [], "tables": [], "count": 0, "zahlen": [], "elemente": [],
+                                                  "posten": []})
         info["elemente"].append(_anfang(item))
         if type(item).__name__ == "TableItem":
             try:
@@ -422,6 +450,7 @@ def ordne_elemente(doc, groessen, doppelseiten):
         t = getattr(item, "text", "") or ""
         if t:
             info["texts"].append(t)
+            info["posten"].append((_klasse(item), t))
         info["count"] += 1
         if _klasse(item) in KOPF_FUSS and _ZIFFERN.fullmatch(t.strip()):
             info["zahlen"].append(int(t.strip()))      # gedruckte Seitenzahl dieser Einheit (REQ-INGB-9)
@@ -534,7 +563,7 @@ def buch_main(argv):
         eintraege.append(e)
 
     for u in aktiv:
-        info = inhalt.get((u["pdf"], u["haelfte"]), {"texts": [], "tables": [], "count": 0})
+        info = inhalt.get((u["pdf"], u["haelfte"]), {"texts": [], "tables": [], "count": 0, "posten": []})
         if info["count"] > FRAGMENT_THRESHOLD:
             route = "vision"
         else:
@@ -549,6 +578,8 @@ def buch_main(argv):
                     neu(u, route, ln)
             for tbl in info["tables"]:
                 neu(u, "table", verbalize("Tabelle:\n" + tbl, sprache))
+            if txt := fliesstext(info["posten"]):
+                neu(u, "text-roh", txt)
             continue
         for tbl in info["tables"]:
             neu(u, "table", verbalize("Tabelle:\n" + tbl, sprache))

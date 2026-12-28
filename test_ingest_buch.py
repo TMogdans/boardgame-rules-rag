@@ -782,6 +782,16 @@ class TestSeitenfolge(BuchTest):
         self.assertEqual({x["route"] for x in e if x["seite"] == 1}, {"vision"})
         self.assertEqual([(x["route"], x["text"]) for x in e if x["seite"] == 4], [("text-roh", "Marke-L1")])
 
+    def test_vision_haelfte_behaelt_ihre_saetze(self):
+        """Saetze einer Vision-Haelfte kommen als text-roh mit, der anderen Haelfte gehoeren sie nicht."""
+        satz = "Eine Probe gelingt, wenn die Summe mindestens so hoch ist wie die Zahl."
+        el = [TextItem("Marke-L1", 1, LINKS), *fragmente(1, RECHTS), TextItem(satz, 1, RECHTS), TextItem("Marke-L2", 2, LINKS),
+              TextItem("Marke-R2", 2, RECHTS)]
+        self.buchlauf(doppel(), [QUER, QUER], el)
+        e = self.eintraege(B)
+        self.assertEqual([(x["seite"], x["haelfte"]) for x in e if x["text"] == satz and x["route"] == "text-roh"], [(1, "rechts")])
+        self.assertEqual({x["route"] for x in e if x["seite"] == 1}, {"vision", "text-roh"})
+
     def test_req_ingb_5_schwelle_nicht_ueber_ganze_seite(self):
         """[REQ-INGB-5] Beide Haelften knapp unter der Schwelle (zusammen darueber) -> keine Vision, beide text-roh."""
         t = auto_ingest.FRAGMENT_THRESHOLD
