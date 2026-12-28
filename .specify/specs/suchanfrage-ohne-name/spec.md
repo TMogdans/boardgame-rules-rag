@@ -303,6 +303,15 @@ Kein Detektor liest Quelltext. Die Detektoren prüfen die Wirkung:
 
   *Mutationsprobe:* Entfernen auch bei `regelfrage.spiel` → (2) rot.
 
+- **REQ-SON-16** — *When, Sprachweg wie getippter Text* (F6, erster Teil; Tobias, 2026-12-27)
+  Wenn das Spiel über `regelfrage.spiel` (Home Assistant) oder im Sprachmodus feststeht, dann
+  sucht die Pipe wie im Chat mit der Suchanfrage ohne den Namen dieses Spiels. Das
+  Antwortmodell bekommt weiter den Text. Ersetzt REQ-SON-8 (2) und den Satz zum Sprachmodus
+  in REQ-SON-7. Unverändert: Im Sprachmodus wählt der Freitext kein Spiel (REQ-SPF-12 (6)).
+  *Anlass:* Frage per Sprache mit Namen; die Soll-Seite war nicht unter den Top 4, ohne Namen
+  auf Platz 1.
+  *Detektor:* Pipe-Tests `test_req_son_16_…`. *Mutationsprobe:* SON6, SON6b.
+
 - **REQ-SON-9** — *Contract, REQ-Delta zu Spec 6* (A6)
   Aufgehoben bzw. ersetzt werden folgende Stellen der Spec 6:
   - A11 („Gesucht wird mit dem unveränderten Text“);

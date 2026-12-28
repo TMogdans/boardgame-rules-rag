@@ -1166,13 +1166,12 @@ class TestSuchanfragePipe(SuchanfrageBasis):
         self.assertEqual(self.frage_embeds(), [["Hallo!\n\nWie verdiene ich Geld?"]])
         self.assertTrue(self.llm_bekam[-1]["messages"][-1]["content"].endswith(f"Frage: {q}"))
 
-    def test_req_son_7_sprachmodus_ohne_spiel_sucht_den_originaltext(self):
-        """[REQ-SON-7] Sprachmodus ohne regelfrage.spiel: das Woerterbuch ist unmarkiert (REQ-SPF-12 (6)), die
-        Suchanfrage ist die Originalfrage -- auch wenn das Spiel ueber STANDARD_SPIEL gewaehlt ist und die Frage
-        seinen Namen nennt."""
+    def test_req_son_16_sprachmodus_ohne_spiel_sucht_ohne_namen(self):
+        """[REQ-SON-16] Sprachmodus ohne regelfrage.spiel: im Freitext waehlt er weiter kein Spiel (REQ-SPF-12 (6));
+        steht es ueber STANDARD_SPIEL fest, faellt sein Name aus der Suchanfrage."""
         self.pipe.valves.STANDARD_SPIEL = A
         text = self.chat(self.FRAGE, sprache=True)
-        self.assertEqual(self.frage_embeds(), [[self.FRAGE]])
+        self.assertEqual(self.frage_embeds(), [["Wie verdiene ich Geld?"]])
         self.assertNotIn("Quelle:", text)                          # Sprache: keine Fusszeile
 
     def test_req_son_5_nichts_uebrig_pipe(self):
@@ -1183,14 +1182,21 @@ class TestSuchanfragePipe(SuchanfrageBasis):
         self.assertIn("*Quelle: Food Chain Magnate,", text)
         self.assertEqual(len(self.llm_bekam), 1)
 
-    def test_req_son_8_regelfrage_spiel_bleibt_unveraendert(self):
-        """[REQ-SON-8] (2) Aufruf mit regelfrage.spiel (Home Assistant), Brass markiert: die Suchanfrage ist der
-        Suchtext (E2), auch wenn er den Namen des Spiels nennt."""
-        self.chat("Wie viel Geld bei Brass?", spiel="Brass")
-        self.assertEqual(self.frage_embeds(), [["Wie viel Geld bei Brass?"]])
-        self.post_mock.reset_mock()
-        self.chat(self.FRAGE, spiel="Food Chain Magnate", sprache=True)
-        self.assertEqual(self.frage_embeds(), [[self.FRAGE]])
+    def test_req_son_16_home_assistant_sucht_ohne_namen_antwortet_mit_dem_originaltext(self):
+        """[REQ-SON-16] Aufruf mit regelfrage.spiel (Home Assistant), mit und ohne Sprachmodus: gesucht wird ohne den
+        Namen, auch wenn die Spracherkennung ihn getrennt oder zusammen schreibt; das Antwortmodell bekommt den
+        Text. Der Name eines anderen Spiels bleibt stehen."""
+        for frage, spiel, sprache, soll in (
+                ("Wie viel Geld bei Brass?", "Brass", False, "Wie viel Geld?"),
+                (self.FRAGE, "Food Chain Magnate", True, "Wie verdiene ich Geld?"),
+                ("Wie verdiene ich Geld bei Foodchain Magnate?", "Foodchain Magnate", True, "Wie verdiene ich Geld?"),
+                ("Wie verdiene ich Geld bei Brass?", "Food Chain Magnate", True, "Wie verdiene ich Geld bei Brass?"),
+                ("Wie verdiene ich Geld?", "Food Chain Magnate", True, "Wie verdiene ich Geld?")):
+            with self.subTest(frage=frage, spiel=spiel):
+                self.post_mock.reset_mock()
+                self.chat(frage, spiel=spiel, sprache=sprache)
+                self.assertEqual(self.frage_embeds(), [[soll]])
+                self.assertTrue(self.llm_bekam[-1]["messages"][-1]["content"].endswith(f"Frage: {frage}"))
 
     def test_req_son_8_rueckfrage_und_bestaetigung_suchen_nicht(self):
         """[REQ-SON-8] (4) Rueckfragen, Ansage, Bestaetigungen suchen nicht: kein Embedding, kein LLM."""
