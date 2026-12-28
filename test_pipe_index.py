@@ -1269,9 +1269,9 @@ class TestSchnittstelle12(PipeIndexBasis):
     clone_mit = TestDeployment.clone_mit
 
     def test_req_son_14_schnittstelle_und_suchanfrage_in_der_pruefliste(self):
-        """[REQ-SON-14] rag.SCHNITTSTELLE und MIN_SCHNITTSTELLE sind gleich (13: Sprachprompt), suchanfrage steht in
+        """[REQ-SON-14] rag.SCHNITTSTELLE und MIN_SCHNITTSTELLE sind gleich (14: Hoerfehler), suchanfrage steht in
         _RAG_INDEX_WEG."""
-        self.assertEqual((rag.SCHNITTSTELLE, op.MIN_SCHNITTSTELLE), (13, 13))
+        self.assertEqual((rag.SCHNITTSTELLE, op.MIN_SCHNITTSTELLE), (14, 14))
         self.assertIn("suchanfrage", op._RAG_INDEX_WEG)
 
     def test_req_son_14_rag_mit_schnittstelle_11_ergibt_meldung_statt_typeerror(self):
