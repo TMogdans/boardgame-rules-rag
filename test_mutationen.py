@@ -96,6 +96,7 @@ ODT = ("test_suche.py", "test_pipe_index.py")
 # Tests der Mitschrift (Mutationen MS*)
 MST = ("test_mitschrift.py",)
 # Tests zum Regeltext auf Vision-Seiten (Mutationen FT*)
+HFT = ("test_hoerfehler.py",)
 SPT = ("test_prompt.py", "test_pipe_index.py")
 GLT = ("test_gliederung.py", "test_spiele.py", "test_ingest_buch.py")
 FTT = ("test_spiele.py", "test_ingest_buch.py")
@@ -572,7 +573,7 @@ MUTATIONEN = [
      "openwebui_pipe.py", '                self._spiel_aus_verlauf, messages, v, not rf.get("sprache"))',
      "                self._spiel_aus_verlauf, messages, v, True)"),
     ("SPF17 MIN_SCHNITTSTELLE bleibt 10",
-     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 13 ", "MIN_SCHNITTSTELLE = 10 "),
+     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 14 ", "MIN_SCHNITTSTELLE = 10 "),
     # Fassung 4a: laengster Titel gewinnt (E5, REQ-SPF-18), gemeinsame Schreibweise (E6, REQ-SPF-7/-10, A27, A28)
     ("SPF18a Verdraengung nur durch markierte Spiele",
      "rag.py", "(a, b) != (i, j) and name not in andere\n",
@@ -1103,6 +1104,16 @@ MUTATIONEN = [
      "            async with contextlib.aclosing(self._antworte(body, __task__)) as stuecke:\n                async for stueck in stuecke:",
      "            if True:\n                async for stueck in self._antworte(body, __task__):", MST),
     # ---- Regeltext auf Vision-Seiten (auto_ingest.fliesstext) ----
+    # ---- Hoerfehler ----
+    ("HF1 auch bekannte Woerter ersetzen", "rag.py", " and m.group().lower() not in schatz]", "]", HFT),
+    ("HF2 bei mehreren Kandidaten raten", "rag.py", "len(code) >= 3 and len(gemeint) == 1", "len(code) >= 3 and gemeint", HFT),
+    ("HF3 kurze Codes reichen", "rag.py", "if len(code) >= 3 and", "if", HFT),
+    ("HF4 Satzanfang wird ersetzt", "rag.py", "m.group()[0].isupper() and frage[:m.start()].strip() and", "m.group()[0].isupper() and", HFT),
+    ("HF5 auch im getippten Chat", "openwebui_pipe.py", '            if rf.get("sprache"):\n                extra["verhoert"]', '            if True:\n                extra["verhoert"]', HFT),
+    ("HF6 auch bei englischen Heften", "openwebui_pipe.py", 's["spiel_id"] == spiel_id and s.get("sprache") == "de"', 's["spiel_id"] == spiel_id', HFT),
+    ("HF7 Modell bekommt weiter das falsche Wort", "openwebui_pipe.py", "such, frage = wort.sub(gemeint, such), wort.sub(gemeint, frage)", "such = wort.sub(gemeint, such)", HFT),
+    ("HF8 Wortschatz veraltet nach neuem Index", "openwebui_pipe.py", "if key != self._wortschatz_key:", "if self._wortschatz is None:", HFT),
+    ("HF9 Deutung wird verschwiegen", "openwebui_pipe.py", "        if verhoert:\n            # Sagen", "        if False:\n            # Sagen", HFT),
     # ---- Sprachantwort ----
     ("SPR1 Sprachprompt wirkt nicht", "rag.py", "SPRACH_PROMPT if sprache else system_prompt()", "system_prompt()", SPT),
     ("SPR2 Sprachprompt auch im getippten Chat", "openwebui_pipe.py", '{"sprache": bool(rf.get("sprache"))}', '{"sprache": True}', SPT),
@@ -1229,9 +1240,9 @@ MUTATIONEN = [
     ("SON20 Pipe nimmt das Spiel des Verlaufs statt des gewaehlten dieser Antwort", "openwebui_pipe.py",
      "                                                        name)",
      "                                                        vorher or name)", SO),
-    ("SON21 MIN_SCHNITTSTELLE bleibt 11", "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 13 ", "MIN_SCHNITTSTELLE = 11 ", SO),
+    ("SON21 MIN_SCHNITTSTELLE bleibt 11", "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 14 ", "MIN_SCHNITTSTELLE = 11 ", SO),
     ("SON22 suchanfrage fehlt in _RAG_INDEX_WEG", "openwebui_pipe.py",
-     '"fundstelle", "chat_wechsel", "suchanfrage")', '"fundstelle", "chat_wechsel")', SO),
+     '"fundstelle", "chat_wechsel", "suchanfrage", "wortschatz"', '"fundstelle", "chat_wechsel", "wortschatz"', SO),
     ("SON23 Apostroph-s der Nennung bleibt stehen", "rag.py",
      '    rechts = re.sub(r"^[\'\\u2019]s\\b", "", rechts)                  # (c) Apostroph-s der Nennung\n',
      '', SO),
@@ -1247,7 +1258,7 @@ MUTATIONEN = [
     ("SON29 Doppeltrenner im ganzen Rest zusammengezogen", "rag.py",
      "    if not _WORT.search(rest):\n        return frage\n    return rest",
      '    rest = re.sub(r"([,;:])\\1+", r"\\1", rest)\n' + "    if not _WORT.search(rest):\n        return frage\n    return rest", SO),
-    ("SON26 SCHNITTSTELLE bleibt 11", "rag.py", "SCHNITTSTELLE = 13 ", "SCHNITTSTELLE = 11 ", SO),
+    ("SON26 SCHNITTSTELLE bleibt 11", "rag.py", "SCHNITTSTELLE = 14 ", "SCHNITTSTELLE = 11 ", SO),
     # ---- Mehr-Buecher-Bestand (Spec mehrbuch-bestand, REQ-MB-1..29) ----
     # MBB10d, MBB23d, MBB23e: seit test_kritiker_luecken.py (Docling-Attrappe, Slug mit vorhandener
     # Buchdatei) mit rotem Test.
@@ -1850,7 +1861,7 @@ MUTATIONEN = [
      "stand[0] != rag.fingerprint(wissen, konfig):"),
     # REQ-ERG-11
     ("ERG11 MIN_SCHNITTSTELLE zieht nicht nach",
-     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 13 ", "MIN_SCHNITTSTELLE = 8 "),
+     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 14 ", "MIN_SCHNITTSTELLE = 8 "),
     # REQ-ERG-12
     ("ERG12a Messprotokoll ohne herkunft",
      "messung/lauf.py", '        if any(h.get("herkunft") == "ergaenzung" for h, _ in erg["hits"]):', "        if False:"),
@@ -1921,7 +1932,7 @@ MUTATIONEN = [
      "rag.py", "        if os.path.lexists(erg):\n            dateien.append(erg)", "        if False:\n            dateien.append(erg)"),
     # REQ-ERGMB-12
     ("ERGMB12 MIN_SCHNITTSTELLE bleibt beim Stand vor der Buch-Ergaenzung",
-     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 13 ", "MIN_SCHNITTSTELLE = 9 "),
+     "openwebui_pipe.py", "MIN_SCHNITTSTELLE = 14 ", "MIN_SCHNITTSTELLE = 9 "),
     # REQ-ERGMB-16
     ("ERGMB16 Altbestand-Pruefung im Mehr-Buecher-Zweig wieder eingeschaltet",
      "openwebui_pipe.py", "        if stand_buecher is None and stand_wissen is not None:", "        if stand_wissen is not None:"),
