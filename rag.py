@@ -1369,9 +1369,10 @@ _FTS_SQL = ("CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5("
 _NEUE_SPALTEN = {
     "chunks": (("buch_id", "TEXT"), ("fassung", "TEXT"), ("sprache", "TEXT"), ("abschnittspfad", "TEXT"),
                ("inhaltsart", "TEXT"), ("seite_pdf", "INTEGER"), ("seiten", "TEXT"), ("buch_pos", "INTEGER"),
-               ("herkunft", "TEXT")),
+               ("herkunft", "TEXT"), ("gegliedert", "INTEGER")),
     "spiele": (("buecher", "TEXT"), ("fassungsregeln", "TEXT"), ("im_freitext", "INTEGER")),
 }
+# gegliedert: 1 = Stueck aus einem Eintrag mit Feld "abschnitte" (gliederung.py), abschnittspfad gesetzt.
 # im_freitext (Spec spiel-freitext, REQ-SPF-1/-2): 1 = Spiel zaehlt im Chat auch im Freitext. Nach demselben
 # Muster: NULL (Index vom Stand davor, read-only nicht migrierbar) und 0 heissen "nicht markiert" (REQ-SPF-3).
 # Ein Stand je Buch: Ersetzen/Hinzufuegen bettet nur das betroffene Buch ein (REQ-MB-8/-9).
@@ -1420,11 +1421,16 @@ def index_konfig(embed_model=None, size=None, overlap=None):
 def fingerprint(pfad, konfig):
     """Datei-Hash + Konfiguration. mtime taugt nicht (cp -p, Restore)."""
     import hashlib
-    h = hashlib.sha256()
+    h, gegliedert = hashlib.sha256(), False
     with open(pfad, "rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            h.update(block)
+        for zeile in f:
+            h.update(zeile)
+            gegliedert = gegliedert or b'"abschnitte": [' in zeile
     h.update(b"\0" + konfig.encode())
+    if gegliedert:
+        # Nur gegliederte Dateien bekommen einen anderen Stand: Code ohne Gliederung und dieser halten den Index
+        # des jeweils anderen dann nicht fuer aktuell. Zahl erhoehen, wenn sich gliederung_stuecke() aendert.
+        h.update(b"\0gliederung 1")
     return h.hexdigest()
 
 
@@ -1490,11 +1496,20 @@ def indexiere_stuecke(rohchunks, size=None, overlap=None):
 
     Anders als dort ohne DROP_TYPES: der Index nimmt alle Typen auf.
     """
+    return [s[:3] for s in stuecke_mit_pfad(rohchunks, size, overlap)]
+
+
+def stuecke_mit_pfad(rohchunks, size=None, overlap=None):
+    """Wie indexiere_stuecke, dazu der Abschnittspfad: [(seite, typ, stueck, pfad)]. pfad ist None ausser bei
+    gegliederten Eintraegen (Feld "abschnitte"); deren Stuecke beginnen mit dem Pfad."""
     out = []
     for c in rohchunks:
         seite = chunk_seite(c)
+        if c.get("abschnitte"):
+            out += [(seite, c.get("typ"), titelvorsatz(p) + t, p) for p, t in gliederung_stuecke(c)]
+            continue
         for stueck in zerteile(c["text"], size, overlap):
-            out.append((seite, c.get("typ"), stueck))
+            out.append((seite, c.get("typ"), stueck, None))
     return out
 
 
@@ -1530,6 +1545,59 @@ def freitext_zeile(meta):
     return "    im Freitext: " + ", ".join(formen)
 
 
+STUECK_ZIEL, STUECK_MAX = 400, 600     # Zeichen je gegliedertem Stueck; ein Satz wird nie zerschnitten
+
+
+def _saetze(zeile):
+    """Lange Zeile an Satzenden in Teile um STUECK_ZIEL Zeichen; kurze bleiben ganz."""
+    if len(zeile) <= STUECK_MAX:
+        return [zeile]
+    aus, akt = [], ""
+    for satz in re.split(r"(?<=[.!?:])\s+", zeile):
+        if akt and len(akt) + len(satz) > STUECK_ZIEL:
+            aus.append(akt)
+            akt = ""
+        akt = (akt + " " + satz).strip()
+    return aus + ([akt] if akt else [])
+
+
+def gliederung_stuecke(c):
+    """[(pfad, text)] eines Eintrags mit Feld "abschnitte" (gliederung.py): geschnitten an Ueberschriften,
+    Zeilen- und Satzenden statt nach Zeichen. Die Ueberschrift selbst steht im Pfad, nicht im Text.
+
+    Passt eine Marke nicht mehr zum Text (von Hand geaendert), wird abgebrochen: sonst hinge ein Absatz still
+    unter der falschen Ueberschrift."""
+    import gliederung
+    zeilen, marken = c["text"].split("\n"), {}
+    for zeile, pfad, kopf in c["abschnitte"]:
+        if zeile >= len(zeilen) or (kopf and gliederung.norm(zeilen[zeile]) != gliederung.norm(pfad[-1])):
+            raise KonfigFehler(f"Eintrag {c.get('id', '?')!r} (Seite {c.get('seite')}): Feld 'abschnitte' passt nicht "
+                               f"mehr zum Text (Zeile {zeile}, erwartet {pfad[-1:]}). Nach einer Aenderung am Text "
+                               "gliederung.py fuer dieses Heft neu laufen lassen.")
+        marken[zeile] = ([titelnorm(t) for t in pfad], kopf)
+    out, akt, pfad = [], [], []
+
+    def ab():
+        if akt:
+            out.append((pfad, "\n".join(akt)))
+            akt.clear()
+
+    for i, zeile in enumerate(zeilen):
+        if i in marken:
+            ab()
+            pfad, kopf = marken[i]
+            if kopf:
+                continue
+        for teil in _saetze(zeile.strip()):
+            if not teil:
+                continue
+            if akt and sum(map(len, akt)) + len(teil) > STUECK_ZIEL:
+                ab()
+            akt.append(teil)
+    ab()
+    return out
+
+
 def aktualisiere_spiel(con, spiel_id, data_dir=None, meldungen=None):
     """Stand eines Spiels fuer die aktuelle Konfiguration herstellen.
 
@@ -1560,7 +1628,7 @@ def aktualisiere_spiel(con, spiel_id, data_dir=None, meldungen=None):
     roh = lies_spiel_chunks(spiel_id, data_dir)
     erg = lies_ergaenzung(spiel_id, data_dir)
     # Ergaenzung mit zerteile() und derselben CHUNK_SIZE/CHUNK_OVERLAP wie die Wissensbasis (REQ-ERG-4)
-    erg_stuecke = indexiere_stuecke(erg) if erg else []
+    erg_stuecke = stuecke_mit_pfad(erg) if erg else []
     if erg and meldungen is not None:
         meldungen.append(f"    ergaenzung: {len(erg_stuecke)} Haeppchen")
     konfig = index_konfig()
@@ -1573,13 +1641,13 @@ def aktualisiere_spiel(con, spiel_id, data_dir=None, meldungen=None):
     if alt and alt[0] == fp:
         con.commit()
         return "aktuell", alt[1]
-    stuecke = indexiere_stuecke(roh)
+    stuecke = stuecke_mit_pfad(roh)
     if not stuecke:
         raise KonfigFehler(f"{spiel_id}: knowledge.jsonl ergibt keinen einzigen Chunk.")
     n_wissen = len(stuecke)
     stuecke += erg_stuecke                     # hinter der Wissensbasis, in Dateifolge (REQ-ERG-4)
     # Erst einbetten, dann schreiben: bricht Ollama ab, bleibt der alte Stand stehen.
-    embs = l2norm(embed_gebatcht([s for _, _, s in stuecke])).astype("<f4")
+    embs = l2norm(embed_gebatcht([s[2] for s in stuecke])).astype("<f4")
     if len(embs) != len(stuecke):
         raise RuntimeError(f"{spiel_id}: {len(stuecke)} Texte, aber {len(embs)} Embeddings.")
     fts = _hat_fts(con)
@@ -1589,10 +1657,12 @@ def aktualisiere_spiel(con, spiel_id, data_dir=None, meldungen=None):
                         "(SELECT id FROM chunks WHERE spiel_id=? AND konfig=?)", (spiel_id, konfig))
         con.execute("DELETE FROM chunks WHERE spiel_id=? AND konfig=?", (spiel_id, konfig))
         con.execute("DELETE FROM buch_staende WHERE spiel_id=? AND konfig=?", (spiel_id, konfig))
-        for pos, ((seite, typ, text), e) in enumerate(zip(stuecke, embs)):
-            cur = con.execute("INSERT INTO chunks (spiel_id, konfig, pos, seite, typ, text, emb) "
-                              "VALUES (?,?,?,?,?,?,?)",
-                              (spiel_id, konfig, pos, json.dumps(seite), typ, text, e.tobytes()))
+        for pos, ((seite, typ, text, pfad), e) in enumerate(zip(stuecke, embs)):
+            cur = con.execute("INSERT INTO chunks (spiel_id, konfig, pos, seite, typ, text, emb, abschnittspfad, "
+                              "gegliedert) VALUES (?,?,?,?,?,?,?,?,?)",
+                              (spiel_id, konfig, pos, json.dumps(seite), typ, text, e.tobytes(),
+                               None if pfad is None else json.dumps(pfad, ensure_ascii=False),
+                               None if pfad is None else 1))
             if fts:
                 con.execute("INSERT INTO chunks_fts (rowid, text, tag) VALUES (?,?,?)",
                             (cur.lastrowid, text, fts_tag(spiel_id, konfig)))
@@ -1615,6 +1685,12 @@ def buch_stuecke(rohchunks, buch, size=None, overlap=None):
     size, overlap = pruefe_chunk_konfiguration(size, overlap)
     out = []
     for c in rohchunks:
+        if c.get("abschnitte"):                 # gegliederter Eintrag: eine Seite, viele Pfade
+            s = chunk_seite(c)
+            out += [{"seite": s, "seite_pdf": c.get("seite_pdf"), "seiten": [] if s is None else [s],
+                     "typ": c.get("typ"), "text": titelvorsatz(p) + t, "abschnittspfad": p,
+                     "inhaltsart": inhaltsart_fuer(buch, p), "gegliedert": 1} for p, t in gliederung_stuecke(c)]
+            continue
         pfad = list(c.get("abschnittspfad") or [])
         vorsatz = titelvorsatz(pfad)
         art = inhaltsart_fuer(buch, pfad)
@@ -1744,11 +1820,12 @@ def _aktualisiere_buecher(con, meta, data_dir, meldungen):
                 for i, (s, e) in enumerate(zip(stuecke, embs)):
                     cur = con.execute(
                         "INSERT INTO chunks (spiel_id, konfig, pos, seite, typ, text, emb, buch_id, fassung, sprache, "
-                        "abschnittspfad, inhaltsart, seite_pdf, seiten, buch_pos, herkunft) "
-                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        "abschnittspfad, inhaltsart, seite_pdf, seiten, buch_pos, herkunft, gegliedert) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (spiel_id, konfig, frei, json.dumps(s["seite"]), s["typ"], s["text"], e.tobytes(), bid,
                          b["fassung"], b["sprache"], json.dumps(s["abschnittspfad"], ensure_ascii=False),
-                         s["inhaltsart"], s["seite_pdf"], json.dumps(s["seiten"]), i, s.get("herkunft")))
+                         s["inhaltsart"], s["seite_pdf"], json.dumps(s["seiten"]), i, s.get("herkunft"),
+                         s.get("gegliedert")))
                     frei += 1
                     if fts:
                         con.execute("INSERT INTO chunks_fts (rowid, text, tag) VALUES (?,?,?)",
@@ -1950,7 +2027,8 @@ def lade_spiel(con, spiel_id, drop=frozenset(), konfig=None):
     # herkunft fehlt in einem Index vom Stand vor der Ergaenzungsdatei, der read-only (Pipe-Mount) nicht
     # migriert werden kann -- dann ist jede Zeile Wissensbasis (REQ-ERG-6)
     herkunft = "herkunft" if _hat_spalte(con, "chunks", "herkunft") else "NULL"
-    zeilen = con.execute(f"SELECT id, spiel_id, seite, typ, text, emb, {herkunft} FROM chunks "
+    pfad = "abschnittspfad" if _hat_spalte(con, "chunks", "gegliedert") else "NULL"   # Altbestand: nur gegliedert
+    zeilen = con.execute(f"SELECT id, spiel_id, seite, typ, text, emb, {herkunft}, {pfad} FROM chunks "
                          "WHERE spiel_id=? AND konfig=? ORDER BY pos", (spiel_id, konfig)).fetchall()
     pruefe_typ_feld([{"typ": z[3]} for z in zeilen if z[3] is not None], drop)
     zeilen = [z for z in zeilen if z[3] not in drop]
@@ -1960,6 +2038,8 @@ def lade_spiel(con, spiel_id, drop=frozenset(), konfig=None):
     for c, z in zip(chunks, zeilen):
         if z[6] is not None:
             c["herkunft"] = z[6]
+        if z[7] is not None:
+            c.update(abschnittspfad=json.loads(z[7]), gegliedert=True)
     embs = np.frombuffer(b"".join(z[5] for z in zeilen), dtype="<f4").reshape(len(zeilen), stand[0])
     return chunks, embs.astype(np.float32, copy=False)
 
@@ -1989,8 +2069,9 @@ def _lade_buecher(con, spiel_id, drop, konfig, dim, buecher, regeln):
     # herkunft (REQ-ERGMB-5): Ergaenzungs-Haeppchen tragen sie in der Zeile; ein Index ohne die Spalte (Stand vor
     # der Ergaenzungsdatei, read-only nicht migrierbar) hat nur Buch-Haeppchen
     sp_herkunft = "herkunft" if _hat_spalte(con, "chunks", "herkunft") else "NULL"
+    sp_gegliedert = "gegliedert" if _hat_spalte(con, "chunks", "gegliedert") else "NULL"
     zeilen = con.execute("SELECT id, spiel_id, seite, typ, text, emb, buch_id, fassung, sprache, abschnittspfad, "
-                         f"inhaltsart, seite_pdf, seiten, {sp_herkunft} FROM chunks WHERE spiel_id=? AND konfig=? "
+                         f"inhaltsart, seite_pdf, seiten, {sp_herkunft}, {sp_gegliedert} FROM chunks WHERE spiel_id=? AND konfig=? "
                          "ORDER BY pos", (spiel_id, konfig)).fetchall()
     # DROP_TYPES gilt nur fuer Altbestaende (REQ-MB-30): hier filtert inhaltsart, typ ist kein Ballast-Filter
     titel = {b["buch_id"]: b.get("titel") or b["buch_id"] for b in buecher}
@@ -2019,6 +2100,8 @@ def _lade_buecher(con, spiel_id, drop, konfig, dim, buecher, regeln):
                        "seiten": list(lies(z[12])), "hinweis": hinweis})
         if z[13] is not None:
             chunks[-1]["herkunft"] = z[13]     # Ergaenzungs-Haeppchen: dasselbe Dict plus herkunft (REQ-ERGMB-5)
+        if z[14]:
+            chunks[-1]["gegliedert"] = True
     embs = np.frombuffer(b"".join(behalten), dtype="<f4").reshape(len(behalten), dim)
     return chunks, embs.astype(np.float32, copy=False)
 
@@ -2165,6 +2248,82 @@ def filter_auswahl(chunks, filter):
     return np.asarray(auswahl, dtype=np.intp)
 
 
+ZWEIG_ERSTER, ZWEIG_WEITERE, LIEFERUNG_MAX = 4000, 2500, 7000     # Zeichen, gemessen 2026-12-26
+
+
+def _zweig(i, chunks, grenze):
+    """Positionen des groessten Oberabschnitts um chunks[i], der noch in `grenze` Zeichen passt.
+
+    Von aussen nach innen gesucht: "Charakter erstellen" kommt mit allen Schritten darunter. Ist schon der eigene
+    Abschnitt zu lang, das Stueck mit seinen Nachbarn im selben Abschnitt."""
+    c = chunks[i]
+    buch, pfad = (c.get("buch_id"), c.get("fassung")), c["abschnittspfad"]
+    heft = [j for j, d in enumerate(chunks) if d.get("gegliedert") and (d.get("buch_id"), d.get("fassung")) == buch]
+    # nach Seite, nicht nach Dateifolge: nachgetragene Seiten stehen am Dateiende (stabil: je Seite bleibt die Folge)
+    heft.sort(key=lambda j: _heftseite(chunks[j]))
+    for tiefe in range(1, len(pfad) + 1):
+        zweig = [j for j in heft if chunks[j]["abschnittspfad"][:tiefe] == pfad[:tiefe]]
+        if sum(len(_ohne_pfad(chunks[j])) for j in zweig) <= grenze:
+            return zweig
+    eigene = [j for j in heft if chunks[j]["abschnittspfad"] == pfad]
+    p = eigene.index(i)
+    return eigene[max(0, p - 1):p + 2]
+
+
+def _heftseite(c):
+    """Gedruckte Seite; Seiten ohne arabische Zahl (Umschlag, Vorspann) nach PDF-Seite davor."""
+    s = c.get("seite")
+    return (1, s) if isinstance(s, int) else (0, c.get("seite_pdf") or 0)
+
+
+def _ohne_pfad(c):
+    return c["text"][len(titelvorsatz(c["abschnittspfad"])):]
+
+
+def _bloecke(positionen, chunks):
+    """[(Stueck fuer den Quellenkopf, Text)] je Seite; der Pfad steht nur da, wo er wechselt."""
+    aus, vor = [], None
+    for j in positionen:
+        c = chunks[j]
+        ort = (c.get("seite"), c.get("seite_pdf"))
+        neu = not aus or aus[-1][2] != ort
+        text = c["text"] if neu or c["abschnittspfad"] != vor else _ohne_pfad(c)
+        vor = c["abschnittspfad"]
+        if neu:
+            aus.append([c, text, ort])
+        else:
+            aus[-1][1] += "\n" + text
+    return [(c, t) for c, t, _ in aus]
+
+
+def liefere_zweige(treffer, chunks):
+    """Suche findet kleine Stuecke, geliefert wird ihr Oberabschnitt: [(Position, Wert)] -> [(chunk, Wert)].
+
+    Gegliederte Treffer tragen "lieferung" = [(Stueck, Text)] fuer baue_kontext(); [] heisst: steht schon in der
+    Lieferung eines besseren Treffers. Was nicht mehr in LIEFERUNG_MAX passt, faellt aus den Treffern -- sonst
+    nennte die Fusszeile eine Stelle, die das Modell nie gesehen hat. Ohne gegliederte Treffer unveraendert."""
+    if not any(chunks[i].get("gegliedert") for i, _ in treffer):
+        return [(chunks[i], w) for i, w in treffer]
+    aus, geliefert, summe = [], set(), 0
+    for i, wert in treffer:
+        c = chunks[i]
+        if i in geliefert:
+            aus.append(({**c, "lieferung": []}, wert))
+            continue
+        neu, lieferung = [], None
+        laenge = len(c["text"])
+        if c.get("gegliedert"):
+            neu = [j for j in _zweig(i, chunks, ZWEIG_WEITERE if geliefert else ZWEIG_ERSTER) if j not in geliefert]
+            lieferung = _bloecke(neu, chunks)
+            laenge = sum(len(t) for _, t in lieferung)
+        if aus and summe + laenge > LIEFERUNG_MAX:
+            continue
+        summe += laenge
+        geliefert.update(neu)
+        aus.append((c if lieferung is None else {**c, "lieferung": lieferung}, wert))
+    return aus
+
+
 def retrieve(query, chunks=None, embs=None, k=TOP_K, spiel_id=None, index=None, filter=None):
     """Top-k (chunk, score) zur Frage.
 
@@ -2205,20 +2364,20 @@ def retrieve(query, chunks=None, embs=None, k=TOP_K, spiel_id=None, index=None, 
         fusion = rrf([vektor, bm25_rangfolge(con, query, chunks, CANDIDATES)])
         if not RERANK:
             punkte = dict(fusion)
-            return [(chunks[i], float(punkte[i])) for i in ohne_doppel(punkte, chunks, k)]
+            return liefere_zweige([(i, float(punkte[i])) for i in ohne_doppel(punkte, chunks, k)], chunks)
         cand = ohne_doppel([i for i, _ in fusion], chunks, CANDIDATES)
         scores = get_reranker().predict([[query, chunks[i]["text"]] for i in cand])
         ranked = sorted(zip(cand, scores), key=lambda x: -x[1])[:k]
-        return [(chunks[i], float(s)) for i, s in ranked]
+        return liefere_zweige([(i, float(s)) for i, s in ranked], chunks)
     if RERANK:
         # 1. Stufe: grob CANDIDATES per Embedding holen
         cand = ohne_doppel((int(i) for i in rangfolge(sims)), chunks, CANDIDATES)
         # 2. Stufe: Cross-Encoder bewertet jedes Frage-Chunk-Paar einzeln
         scores = get_reranker().predict([[query, chunks[i]["text"]] for i in cand])
         ranked = sorted(zip(cand, scores), key=lambda x: -x[1])[:k]
-        return [(chunks[i], float(s)) for i, s in ranked]
+        return liefere_zweige([(i, float(s)) for i, s in ranked], chunks)
     order = ohne_doppel(rangfolge(sims), chunks, k)
-    return [(chunks[i], float(sims[i])) for i in order]
+    return liefere_zweige([(i, float(sims[i])) for i in order], chunks)
 
 
 # ---------- Antwort vom LLM ----------
@@ -2279,8 +2438,10 @@ def quellenkopf(h):
 
 def baue_kontext(hits):
     """Quellenbloecke mit Kopf "[doc, Seite N]" -- fuer Antwort UND Entscheidungsschritt dieselben.
-    Mehr-Buecher-Bestand: Kopf "[Buch (Fassung), S. N]" aus fundstelle()."""
-    return "\n\n".join(f"[{quellenkopf(h)}]\n{h['text']}" for h, _ in hits)
+    Mehr-Buecher-Bestand: Kopf "[Buch (Fassung), S. N]" aus fundstelle(). Gegliederte Treffer bringen ihren
+    Oberabschnitt mit (liefere_zweige), je Seite ein Block."""
+    bloecke = [b for h, _ in hits for b in (h["lieferung"] if "lieferung" in h else [(h, h["text"])])]
+    return "\n\n".join(f"[{quellenkopf(h)}]\n{text}" for h, text in bloecke)
 
 
 def abgerufene_seiten(hits):

@@ -253,6 +253,33 @@ naechsten Treffer ruecken nach; auch fuer `HYBRID` und `RERANK`. Gemessen an 321
 Treffern, keine verliert ihre Soll-Seite, keine gewinnt eine. Default aus, damit die Zahlen gleich
 zu ed36f99 bleiben.
 
+**Gliederung:** Beim Einlesen erkennt `gliederung.py`, welche Ueberschrift unter welcher steht (Lesezeichen,
+Nummern, Schriftgroesse, Kapitelname am Seitenrand), gibt das Inhaltsverzeichnis zum Gegenlesen aus und schreibt es
+als Feld `abschnitte` an die Eintraege; der Text bleibt unveraendert. Der Indexbau schneidet solche Eintraege an
+Ueberschriften, Zeilen- und Satzenden (um 400 Zeichen, unabhaengig von `CHUNK_SIZE`) und stellt jedem Stueck seinen
+ganzen Pfad voran. Gesucht wird in den kleinen Stuecken, das Modell bekommt den groessten Oberabschnitt darum herum, der
+in 4.000 Zeichen passt (weitere Treffer 2.500, zusammen 7.000): "Charakter erstellen" kommt mit allen Schritten.
+Gemessen mit `TOP_K=6` an 202 beantwortbaren Fragen gegen den Schnitt nach Zeichen (`TOP_K=4`); wie viel es bringt, haengt
+stark vom Antwortmodell ab:
+
+| Antwortmodell | richtig | falsch | Antwortzeit typisch / max. |
+|---|---|---|---|
+| `gemma3:12b-it-qat` | 49 -> 54 % (nicht gesichert) | 11 -> 12 % | 1,3 / 6,5 -> 1,6 / 14 s |
+| `gemma4:12b-it-qat` | 57 -> 72 % (+15, 95 %: +9 bis +22) | 17 -> 10 % | 1,7 / 22 -> 2,7 / 34 s |
+
+Bei 17 Fragen ohne Antwort im Heft wurde mit Gliederung nichts erfunden.
+Hefte ohne Textschicht oder Ueberschriften werden weiter nach Zeichen geschnitten. Schon eingelesene Hefte nachtragen
+(ohne Bildbeschreibung und Sprachmodell), danach `rag.py index`:
+
+```bash
+python gliederung.py <spiel_id> [<buch_id>] --pdf <heft.pdf>
+```
+
+Wer den Text eines gegliederten Eintrags von Hand aendert, laesst den Befehl noch einmal laufen; passt die Gliederung
+nicht mehr zum Text, bricht der Indexbau mit einem Hinweis ab.
+Zurueck auf einen Stand ohne Gliederung: Code zuruecksetzen, `rag.py index --alle` (gegliederte Hefte haben einen eigenen
+Stand und werden dabei neu eingebettet; das Feld `abschnitte` stoert den alten Code nicht), `TOP_K` wieder auf 4.
+
 **Suche pro Spiel:** `retrieve(frage, spiel_id=...)` laedt nur die Zeilen dieses Spiels
 und rankt dann -- der Filter wirkt vor dem Ranking, ein fremdes Spiel kann keine Treffer
 verdraengen. `python rag.py ask --spiel food-chain-magnate "Wie verdiene ich Geld?"`
@@ -747,6 +774,8 @@ und statt der Einzeldatei das ganze `data/` read-only mounten:
 ```ini
 Volume=/var/home/USER/rag-lab/data:/rag/data:ro,z
 ```
+
+Mit gegliederten Heften (Feld `abschnitte`, siehe "Gliederung") das Valve `TOP_K` auf 6 stellen, so ist es gemessen.
 
 Den Index baut der Host (`rag.py index --alle`) mit **denselben** `CHUNK_SIZE`,
 `CHUNK_OVERLAP` und `EMBED_MODEL` wie in den Valves; die Pipe liest nur und bettet nur

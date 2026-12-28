@@ -65,6 +65,7 @@ import rag  # noqa: E402
 import auto_ingest  # noqa: E402
 import classify  # noqa: E402
 import einlesen  # noqa: E402
+import gliederung  # noqa: E402
 import openwebui_pipe as op  # noqa: E402
 import pymupdf  # noqa: E402  -- Pflicht (A24); fehlt es, ist der Bildtest rot
 from docling_attrappe import Label, BoundingBox, CoordOrigin, Prov  # noqa: E402
@@ -792,6 +793,20 @@ class TestSeitenfolge(BuchTest):
         self.assertEqual([(x["seite"], x["haelfte"]) for x in e if x["text"] == satz and x["route"] == "text-roh"], [(1, "rechts")])
         self.assertEqual({x["route"] for x in e if x["seite"] == 1}, {"vision", "text-roh"})
 
+    def test_gliederung_folgt_der_heftreihenfolge(self):
+        """Druckbogen [[4, 1], [2, 3]]: der Text auf Heftseite 2 gehoert zur letzten Ueberschrift von Seite 1,
+        nicht zu der von Seite 4, die im PDF davor steht."""
+        k = [("Aufbau", 1, RECHTS, 30), ("Figur", 1, RECHTS, 14), ("Karten", 2, RECHTS, 14), ("Ende", 1, LINKS, 30)]
+        el = [TextItem(t, s, x, label="section_header") for t, s, x, _ in k] + [TextItem("Weiter im Text der Figur.", 2, LINKS)]
+        zeilen = {s: [{"n": gliederung.norm(t), "t": t, "groesse": g, "fett": False, "x": .1, "y": .5}
+                      for t, q, _, g in k if q == s] for s in (1, 2)}
+        with mock.patch.object(gliederung, "pdf_zeilen", lambda pdf: (zeilen, [], 2)):
+            self.buchlauf(doppel(), [QUER, QUER], el)
+        e = {x["seite"]: x["abschnitte"] for x in self.eintraege(B)}
+        self.assertEqual(e[2], [[0, ["Aufbau", "Figur"], 0]])
+        self.assertEqual(e[3], [[0, ["Aufbau", "Karten"], 1]])
+        self.assertEqual(e[4], [[0, ["Ende"], 1]])
+
     def test_req_ingb_5_schwelle_nicht_ueber_ganze_seite(self):
         """[REQ-INGB-5] Beide Haelften knapp unter der Schwelle (zusammen darueber) -> keine Vision, beide text-roh."""
         t = auto_ingest.FRAGMENT_THRESHOLD
@@ -1433,6 +1448,11 @@ def lade_alt(datei, verz, rag_modul=None):
     return modul
 
 
+def ohne_gliederung(ausgabe):
+    """Die Zeile "Gliederung: ..." kam nach bdc308f dazu (gliederung.py); alles andere bleibt byte-gleich."""
+    return "".join(z for z in ausgabe.splitlines(True) if not z.startswith("Gliederung: keine erkannt"))
+
+
 class TestAltwegeUnveraendert(BuchTest):
     GROESSEN = [(500.0, 700.0), QUER, (500.0, 700.0)]
 
@@ -1479,7 +1499,7 @@ class TestAltwegeUnveraendert(BuchTest):
         if os.path.exists(self.know):
             dateien["knowledge.jsonl"] = roh(self.know)
         modell = [(a, json.dumps(j, sort_keys=True, ensure_ascii=False)) for a, j in self.netz.aufrufe]
-        return {"fehler": fehler, "ausgabe": puffer.getvalue(), "dateien": dateien, "modell": modell,
+        return {"fehler": fehler, "ausgabe": ohne_gliederung(puffer.getvalue()), "dateien": dateien, "modell": modell,
                 "docling": list(self.docling)}
 
     def auto_lauf(self, modul, argv, elemente=None):

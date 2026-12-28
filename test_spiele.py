@@ -41,6 +41,7 @@ for _name in ("docling", "docling.document_converter", "pymupdf"):
 
 import testumgebung  # noqa: F401,E402  -- zuerst: alle Standardpfade der Skripte ins Temp-Verzeichnis
 import rag            # noqa: E402
+import gliederung  # noqa: E402
 import auto_ingest    # noqa: E402
 import ingest         # noqa: E402
 import vision_ingest  # noqa: E402
@@ -274,6 +275,21 @@ class TestAutoIngest(DataDirTest):
         self.lauf(["x.pdf", "--spiel", "Bilderheft"], Doc(viele[:9] + [kopf] + viele[9:20] + [Text(self.SATZ, 2)] + viele[20:]))
         c = [(z["seite"], z["text"]) for z in lies(os.path.join(self.data, "bilderheft", "knowledge.jsonl")) if z["route"] == "text-roh"]
         self.assertEqual(c, [(2, f"Proben\n{self.SATZ}")])
+
+    def test_gliederung_wird_eingetragen(self):
+        """Drei Ueberschriften im Heft: der Eintrag bekommt das Feld "abschnitte", sein Text bleibt wie gelesen."""
+        posten = [("Aufbau", 1), ("Figur", 1), (self.SATZ, 1), ("Ablauf", 2), ("Zug", 2)]
+        texte = [Text(t, p) for t, p in posten]
+        for t in texte:
+            if t.text != self.SATZ:
+                t.label = "section_header"
+        zeilen = {p: [{"n": gliederung.norm(t), "t": t, "groesse": {"Aufbau": 30, "Ablauf": 30}.get(t, 14), "fett": False,
+                       "x": .1, "y": .1 * i} for i, (t, q) in enumerate(posten, 1) if q == p] for p in (1, 2)}
+        with mock.patch.object(gliederung, "pdf_zeilen", lambda pdf: (zeilen, [], 2)):
+            self.lauf(["x.pdf", "--spiel", "Gegliedert"], Doc(texte))
+        e = lies(os.path.join(self.data, "gegliedert", "knowledge.jsonl"))
+        self.assertEqual(e[0]["text"], f"Aufbau\nFigur\n{self.SATZ}")
+        self.assertEqual(e[0]["abschnitte"], [[0, ["Aufbau"], 1], [1, ["Aufbau", "Figur"], 1]])
 
     def test_fliesstext(self):
         f, s = auto_ingest.fliesstext, self.SATZ

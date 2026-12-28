@@ -69,7 +69,7 @@ def _git_nur_lesend(ziel):
     subprocess.run(["git", "init", "-q", ziel], check=True, capture_output=True)
     with open(os.path.join(ziel, ".git", "objects", "info", "alternates"), "w") as f:
         f.write(os.path.join(p.stdout.strip(), "objects") + "\n")
-TESTS = ("test_classify.py", "test_ingest_seite.py", "test_wertung.py", "test_openwebui_pipe.py",
+TESTS = ("test_gliederung.py", "test_classify.py", "test_ingest_seite.py", "test_wertung.py", "test_openwebui_pipe.py",
          "test_spiele.py", "test_index.py", "test_suche.py", "test_eval_spiele.py",
          "test_pipe_index.py", "test_regression.py", "test_zuordnung.py", "test_chat.py",
          "test_pipe_alt.py", "test_judge.py", "test_prompt.py", "test_entscheidung.py",
@@ -96,6 +96,7 @@ ODT = ("test_suche.py", "test_pipe_index.py")
 # Tests der Mitschrift (Mutationen MS*)
 MST = ("test_mitschrift.py",)
 # Tests zum Regeltext auf Vision-Seiten (Mutationen FT*)
+GLT = ("test_gliederung.py", "test_spiele.py", "test_ingest_buch.py")
 FTT = ("test_spiele.py", "test_ingest_buch.py")
 # Tests der gemischten Seiten (Mutationen GS*)
 GST = ("test_classify.py",)
@@ -295,7 +296,7 @@ MUTATIONEN = [
 
     # ---- Persistenter Index, Fingerprint-Invalidierung (test_index.py) ----
     ("F1 Fingerprint ohne Dateiinhalt (nur Konfiguration)",
-     "rag.py", "            h.update(block)\n", "            pass\n"),
+     "rag.py", "            h.update(zeile)\n", "            pass\n"),
     ("F2 Konfiguration ohne EMBED_MODEL",
      "rag.py", '"embed_model": embed_model or EMBED_MODEL,', '"embed_model": "egal",'),
     ("F3 Konfiguration ohne CHUNK_OVERLAP",
@@ -309,9 +310,9 @@ MUTATIONEN = [
     ("F7 Einzelaufruf raeumt fremde Spiele ab",
      "rag.py", "    alle = spiel_ids is None\n", "    alle = True\n"),
     ("F8 erst loeschen, dann einbetten (Abbruch hinterlaesst leeren Stand)",
-     "rag.py", "    embs = l2norm(embed_gebatcht([s for _, _, s in stuecke])).astype(\"<f4\")\n",
+     "rag.py", "    embs = l2norm(embed_gebatcht([s[2] for s in stuecke])).astype(\"<f4\")\n",
      "    con.execute(\"DELETE FROM chunks WHERE spiel_id=? AND konfig=?\", (spiel_id, konfig)); con.commit()\n"
-     "    embs = l2norm(embed_gebatcht([s for _, _, s in stuecke])).astype(\"<f4\")\n"),
+     "    embs = l2norm(embed_gebatcht([s[2] for s in stuecke])).astype(\"<f4\")\n"),
     ("F9 Seite verliert beim Speichern ihren Typ",
      "rag.py", '"seite": json.loads(z[2]), "text": z[4],', '"seite": z[2], "text": z[4],'),
 
@@ -392,8 +393,8 @@ MUTATIONEN = [
      "rag.py", '"WHERE spiel_id=? AND konfig=? ORDER BY pos", (spiel_id, konfig)).fetchall()',
      '"WHERE spiel_id=? AND konfig=? ORDER BY pos DESC", (spiel_id, konfig)).fetchall()'),
     ("R2 Vektoren als float16 gespeichert",
-     "rag.py", "(spiel_id, konfig, pos, json.dumps(seite), typ, text, e.tobytes())",
-     "(spiel_id, konfig, pos, json.dumps(seite), typ, text, e.astype('<f2').astype('<f4').tobytes())"),
+     "rag.py", "(spiel_id, konfig, pos, json.dumps(seite), typ, text, e.tobytes(),",
+     "(spiel_id, konfig, pos, json.dumps(seite), typ, text, e.astype('<f2').astype('<f4').tobytes(),"),
     ("R3 Migration verliert das typ-Feld",
      "rag.py", "    zeilen = \"\".join(json.dumps({**c, **felder}, ensure_ascii=False)",
      "    zeilen = \"\".join(json.dumps({**{k: v for k, v in c.items() if k != 'typ'}, **felder}, ensure_ascii=False)"),
@@ -790,7 +791,7 @@ MUTATIONEN = [
      "    if os.environ.get('ANTHROPIC_API_KEY'): return os.environ['ANTHROPIC_API_KEY']\n    pfad = pfad or ANTHROPIC_KEY_DATEI\n",
      ("test_judge.py",)),
     ("KI1 Fingerprint nur erste 1 KiB (Kritiker I1)", "rag.py",
-     '        for block in iter(lambda: f.read(1 << 20), b""):\n            h.update(block)', '        h.update(f.read(1024))',
+     '        for zeile in f:\n            h.update(zeile)', '        for zeile in f:\n            h.update(zeile if f.tell() <= 1024 else b"")',
      ("test_index.py",)),
     ("KI2 Fingerprint ohne Konfiguration (Kritiker I2)", "rag.py", '    h.update(b"\\0" + konfig.encode())', '    pass',
      ("test_index.py",)),
@@ -1101,6 +1102,44 @@ MUTATIONEN = [
      "            async with contextlib.aclosing(self._antworte(body, __task__)) as stuecke:\n                async for stueck in stuecke:",
      "            if True:\n                async for stueck in self._antworte(body, __task__):", MST),
     # ---- Regeltext auf Vision-Seiten (auto_ingest.fliesstext) ----
+    # ---- Gliederung ----
+    ("GL1 seltener Stil bekommt eine eigene Ebene", "gliederung.py", "if stile[k] >= 3 or (stile[k] == 2 and k[0] == oben)] or gut", "] or gut", GLT),
+    ("GL29 seltene kleine Ueberschrift auf Kapitelebene", "gliederung.py", "len(fest) + (k[0] < fest[-1][0] * .7)", "len(fest)", GLT),
+    ("GL2 Reihen nicht auf einer Ebene", "gliederung.py", "if len(mitglieder) >= 2 and bekannt:", "if False:", GLT),
+    ("GL3 Nummern setzen nicht fort", "gliederung.py", "stapel = letzte[reihe][1][:]         #", "pass  #", GLT),
+    ("GL4 Kapiteltitel wird nicht vorgezogen", "gliederung.py", "    for j in sorted(ebene):\n        _, y, x", "    for j in ():\n        _, y, x", GLT),
+    ("GL5 auch aus der rechten Spalte vorgezogen", "gliederung.py", " or x >= .5:", ":", GLT),
+    ("GL6 Saetze zaehlen als Ueberschrift", "gliederung.py", "len(text.split()) >= 7", "False", GLT),
+    ("GL7 Kapitelname am Rand ohne Wirkung", "gliederung.py", "if 3 <= k < seiten * .8}", "if False}", GLT),
+    ("GL8 auch die Randzeile des ganzen Hefts ist Kapitel", "gliederung.py", "3 <= k < seiten * .8", "3 <= k", GLT),
+    ("GL9 altes Kapitel bleibt im Pfad", "gliederung.py", "            if stapel and norm(stapel[0][1]) != norm(kap):\n                stapel = []", "            pass", GLT),
+    ("GL10 Lesezeichen ohne Wirkung", "gliederung.py", "len(lesezeichen) >= max(15, seiten // 3)", "False", GLT),
+    ("GL11 Marke nicht geprueft", "rag.py", "(kopf and gliederung.norm(zeilen[zeile]) != gliederung.norm(pfad[-1]))", "False", GLT),
+    ("GL12 Ueberschrift doppelt (Pfad und Text)", "rag.py", "            if kopf:\n                continue\n        for teil", "        for teil", GLT),
+    ("GL13 lange Absaetze ungeteilt", "rag.py", "if len(zeile) <= STUECK_MAX:", "if True:", GLT),
+    ("GL14 nur der eigene Abschnitt, kein Oberabschnitt", "rag.py", "for tiefe in range(1, len(pfad) + 1):", "for tiefe in (len(pfad),):", GLT),
+    ("GL15 Grenze ohne Wirkung", "rag.py", "for j in zweig) <= grenze:", "for j in zweig) >= 0:", GLT),
+    ("GL16 weitere Treffer mit grosser Grenze", "rag.py", "ZWEIG_WEITERE if geliefert else ZWEIG_ERSTER", "ZWEIG_ERSTER", GLT),
+    ("GL17 Nachbarn fehlen", "rag.py", "return eigene[max(0, p - 1):p + 2]", "return [i]", GLT),
+    ("GL18 Text doppelt geliefert", "rag.py", "ZWEIG_ERSTER) if j not in geliefert]", "ZWEIG_ERSTER)]", GLT),
+    ("GL19 Gesamtgrenze ohne Wirkung", "rag.py", "if aus and summe + laenge > LIEFERUNG_MAX:", "if False:", GLT),
+    ("GL20 Fassungen gemischt", "rag.py", 'if d.get("gegliedert") and (d.get("buch_id"), d.get("fassung")) == buch]', 'if d.get("gegliedert")]', GLT),
+    ("GL21 Lieferung kommt nicht in den Kontext", "rag.py", 'h["lieferung"] if "lieferung" in h else', 'h["lieferung"] if False else', GLT),
+    ("GL22 Altbestand verliert das Kennzeichen", "rag.py", 'c.update(abschnittspfad=json.loads(z[7]), gegliedert=True)', 'pass', GLT),
+    ("GL23 Buch verliert das Kennzeichen", "rag.py", 'chunks[-1]["gegliedert"] = True', 'pass', GLT),
+    ("GL24 winzige Schrift wird nicht umgerechnet", "gliederung.py", "punkt if punkt > 4 else", "punkt if True else", GLT),
+    ("GL25 Einlesen ohne Gliederung (Altbestand)", "auto_ingest.py", "    gliederung.gliedere_heft(chunks, pdf,", "    (lambda *_: 0)(chunks, pdf,", GLT),
+    ("GL30 Dateifolge statt Heftfolge beim Liefern", "rag.py", "    heft.sort(key=lambda j: _heftseite(chunks[j]))\n", "", GLT),
+    ("GL31 Dateifolge statt Heftfolge beim Eintragen", "gliederung.py", "for e in sorted(eintraege, key=heftfolge):\n        e.pop", "for e in eintraege:\n        e.pop", GLT),
+    ("GL32 Kapitel am Rand schlaegt den Titel im Text", "gliederung.py", "if name and not (pfad and norm(pfad[0]) in namen):\n            pfad = [name] + pfad", "if name and (not pfad or norm(pfad[0]) != norm(name)):\n            pfad = [name] + [t for t in pfad if norm(t) not in namen]", GLT),
+    ("GL33 Mitschrift ohne Lieferung", "openwebui_pipe.py", 'if "lieferung" in h else {})', 'if False else {})', GLT),
+    ("GL34 Fusszeile ohne mitgelieferte Seiten", "openwebui_pipe.py", "mit S. {', '.join(map(str, seiten))}\" if seiten else", "\" if False else", GLT),
+    ("GL35 Stand kennt die Schnittregel nicht", "rag.py", "    if gegliedert:\n        # Nur", "    if False:\n        # Nur", GLT),
+    ("GL36 gleichlautende Zeile zweimal zugeordnet", "gliederung.py", "            k[3] = True\n", "", GLT),
+    ("GL37 Inhaltsart des Buchs statt des Abschnitts", "rag.py", '"inhaltsart": inhaltsart_fuer(buch, p), "gegliedert"', '"inhaltsart": buch["inhaltsart"], "gegliedert"', GLT),
+    ("GL38 typ gegliederter Buchstuecke verworfen", "rag.py", '"typ": c.get("typ"), "text": titelvorsatz(p) + t', '"typ": None, "text": titelvorsatz(p) + t', GLT),
+    ("GL39 falsches PDF wird geschrieben", "gliederung.py", 'zahl["ohne"] > zahl["zeilen"] * .2', "False", GLT),
+    ("GL26 Einlesen ohne Gliederung (Buch)", "auto_ingest.py", "    gliederung.gliedere_heft(eintraege, pdf,", "    (lambda *_: 0)(eintraege, pdf,", GLT),
     ("FT1 Text der Vision-Seite faellt wieder weg (Altbestand)", "auto_ingest.py",
      'if txt := fliesstext(info["posten"]):\n                neu(p,', 'if txt := "":\n                neu(p,', FTT),
     ("FT2 Text der Vision-Seite faellt wieder weg (Buch)", "auto_ingest.py",
@@ -1862,7 +1901,7 @@ MUTATIONEN = [
     ("ERGMB10b Pipe-Fusszeile (Mehr-Buecher) kennzeichnet jedes Haeppchen",
      "openwebui_pipe.py", '    return " Ergänzung" if h.get("herkunft") == "ergaenzung" else ""', '    return " Ergänzung"'),
     ("ERGMB10c Pipe-Fusszeile (Mehr-Buecher) kennzeichnet nur den ersten Ergaenzungs-Treffer",
-     "openwebui_pipe.py", "        teile = [f\"{h['fundstelle']}{_kennzeichen_buch(h)} ({s:.3f})\" for h, s in hits]",
+     "openwebui_pipe.py", "        teile = [f\"{h['fundstelle']}{_kennzeichen_buch(h)}{_mitgeliefert(h)} ({s:.3f})\" for h, s in hits]",
      "        erst = next((i for i, (h, _) in enumerate(hits) if _kennzeichen_buch(h)), None)\n"
      "        teile = [f\"{h['fundstelle']}{_kennzeichen_buch(h) if i == erst else ''} ({s:.3f})\"\n"
      "                 for i, (h, s) in enumerate(hits)]"),
