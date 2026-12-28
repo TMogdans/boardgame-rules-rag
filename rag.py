@@ -933,7 +933,7 @@ def ordne_spiel(anfrage, katalog, schwelle=0.8):
 # Ohne Markierung ist alles wie D' (REQ-SPF-14, chat_referenz.json).
 # Gesucht wird mit suchanfrage(): ohne die Nennung des gewaehlten Spiels (Spec suchanfrage-ohne-name,
 # loest A11 der Spec spiel-freitext ab); das Antwortmodell bekommt die Frage unveraendert.
-SCHNITTSTELLE = 13           # Version der Funktionen, die openwebui_pipe.py braucht (13: baue_nachrichten mit sprache; 12: suchanfrage mit Spiel und Woerterbuch, REQ-SON-14; 11: Spiel im Freitext, REQ-SPF-17)
+SCHNITTSTELLE = 14           # Version der Funktionen, die openwebui_pipe.py braucht (14: wortschatz, hoerfehler; 13: baue_nachrichten mit sprache; 12: suchanfrage mit Spiel und Woerterbuch, REQ-SON-14; 11: Spiel im Freitext, REQ-SPF-17)
 RUECKFRAGE = "Zu welchem Spiel ist die Frage?"
 KEIN_REGELHEFT = "Kein Regelheft zu „"   # Anfang unserer Meldung zu einer unbekannten Wahl
 _WAHL = re.compile(r"^\s*(?:spiel\s*:|wechsel\s+zu\s)\s*(?P<rest>.*)\Z", re.I | re.S)
@@ -3154,6 +3154,65 @@ def suchanfrage(frage, verlauf, spiel=None, wb=None):
     if not _WORT.search(rest):
         return frage
     return rest
+
+
+# ---------- Hoerfehler der Spracherkennung ("Fision" statt "Fischen") ----------
+_HAUPTWORT = re.compile(r"[^\W\d_]{4,}")
+
+
+def lautcode(wort):
+    """Koelner Phonetik: gleich klingende deutsche Woerter bekommen denselben Zifferncode ("Fision", "Fischen": 386)."""
+    w = wort.lower().replace("ä", "a").replace("ö", "o").replace("ü", "u").replace("ß", "s").replace("ph", "f")
+    w = re.sub(r"[^a-z]", "", w)
+    fest = {**dict.fromkeys("aeijouy", "0"), **dict.fromkeys("bp", "1"), **dict.fromkeys("fvw", "3"),
+            **dict.fromkeys("gkq", "4"), "l": "5", **dict.fromkeys("mn", "6"), "r": "7", **dict.fromkeys("sz", "8")}
+    code = []
+    for i, c in enumerate(w):
+        vor, nach = w[i - 1:i], w[i + 1:i + 2]
+        if c == "h":
+            continue
+        if c in "dt":
+            code.append("8" if nach and nach in "csz" else "2")
+        elif c == "x":
+            code.append("8" if vor and vor in "ckq" else "48")
+        elif c == "c":
+            hart = nach and nach in ("ahkloqrux" if i == 0 else "ahkoqux")
+            code.append("4" if hart and not (vor and vor in "sz") else "8")
+        else:
+            code.append(fest[c])
+    code = re.sub(r"(.)\1+", r"\1", "".join(code))
+    return code[:1] + code[1:].replace("0", "")
+
+
+def wortschatz(con, konfig=None):
+    """Alle Woerter (klein, ab 4 Buchstaben) aller Hefte im Index: was hier steht, ist kein Hoerfehler."""
+    konfig = konfig or index_konfig()
+    return {w.lower() for (t,) in con.execute("SELECT text FROM chunks WHERE konfig=?", (konfig,))
+            for w in _HAUPTWORT.findall(t)}
+
+
+def hoerfehler(frage, chunks, schatz):
+    """[(gehoert, gemeint)]: Hauptwoerter der Frage, die in keinem Heft stehen, aber genau wie EIN Wort aus den
+    Ueberschriften dieses Hefts klingen. Nur fuer deutsche Hefte und gesprochene Fragen.
+
+    Im Zweifel nichts: mehrere gleich klingende Ueberschriftwoerter, ein kurzer Code oder das erste Wort des Satzes
+    (immer gross geschrieben) werden nicht ersetzt. Gemessen an 534 echten und erdachten Fragen: eine Ersetzung,
+    "Fision" -> "Fischen", keine falsche."""
+    verdacht = [m.group() for m in _HAUPTWORT.finditer(frage)
+                if m.group()[0].isupper() and frage[:m.start()].strip() and m.group().lower() not in schatz]
+    if not verdacht:
+        return []
+    klang = {}
+    for titel in {t for c in chunks for t in c.get("abschnittspfad") or ()}:
+        for w in _HAUPTWORT.findall(titel):
+            klang.setdefault(lautcode(w), set()).add(w.capitalize())
+    aus = []
+    for wort in dict.fromkeys(verdacht):
+        code = lautcode(wort)
+        gemeint = klang.get(code, ())
+        if len(code) >= 3 and len(gemeint) == 1:
+            aus.append((wort, next(iter(gemeint))))
+    return aus
 
 
 def antworte_frage(f, suche, spiel=None, wb=None):

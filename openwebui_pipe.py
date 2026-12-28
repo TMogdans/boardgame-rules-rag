@@ -64,7 +64,7 @@ ZEICHEN_JE_TOKEN = 2.5
 TOKEN_FUER_ANTWORT = 2048
 # Mindest-Schnittstelle des geladenen rag.py fuer den Index-Weg (rag.SCHNITTSTELLE).
 # Ein aelterer Clone im Mount ergaebe sonst AttributeError mitten in der Antwort.
-MIN_SCHNITTSTELLE = 13     # 13: baue_nachrichten(..., sprache); 12: suchanfrage(frage, verlauf, spiel, wb) (REQ-SON-14); 11: Spiel im Freitext (REQ-SPF-17)
+MIN_SCHNITTSTELLE = 14     # 14: wortschatz, hoerfehler; 13: baue_nachrichten(..., sprache); 12: suchanfrage(frage, verlauf, spiel, wb) (REQ-SON-14); 11: Spiel im Freitext (REQ-SPF-17)
 _RAG_ALTER_WEG = ("lies_drop_types", "baue_knowledge_chunks", "l2norm", "embed", "retrieve", "baue_nachrichten",
                    "setze_verlauf_ein")
 # Nur mit Valve ENTSCHEIDUNG gebraucht -- ein aelterer Clone bleibt ohne es nutzbar.
@@ -73,7 +73,7 @@ _RAG_INDEX_WEG = _RAG_ALTER_WEG + ("oeffne_index", "spiele_im_index", "katalog_a
                                    "chat_woerterbuch", "spiel_im_chat", "RUECKFRAGE", "KEIN_REGELHEFT", "index_konfig",
                                    "stand_im_index", "altbestand_fingerprint", "lade_spiel", "knowledge_pfad",
                                    "ergaenzung_pfad", "KonfigFehler", "bestand_fingerprint", "wissens_dateien",
-                                   "fundstelle", "chat_wechsel", "suchanfrage")
+                                   "fundstelle", "chat_wechsel", "suchanfrage", "wortschatz", "hoerfehler")
 
 
 # ---------- reine Helfer (ohne Netz, testbar) ----------
@@ -309,6 +309,8 @@ class Pipe:
         self._spiel_cache = {}      # key -> (chunks, embs), Einfuegereihenfolge = LRU
         self._katalog = None
         self._katalog_key = None
+        self._wortschatz = None     # Woerter aller Hefte im Index (nur Sprachmodus)
+        self._wortschatz_key = None
         self._aufgeraeumt = None    # (Tag, Ordner, Tage) des letzten Aufraeumens der Mitschrift
 
     # rag.py neu laden, wenn es sich geaendert hat (git pull im gemounteten Clone)
@@ -444,6 +446,14 @@ class Pipe:
             self._katalog, self._katalog_key = (spiele, katalog, ids, rag.chat_woerterbuch(katalog, markiert)), key
         return self._katalog
 
+    def _lade_wortschatz(self, rag, v, con):
+        """Woerter aller Hefte, neu gelesen, wenn sich die Indexdatei oder der Zuschnitt aendert."""
+        konfig = rag.index_konfig()
+        key = (self._rag_key, v.INDEX_PATH, datei_stand(v.INDEX_PATH), konfig)
+        if key != self._wortschatz_key:
+            self._wortschatz, self._wortschatz_key = rag.wortschatz(con, konfig), key
+        return self._wortschatz
+
     def _waehle_spiel(self, anfrage, v):
         """(spiel_id, None) oder (None, Meldung) -- ohne Suche und ohne LLM."""
         with self._lock:
@@ -539,7 +549,13 @@ class Pipe:
             return None
         return [meta_pfad] + rag.wissens_dateien(spiel_id, data_dir)
 
-    def _suche_spiel(self, frage, v, spiel_id, verlauf=(), spiel_name=None, notiz=None, sprache=False):
+    def _ist_deutsch(self, rag, v, spiel_id):
+        return any(s["spiel_id"] == spiel_id and s.get("sprache") == "de" for s in self._lade_katalog(rag, v)[0])
+
+    def _suche_spiel(self, frage, v, spiel_id, verlauf=(), spiel_name=None, notiz=None, sprache=False,
+                     verhoert=None):
+        # verhoert (Liste, nur Sprachmodus): wird mit (gehoert, gemeint) gefuellt, dann gelten Suche UND Frage ans
+        # Modell mit dem gemeinten Wort -- sonst sucht es die Antwort zu einem Wort, das es nicht gibt.
         # Unter dem Lock aus demselben Grund wie _suche: Modul-Globale gehoeren zu DIESER Anfrage.
         # Gesucht wird mit der Suchanfrage (REQ-SON-7): ohne die Nennung des gewaehlten Spiels, wenn spiel_name
         # gesetzt ist; das Antwortmodell bekommt weiter die Frage selbst. Ohne spiel_name ist sie die Frage.
@@ -552,6 +568,13 @@ class Pipe:
             con = rag.oeffne_index(v.INDEX_PATH)
             try:
                 chunks, embs = self._lade_spiel(rag, v, spiel_id, con)
+                if verhoert is not None and self._ist_deutsch(rag, v, spiel_id):
+                    verhoert += rag.hoerfehler(such, chunks, self._lade_wortschatz(rag, v, con))
+                    for gehoert, gemeint in verhoert:
+                        wort = re.compile(rf"\b{re.escape(gehoert)}\b")
+                        such, frage = wort.sub(gemeint, such), wort.sub(gemeint, frage)
+                    if verhoert and notiz is not None:
+                        notiz.update(suchanfrage=such, verhoert=[list(p) for p in verhoert])
                 hits = rag.retrieve(such, chunks, embs, k=v.TOP_K, spiel_id=spiel_id, index=con)
                 # Mehr-Buecher-Bestand: die Fusszeile nennt je Treffer rag.fundstelle (REQ-MB-6, -21)
                 hits = [(dict(h, fundstelle=rag.fundstelle(h)) if "buch_id" in h else h, s) for h, s in hits]
@@ -759,7 +782,9 @@ class Pipe:
             # Der Name des gewaehlten Spiels faellt auf jedem Weg aus der Suchanfrage, auch bei Home Assistant
             # (regelfrage.spiel) und im Sprachmodus (REQ-SON-16)
             # Im Sprachmodus wird die Antwort vorgelesen: kurz und ohne Formatierung (rag.SPRACH_PROMPT)
-            extra = {"sprache": bool(rf.get("sprache"))}
+            extra, verhoert = {"sprache": bool(rf.get("sprache"))}, []
+            if rf.get("sprache"):
+                extra["verhoert"] = verhoert
             if notiz is not None:
                 extra["notiz"] = notiz
             nachrichten, hits = await asyncio.to_thread(functools.partial(self._suche_spiel, **extra), frage, v,
@@ -776,6 +801,9 @@ class Pipe:
             yield f"**Fehler in der RAG-Pipe:** {grund}\n\n---\n*Quelle: {name} -- keine Antwort*"
             return
         ende = {}
+        if verhoert:
+            # Sagen, was verstanden wurde: eine falsche Deutung faellt so sofort auf
+            yield f"Ich nehme an, du meinst {' und '.join(gemeint for _, gemeint in verhoert)}. "
         try:
             async for stueck in self._antwort_oder_fest(await self._mit_verlauf(nachrichten, verlauf), entscheid, ende):
                 yield stueck

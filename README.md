@@ -747,6 +747,10 @@ OPENWEBUI_URL=http://localhost:8080 OPENWEBUI_KEY=sk-... python install_openwebu
   Fliesstext, die Seite einmal am Schluss. Suche und Quellen sind dieselben. Gemessen mit `gemma4:12b-it-qat` an 202
   beantwortbaren Fragen gegen den normalen Prompt: richtig 72 -> 69 %, falsch 10 -> 10 %, laengste Antwortzeit
   34 -> 6 s, bei ausfuehrlichen Erklaerungen typisch 10,5 -> 3,7 s. `rag.py eval` misst weiter den normalen Prompt.
+- Im Sprachmodus werden ausserdem Hoerfehler abgefangen (`rag.hoerfehler`, nur deutsche Hefte): Ein Hauptwort, das in
+  keinem Heft im Index vorkommt, aber genau wie ein Wort aus den Ueberschriften klingt (Koelner Phonetik), wird dadurch
+  ersetzt, und die Antwort beginnt mit "Ich nehme an, du meinst Fischen." Bei mehreren Kandidaten passiert nichts.
+  Gemessen an 534 Fragen: eine Ersetzung ("Fision"), keine falsche.
 - Ohne das Feld (Chat in Open WebUI) aendert sich nichts.
 
 Die Stellschrauben (`CHUNK_SIZE`, `CHUNK_OVERLAP`, `TOP_K`, `DROP_TYPES`, `LLM_MODEL`,
@@ -984,7 +988,7 @@ noch die Frage ein. Dann gilt:
     Woerterbuch samt Markierung aus dem Index -- nach dem Markieren `rag.py index` laufen
     lassen) und in `messung/retrieval.py`. Ebenso fuer `regelfrage.spiel` (Home Assistant) und im
     Sprachmodus. `cmd_eval` ohne Index ist unveraendert.
-  - Schnittstelle: `rag.SCHNITTSTELLE` und `MIN_SCHNITTSTELLE` der Pipe sind 13. Beim
+  - Schnittstelle: `rag.SCHNITTSTELLE` und `MIN_SCHNITTSTELLE` der Pipe sind 14. Beim
     Ausrollen zuerst den Clone mit `rag.py` aktualisieren, dann die Pipe neu installieren.
   - Laufzeit (`test_suchanfrage.py`, 250 Spiele, 20 markiert, 25-Wort-Satz mit Nennung,
     5 Laeufe, drei Durchlaeufe, der langsamste zaehlt): ein Aufruf typisch 0,06 ms (max
