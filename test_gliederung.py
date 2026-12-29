@@ -363,6 +363,65 @@ class TestLiefern(unittest.TestCase):
         self.assertIn("[knowledge, Seite 5]\nEffekt: ziehe 1 Karte", self.kontext(1, 8))
 
 
+class TestNummerierteUeberschrift(unittest.TestCase):
+    """"Was passiert in Phase 2?" liefert den Abschnitt "Phase 2: ..." direkt, ohne die Suche."""
+    def setUp(self):
+        self.c = [stueck(0, ["Phase 1: Planen"], "Waehle Karten.", 1), stueck(1, ["Phase 2: Zahltag"], "Zahle Gehalt.", 2),
+                  stueck(2, ["Phase 2: Zahltag", "Ausnahmen"], "Lehrlinge sind frei.", 2),
+                  stueck(3, ["Phase 12: Ende"], "Zaehle Punkte.", 9), stueck(4, ["Energie"], "Energie ist blau.", 3)]
+
+    def n(self, frage):
+        return rag.nummerierte_ueberschrift(frage, self.c)
+
+    def test_ganzer_abschnitt_mit_unterpunkten(self):
+        self.assertEqual(self.n("Was passiert in Phase 2?"), [1, 2])
+        self.assertEqual(self.n("erklär mir phase 2"), [1, 2])
+
+    def test_ausgeschriebene_zahl(self):
+        self.assertEqual(self.n("Was muss ich in Phase zwei machen?"), [1, 2])
+        self.assertEqual(self.n("Was ist Phase zwölf?"), [3])
+
+    def test_andere_nummer_ist_nicht_gemeint(self):
+        self.assertEqual(self.n("Was passiert in Phase 1?"), [0])           # nicht auch Phase 12
+        self.assertEqual(self.n("Was passiert in Phase 3?"), [])
+        self.assertEqual(self.n("Ich habe 2 Karten in dieser Phase"), [])
+
+    def test_ohne_nummer_bleibt_es_bei_der_suche(self):
+        self.assertEqual(self.n("Wie viel Energie kostet das?"), [])
+
+    def test_mehrfach_vergebene_nummer_bleibt_offen(self):
+        self.c.append(stueck(5, ["Bauen", "Phase 2: Mauern"], "Setze Steine.", 7))
+        self.assertEqual(self.n("Was passiert in Phase 2?"), [])
+
+    def test_zu_langer_abschnitt_als_uebersicht(self):
+        """Eigener Text ganz, dazu der Anfang jedes Unterpunkts, in Heftfolge und hoechstens ZWEIG_ERSTER."""
+        self.c = [stueck(0, ["Phase 3: Arbeit"], "Einleitung.", 1)]
+        for u in range(3):
+            self.c += [stueck(1 + 3 * u + i, ["Phase 3: Arbeit", f"Punkt {'abc'[u]}"], f"{'abc'[u]}{i}" + "x" * 1100, 2 + u) for i in range(3)]
+        self.assertEqual(self.n("Phase 3?"), [0, 1, 4, 7])
+        self.c[0]["text"] += "y" * 2500
+        self.assertEqual(self.n("Phase 3?"), [0, 1])
+
+    def test_kommt_vor_die_treffer_und_verdraengt_keinen(self):
+        embs = np.eye(5, dtype=np.float32)
+        for c in self.c:
+            c["spiel_id"] = "x"
+        frage = np.array([[.1, 0, 0, .9, .5]], dtype=np.float32)
+        with mock.patch.object(rag, "embed", lambda t: frage), mock.patch.object(rag, "pruefe_spiel_id", lambda s: s):
+            ohne = [h["chunk_id"] for h, _ in rag.retrieve("Was gilt?", self.c, embs, k=2)]
+            mit = rag.retrieve("Was gilt in Phase 2?", self.c, embs, k=2)
+        self.assertEqual(ohne, [3, 4])
+        self.assertEqual([h["chunk_id"] for h, _ in mit], [1, 3, 4])
+        self.assertIn("Lehrlinge sind frei.", rag.baue_kontext(mit).split("Phase 12")[0])
+
+    def test_treffer_der_schon_gefunden_war_kommt_nicht_doppelt(self):
+        embs = np.eye(5, dtype=np.float32)
+        with mock.patch.object(rag, "embed", lambda t: np.array([[0, .9, .8, 0, .1]], dtype=np.float32)):
+            mit = rag.retrieve("Phase 2?", self.c, embs, k=2)
+        self.assertEqual([h["chunk_id"] for h, _ in mit], [1, 2])
+        self.assertEqual(rag.baue_kontext(mit).count("Zahle Gehalt."), 1)
+
+
 def vektor(texte):
     aus = np.zeros((len(texte), 64), dtype=np.float32)
     for i, t in enumerate(texte):

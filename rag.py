@@ -2353,12 +2353,58 @@ def vervollstaendige(lieferungen, chunks):
             for n, (t, p) in enumerate(lieferungen)]
 
 
-def liefere_zweige(treffer, chunks):
+_REIHENTITEL = re.compile(r"^(\D{3,}?\d+)\s*[:–-]")        # "Phase 5: Zahltag" heisst in der Frage "Phase 5"
+_ZAHLWORT = {w: str(i) for i, w in enumerate("eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf".split(), 1)}
+
+
+def _nennform(text):
+    """Kleine Woerter mit Leerzeichen drumherum, Zahlwoerter als Ziffern: "Phase fünf?" -> " phase 5 "."""
+    return " " + " ".join(_ZAHLWORT.get(w.lower(), w.lower()) for w in _WORT.findall(text)) + " "
+
+
+def nummerierte_ueberschrift(query, chunks):
+    """Positionen des Abschnitts, dessen nummerierte Ueberschrift die Frage nennt ("Was passiert in Phase 5?"), sonst [].
+
+    Die Suche nach Bedeutung unterscheidet Nummern kaum (gemessen: "Phase 5" fand Phase 7). Nur bei genau einem
+    solchen Abschnitt; "Schritt 1" gibt es in einem Heft oft mehrfach. Ueberschriften ohne Nummer bleiben der Suche
+    ueberlassen: Fehlte dort ein genannter Abschnitt, war er meist der falsche (16 von 21).
+    Ist der Abschnitt zu lang, kommt eine Uebersicht: sein eigener Text und der Anfang jedes Unterpunkts."""
+    frage, ziele = _nennform(query), {}
+    if not re.search(r"\d", frage):
+        return []
+    for j, c in enumerate(chunks):
+        for tiefe, titel in enumerate(c["abschnittspfad"] if c.get("gegliedert") else (), 1):
+            m = _REIHENTITEL.match(titel)
+            if m and _nennform(m.group(1)) in frage:
+                ziele.setdefault((c.get("buch_id"), c.get("fassung"), tuple(c["abschnittspfad"][:tiefe])), j)
+    if len(ziele) != 1:
+        return []
+    ((_, _, pfad), j), = ziele.items()
+    pfad = list(pfad)
+    alle = [i for i in _heft(j, chunks) if chunks[i]["abschnittspfad"][:len(pfad)] == pfad]
+    if sum(len(_ohne_pfad(chunks[i])) for i in alle) <= EIGENER_MAX:
+        return alle
+    aus, summe, gesehen = [], 0, set()
+    eigene = [i for i in alle if chunks[i]["abschnittspfad"] == pfad]
+    for i in eigene + [i for i in alle if i not in eigene]:
+        unter = tuple(chunks[i]["abschnittspfad"][len(pfad):len(pfad) + 1])
+        laenge = len(_ohne_pfad(chunks[i]))
+        if unter in gesehen or summe + laenge > ZWEIG_ERSTER:
+            continue
+        if unter:
+            gesehen.add(unter)
+        summe += laenge
+        aus.append(i)
+    return [i for i in alle if i in aus]
+
+
+def liefere_zweige(treffer, chunks, genannt=()):
     """Suche findet kleine Stuecke, geliefert wird ihr Oberabschnitt: [(Position, Wert)] -> [(chunk, Wert)].
 
     Gegliederte Treffer tragen "lieferung" = [(Stueck, Text)] fuer baue_kontext(); [] heisst: steht schon in der
     Lieferung eines besseren Treffers. Was nicht mehr in LIEFERUNG_MAX passt, faellt aus den Treffern -- sonst
-    nennte die Fusszeile eine Stelle, die das Modell nie gesehen hat. Ohne gegliederte Treffer unveraendert."""
+    nennte die Fusszeile eine Stelle, die das Modell nie gesehen hat. Ohne gegliederte Treffer unveraendert.
+    genannt: Positionen eines Abschnitts, den die Frage beim Namen nennt; er wird vor allen Treffern geliefert."""
     if not any(chunks[i].get("gegliedert") for i, _ in treffer):
         return [(chunks[i], w) for i, w in treffer]
     lieferungen, werte, geliefert, summe = [], [], set(), 0
@@ -2366,6 +2412,9 @@ def liefere_zweige(treffer, chunks):
         c, neu, laenge = chunks[i], None, 0
         if i in geliefert:
             neu = []
+        elif genannt and i == genannt[0] and not geliefert:
+            neu = list(genannt)
+            laenge = sum(len(t) for _, t in _bloecke(neu, chunks))
         elif c.get("gegliedert"):
             neu = [j for j in _zweig(i, chunks, ZWEIG_WEITERE if geliefert else ZWEIG_ERSTER) if j not in geliefert]
             laenge = sum(len(t) for _, t in _bloecke(neu, chunks))
@@ -2434,7 +2483,10 @@ def retrieve(query, chunks=None, embs=None, k=TOP_K, spiel_id=None, index=None, 
         ranked = sorted(zip(cand, scores), key=lambda x: -x[1])[:k]
         return liefere_zweige([(i, float(s)) for i, s in ranked], chunks)
     order = ohne_doppel(rangfolge(sims), chunks, k)
-    return liefere_zweige([(i, float(sims[i])) for i in order], chunks)
+    genannt = nummerierte_ueberschrift(query, chunks)
+    if genannt:                                          # zusaetzlich zu den k Treffern, nicht statt des letzten
+        order = [genannt[0]] + [i for i in order if i != genannt[0]]
+    return liefere_zweige([(i, float(sims[i])) for i in order], chunks, genannt)
 
 
 # ---------- Antwort vom LLM ----------

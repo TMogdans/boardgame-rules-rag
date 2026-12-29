@@ -271,6 +271,8 @@ stark vom Antwortmodell ab:
 | `gemma4:12b-it-qat` | 57 -> 72 % (+15, 95 %: +9 bis +22) | 17 -> 10 % | 1,7 / 22 -> 2,7 / 34 s |
 
 Bei 17 Fragen ohne Antwort im Heft wurde mit Gliederung nichts erfunden.
+Nennt die Frage eine nummerierte Ueberschrift ("Was passiert in Phase 5?", auch "Phase fuenf"), die es im Heft genau
+einmal gibt, kommt deren Abschnitt zusaetzlich als erster Treffer; die Suche nach Bedeutung unterscheidet Nummern kaum.
 Hefte ohne Textschicht oder Ueberschriften werden weiter nach Zeichen geschnitten. Schon eingelesene Hefte nachtragen
 (ohne Bildbeschreibung und Sprachmodell), danach `rag.py index`:
 
