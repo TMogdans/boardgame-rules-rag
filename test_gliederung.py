@@ -279,10 +279,36 @@ class TestLiefern(unittest.TestCase):
         self.c.append(stueck(8, ["Ende"], "Schluss."))
         self.assertNotIn("aaa", self.kontext(8, 2))
 
+    def test_langer_abschnitt_des_besten_treffers_wird_vervollstaendigt(self):
+        """6.400 Zeichen: ueber der Grenze eines Zweigs, aber der Ablauf kommt ganz und in Heftfolge."""
+        k = self.kontext(5)
+        self.assertEqual([k.index(x) for x in ("L1", "L2", "L3", "L4")], sorted(k.index(x) for x in ("L1", "L2", "L3", "L4")))
+
     def test_zu_langer_abschnitt_nur_mit_nachbarn(self):
+        self.c.append(stueck(8, ["Ablauf", "Lang"], "L5" + "x" * 1700, 5))        # zusammen ueber 8.000
         k = self.kontext(5)
         self.assertTrue(all(x in k for x in ("L1", "L2", "L3")))
         self.assertNotIn("L4", k)
+
+    def test_vervollstaendigen_verdraengt_nichts(self):
+        """Alle Treffer bleiben; was vom Abschnitt ein spaeterer Treffer brachte, wandert nach vorn in die Heftfolge."""
+        self.c += [stueck(8, ["Ablauf", "Lang"], "L5" + "x" * 1400, 5), stueck(9, ["Ende"], "Schluss.", 9)]
+        k = self.kontext(4, 8, 9)                         # ohne Vervollstaendigen: L1, L2 | L4, L5
+        self.assertEqual([k.count(x) for x in ("L1", "L2", "L3", "L4", "L5", "Schluss.")], [1] * 6)
+        self.assertEqual([k.index(x) for x in ("L1", "L2", "L3", "L4", "L5", "Schluss.")],
+                         sorted(k.index(x) for x in ("L1", "L2", "L3", "L4", "L5", "Schluss.")))
+        self.assertEqual([(h["chunk_id"], bool(h["lieferung"])) for h, _ in self.hits], [(4, True), (8, False), (9, True)])
+
+    def test_kein_platz_dann_bleibt_es_wie_es_war(self):
+        self.c += [stueck(8, ["Neben"], "n" * 2100, 8)]
+        with mock.patch.object(rag, "GESAMT_MAX", 8000):
+            k = self.kontext(5, 8)
+        self.assertNotIn("L4", k)
+        self.assertIn("nnn", k)
+
+    def test_nur_der_abschnitt_des_besten_treffers(self):
+        self.c.append(stueck(8, ["Ende"], "Schluss.", 9))
+        self.assertNotIn("L4", self.kontext(8, 4))
 
     def test_nichts_doppelt(self):
         k = self.kontext(1, 3, 2)
@@ -290,8 +316,9 @@ class TestLiefern(unittest.TestCase):
         self.assertEqual([h["chunk_id"] for h, _ in self.hits], [1, 3, 2])
 
     def test_ueberlappende_nachbarn_nur_einmal(self):
-        k = self.kontext(5, 7)
-        self.assertEqual([k.count(x) for x in ("L1", "L2", "L3", "L4")], [1, 1, 1, 1])
+        self.c = [stueck(i, ["Ablauf", "Lang"], f"N{i}" + "x" * 1000, i) for i in range(5)]
+        k = self.kontext(1, 3)
+        self.assertEqual([k.count(f"N{i}") for i in range(5)], [1] * 5)
 
     def test_was_nicht_mehr_passt_ist_kein_treffer(self):
         self.c.append(stueck(8, ["Ende"], "Schluss.", 9))

@@ -2275,6 +2275,9 @@ def filter_auswahl(chunks, filter):
 
 
 ZWEIG_ERSTER, ZWEIG_WEITERE, LIEFERUNG_MAX = 4000, 2500, 7000     # Zeichen, gemessen 2026-12-26
+# Ist der eigene Abschnitt des besten Treffers laenger, wird er hinterher vervollstaendigt (vervollstaendige): sonst
+# fehlen mitten in einem Ablauf Schritte, und die Antwort klingt trotzdem vollstaendig.
+EIGENER_MAX, GESAMT_MAX = 8000, 11000
 
 
 def _zweig(i, chunks, grenze):
@@ -2282,11 +2285,7 @@ def _zweig(i, chunks, grenze):
 
     Von aussen nach innen gesucht: "Charakter erstellen" kommt mit allen Schritten darunter. Ist schon der eigene
     Abschnitt zu lang, das Stueck mit seinen Nachbarn im selben Abschnitt."""
-    c = chunks[i]
-    buch, pfad = (c.get("buch_id"), c.get("fassung")), c["abschnittspfad"]
-    heft = [j for j, d in enumerate(chunks) if d.get("gegliedert") and (d.get("buch_id"), d.get("fassung")) == buch]
-    # nach Seite, nicht nach Dateifolge: nachgetragene Seiten stehen am Dateiende (stabil: je Seite bleibt die Folge)
-    heft.sort(key=lambda j: _heftseite(chunks[j]))
+    pfad, heft = chunks[i]["abschnittspfad"], _heft(i, chunks)
     for tiefe in range(1, len(pfad) + 1):
         zweig = [j for j in heft if chunks[j]["abschnittspfad"][:tiefe] == pfad[:tiefe]]
         if sum(len(_ohne_pfad(chunks[j])) for j in zweig) <= grenze:
@@ -2322,6 +2321,38 @@ def _bloecke(positionen, chunks):
     return [(c, t) for c, t, _ in aus]
 
 
+def _heft(i, chunks):
+    """Positionen aller gegliederten Stuecke desselben Buchs und derselben Fassung, in Heftfolge.
+
+    Nach Seite, nicht nach Dateifolge: nachgetragene Seiten stehen am Dateiende (stabil: je Seite bleibt die Folge)."""
+    buch = chunks[i].get("buch_id"), chunks[i].get("fassung")
+    heft = [j for j, d in enumerate(chunks) if d.get("gegliedert") and (d.get("buch_id"), d.get("fassung")) == buch]
+    heft.sort(key=lambda j: _heftseite(chunks[j]))
+    return heft
+
+
+def vervollstaendige(lieferungen, chunks):
+    """Den eigenen Abschnitt des besten gegliederten Treffers ganz machen, wenn Platz ist.
+
+    lieferungen: [(Position des Treffers, gelieferte Positionen oder None)]. Es kommt nur Text dazu, kein Treffer
+    verliert etwas; Teile des Abschnitts, die ein spaeterer Treffer brachte, wandern nach vorn (Heftfolge)."""
+    erster = next((n for n, (_, p) in enumerate(lieferungen) if p), None)
+    if erster is None:
+        return lieferungen
+    i, da = lieferungen[erster]
+    pfad, heft = chunks[i]["abschnittspfad"], _heft(i, chunks)
+    abschnitt = {j for j in heft if chunks[j]["abschnittspfad"][:len(pfad)] == pfad}
+    alle = {j for _, p in lieferungen for j in p or ()}
+    laenge = {j: len(_ohne_pfad(chunks[j])) for j in abschnitt}
+    summe = sum(len(chunks[t]["text"]) if p is None else sum(len(_ohne_pfad(chunks[j])) for j in p) for t, p in lieferungen)
+    if abschnitt <= alle or sum(laenge.values()) > EIGENER_MAX \
+            or summe + sum(laenge[j] for j in abschnitt - alle) > GESAMT_MAX:
+        return lieferungen
+    ganz = abschnitt | set(da)
+    return [(t, [j for j in heft if j in ganz] if n == erster else p if p is None else [j for j in p if j not in abschnitt])
+            for n, (t, p) in enumerate(lieferungen)]
+
+
 def liefere_zweige(treffer, chunks):
     """Suche findet kleine Stuecke, geliefert wird ihr Oberabschnitt: [(Position, Wert)] -> [(chunk, Wert)].
 
@@ -2330,24 +2361,24 @@ def liefere_zweige(treffer, chunks):
     nennte die Fusszeile eine Stelle, die das Modell nie gesehen hat. Ohne gegliederte Treffer unveraendert."""
     if not any(chunks[i].get("gegliedert") for i, _ in treffer):
         return [(chunks[i], w) for i, w in treffer]
-    aus, geliefert, summe = [], set(), 0
+    lieferungen, werte, geliefert, summe = [], [], set(), 0
     for i, wert in treffer:
-        c = chunks[i]
+        c, neu, laenge = chunks[i], None, 0
         if i in geliefert:
-            aus.append(({**c, "lieferung": []}, wert))
-            continue
-        neu, lieferung = [], None
-        laenge = len(c["text"])
-        if c.get("gegliedert"):
+            neu = []
+        elif c.get("gegliedert"):
             neu = [j for j in _zweig(i, chunks, ZWEIG_WEITERE if geliefert else ZWEIG_ERSTER) if j not in geliefert]
-            lieferung = _bloecke(neu, chunks)
-            laenge = sum(len(t) for _, t in lieferung)
-        if aus and summe + laenge > LIEFERUNG_MAX:
+            laenge = sum(len(t) for _, t in _bloecke(neu, chunks))
+        else:
+            laenge = len(c["text"])
+        if lieferungen and laenge and summe + laenge > LIEFERUNG_MAX:
             continue
         summe += laenge
-        geliefert.update(neu)
-        aus.append((c if lieferung is None else {**c, "lieferung": lieferung}, wert))
-    return aus
+        geliefert.update(neu or ())
+        lieferungen.append((i, neu))
+        werte.append(wert)
+    return [(chunks[i] if p is None else {**chunks[i], "lieferung": _bloecke(p, chunks)}, w)
+            for (i, p), w in zip(vervollstaendige(lieferungen, chunks), werte)]
 
 
 def retrieve(query, chunks=None, embs=None, k=TOP_K, spiel_id=None, index=None, filter=None):
